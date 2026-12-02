@@ -1,0 +1,67 @@
+<script setup lang="ts">
+import { Pencil } from 'lucide-vue-next';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import type { Supplier } from '@/types/supplier';
+
+defineProps<{
+    suppliers: Supplier[];
+}>();
+
+const emit = defineEmits<{
+    (event: 'edit', supplier: Supplier): void;
+}>();
+
+function contactPerson(supplier: Supplier) {
+    return [supplier.title, supplier.first_name, supplier.last_name].filter(Boolean).join(' ');
+}
+</script>
+
+<template>
+    <Card class="overflow-hidden">
+        <div class="overflow-x-auto">
+            <Table>
+                <TableHeader>
+                    <TableRow>
+                        <TableHead>Name</TableHead>
+                        <TableHead>Contact person</TableHead>
+                        <TableHead>City</TableHead>
+                        <TableHead>Country</TableHead>
+                        <TableHead>Email</TableHead>
+                        <TableHead class="text-right">Actions</TableHead>
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    <TableRow v-for="supplier in suppliers" :key="supplier.id">
+                        <TableCell class="min-w-40 text-foreground">{{ supplier.name }}</TableCell>
+                        <TableCell class="whitespace-nowrap text-muted-foreground">
+                            {{ contactPerson(supplier) || '—' }}
+                        </TableCell>
+                        <TableCell class="whitespace-nowrap text-muted-foreground">{{
+                            supplier.city ?? '—'
+                        }}</TableCell>
+                        <TableCell class="whitespace-nowrap text-muted-foreground">
+                            {{ supplier.country?.name ?? '—' }}
+                        </TableCell>
+                        <TableCell class="whitespace-nowrap text-muted-foreground">{{
+                            supplier.email ?? '—'
+                        }}</TableCell>
+                        <TableCell class="whitespace-nowrap text-right">
+                            <Button
+                                variant="outline"
+                                size="icon-sm"
+                                :aria-label="`Edit supplier ${supplier.name}`"
+                                :title="`Edit supplier ${supplier.name}`"
+                                @click="emit('edit', supplier)"
+                            >
+                                <Pencil class="size-4" />
+                                <span class="sr-only">Edit</span>
+                            </Button>
+                        </TableCell>
+                    </TableRow>
+                </TableBody>
+            </Table>
+        </div>
+    </Card>
+</template>

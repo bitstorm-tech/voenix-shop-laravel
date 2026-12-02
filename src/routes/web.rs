@@ -3,7 +3,7 @@ use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 use laravel::routing::resource;
 
-use crate::http::handlers::admin::countries;
+use crate::http::handlers::admin::{countries, suppliers};
 use crate::http::handlers::{registration, session, welcome};
 
 pub fn routes(route: &mut Router) {
@@ -21,6 +21,7 @@ pub fn routes(route: &mut Router) {
 
     route.prefix("/admin").middleware(Authenticate).group(|route| {
         resource!(countries);
+        resource!(suppliers);
     });
 
     route.fallback(async || laravel::abort(404));
