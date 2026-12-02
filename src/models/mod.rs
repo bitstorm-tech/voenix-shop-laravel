@@ -1,6 +1,8 @@
 mod article_category;
 mod article_subcategory;
 mod country;
+mod mug;
+mod mug_variant;
 mod price;
 mod prompt;
 mod prompt_category;
@@ -14,6 +16,8 @@ mod vat;
 pub use article_category::{ArticleCategory, ArticleCategoryFactory, ArticleCategoryPolicy};
 pub use article_subcategory::{ArticleSubcategory, ArticleSubcategoryFactory};
 pub use country::{Country, CountryFactory, CountryPolicy};
+pub use mug::{Mug, MugFactory, MugPolicy, PrintAspectRatio};
+pub use mug_variant::{MugVariant, MugVariantFactory};
 pub use price::{CalculationMode, DiscountType, Price, PriceFactory, PricePolicy, PurchaseActiveRow, SalesActiveRow};
 pub use prompt::{Prompt, PromptFactory, PromptPolicy};
 pub use prompt_category::{PromptCategory, PromptCategoryFactory, PromptCategoryPolicy};

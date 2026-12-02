@@ -5,9 +5,9 @@ use laravel::routing::resource;
 
 use crate::http::handlers::admin::{
     article_categories, article_category_positions, article_subcategories, article_subcategory_example_images,
-    article_subcategory_positions, countries, price_calculations, prompt_categories, prompt_category_positions,
-    prompt_example_images, prompt_positions, prompt_slot_variants, prompt_slots, prompt_subcategories,
-    prompt_subcategory_positions, prompts, suppliers, vat,
+    article_subcategory_positions, countries, mug_positions, mug_variant_example_images, mugs, price_calculations,
+    prompt_categories, prompt_category_positions, prompt_example_images, prompt_positions, prompt_slot_variants,
+    prompt_slots, prompt_subcategories, prompt_subcategory_positions, prompts, suppliers, vat,
 };
 use crate::http::handlers::{registration, session, welcome};
 
@@ -58,6 +58,9 @@ pub fn routes(route: &mut Router) {
             "/article-subcategory-example-images",
             article_subcategory_example_images::store,
         );
+        resource!(mugs);
+        route.put("/mugs/{mug}/position", mug_positions::update);
+        route.post("/mug-variant-example-images", mug_variant_example_images::store);
     });
 
     route.fallback(async || laravel::abort(404));

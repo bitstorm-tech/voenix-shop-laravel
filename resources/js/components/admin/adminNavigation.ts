@@ -50,6 +50,12 @@ export const adminNavigationItems: AdminNavItem[] = [
         children: [
             {
                 type: 'link',
+                title: 'Mugs',
+                to: '/admin/mugs',
+                activePatterns: ['/admin/mugs', '/admin/mugs/create', '/admin/mugs/:id/edit'],
+            },
+            {
+                type: 'link',
                 title: 'Categories',
                 to: '/admin/article-categories',
             },

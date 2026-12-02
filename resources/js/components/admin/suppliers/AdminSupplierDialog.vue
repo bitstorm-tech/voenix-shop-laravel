@@ -4,6 +4,7 @@ import { useForm } from '@inertiajs/vue3';
 import { Trash2 } from 'lucide-vue-next';
 import ConfirmDeleteDialog from '@/components/admin/shared/ConfirmDeleteDialog.vue';
 import FormField from '@/components/admin/shared/FormField.vue';
+import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -81,7 +82,7 @@ const emptyForm = {
 
 // Every field holds text as typed; the server turns blank text into null.
 const form = useForm({ ...emptyForm });
-const deletion = useForm({});
+const deletion = useForm<{ supplier?: string }>({});
 
 const title = computed(() => (props.supplier ? 'Edit Supplier' : 'New Supplier'));
 const url = computed(() => (props.supplier ? `/admin/suppliers/${props.supplier.id}` : '/admin/suppliers'));
@@ -99,6 +100,7 @@ const { isDeleteDialogOpen } = useDialogForm({
         form.defaults(values);
         form.reset();
         form.clearErrors();
+        deletion.clearErrors();
     },
 });
 
@@ -117,6 +119,7 @@ function destroy() {
     deletion.delete(url.value, {
         preserveScroll: true,
         onSuccess: () => (open.value = false),
+        onError: () => (isDeleteDialogOpen.value = false),
     });
 }
 </script>
@@ -194,6 +197,10 @@ function destroy() {
                         </FormField>
                     </div>
                 </fieldset>
+
+                <Alert v-if="deletion.errors.supplier" variant="destructive">
+                    {{ deletion.errors.supplier }}
+                </Alert>
 
                 <DialogFooter class="gap-2 border-t border-border pt-5">
                     <template v-if="supplier">

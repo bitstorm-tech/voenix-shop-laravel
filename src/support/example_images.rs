@@ -14,14 +14,17 @@ pub async fn ensure_stored(folder: &str, filename: Option<&str>) -> laravel::Res
     let Some(filename) = filename else {
         return Ok(());
     };
-    let is_stored = !filename.contains('/')
-        && !filename.starts_with('.')
-        && storage::disk("public")?.exists(&format!("{folder}/{filename}")).await?;
-    if !is_stored {
+    if !is_stored(folder, filename).await? {
         invalid!(example_image_filename => "The example image does not exist.");
     }
 
     Ok(())
+}
+
+pub async fn is_stored(folder: &str, filename: &str) -> laravel::Result<bool> {
+    Ok(!filename.contains('/')
+        && !filename.starts_with('.')
+        && storage::disk("public")?.exists(&format!("{folder}/{filename}")).await?)
 }
 
 /// Deletes a file no row names any more. An orphan harms nobody, so a failed delete is only logged.

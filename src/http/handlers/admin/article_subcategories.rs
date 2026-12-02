@@ -81,7 +81,12 @@ pub async fn destroy(user: Authenticated<User>, subcategory: ArticleSubcategory)
         };
         let category_id = subcategory.article_category_id;
         let image = subcategory.example_image_filename.clone();
-        subcategory.delete().await?;
+        match subcategory.delete().await {
+            Err(error) if db::is_foreign_key_violation(&error) => {
+                invalid!(article_subcategory => "This article subcategory is used by mugs and cannot be deleted.")
+            }
+            result => result?,
+        };
         ArticleSubcategory::arrange(ArticleSubcategory::ordered_ids(category_id).await?).await?;
         Ok(image)
     })
@@ -127,10 +132,14 @@ async fn delete_unused_example_image(filename: Option<String>) {
     .await;
 }
 
+// Only a move to another category can break a mug's reference: its mugs stay in the old one...
 fn or_taken<T>(result: laravel::Result<T>) -> laravel::Result<T> {
     match result {
         Err(error) if db::is_unique_violation(&error) => {
             invalid!(name => "An article subcategory with this name already exists in this category.")
+        }
+        Err(error) if db::is_foreign_key_violation(&error) => {
+            invalid!(article_category_id => "This article subcategory is used by mugs and cannot be moved to another category.")
         }
         result => result,
     }

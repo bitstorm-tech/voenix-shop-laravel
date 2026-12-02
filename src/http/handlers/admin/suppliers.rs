@@ -1,7 +1,9 @@
+use laravel::db;
 use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
+use laravel::validation::invalid;
 
 use crate::models::{Country, Supplier, SupplierPolicy, User};
 
@@ -77,7 +79,12 @@ pub async fn destroy(user: Authenticated<User>, supplier: Supplier) -> laravel::
     user.authorize(SupplierPolicy::manage, ()).await?;
 
     let toast = format!("{} was deleted.", supplier.name);
-    supplier.delete().await?;
+    match supplier.delete().await {
+        Err(error) if db::is_foreign_key_violation(&error) => {
+            invalid!(supplier => "This supplier is still used by mugs and cannot be deleted.")
+        }
+        result => result?,
+    };
     inertia::flash("toast", toast)?;
 
     Ok(redirect!(index))
