@@ -1,3 +1,5 @@
+mod article_category;
+mod article_subcategory;
 mod country;
 mod price;
 mod prompt;
@@ -9,6 +11,8 @@ mod supplier;
 mod user;
 mod vat;
 
+pub use article_category::{ArticleCategory, ArticleCategoryFactory, ArticleCategoryPolicy};
+pub use article_subcategory::{ArticleSubcategory, ArticleSubcategoryFactory};
 pub use country::{Country, CountryFactory, CountryPolicy};
 pub use price::{CalculationMode, DiscountType, Price, PriceFactory, PricePolicy, PurchaseActiveRow, SalesActiveRow};
 pub use prompt::{Prompt, PromptFactory, PromptPolicy};

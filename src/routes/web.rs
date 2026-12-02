@@ -4,9 +4,10 @@ use laravel::prelude::*;
 use laravel::routing::resource;
 
 use crate::http::handlers::admin::{
-    countries, price_calculations, prompt_categories, prompt_category_positions, prompt_example_images,
-    prompt_positions, prompt_slot_variants, prompt_slots, prompt_subcategories, prompt_subcategory_positions, prompts,
-    suppliers, vat,
+    article_categories, article_category_positions, article_subcategories, article_subcategory_example_images,
+    article_subcategory_positions, countries, price_calculations, prompt_categories, prompt_category_positions,
+    prompt_example_images, prompt_positions, prompt_slot_variants, prompt_slots, prompt_subcategories,
+    prompt_subcategory_positions, prompts, suppliers, vat,
 };
 use crate::http::handlers::{registration, session, welcome};
 
@@ -43,6 +44,20 @@ pub fn routes(route: &mut Router) {
         resource!(prompts);
         route.put("/prompts/{prompt}/position", prompt_positions::update);
         route.post("/prompt-example-images", prompt_example_images::store);
+        resource!(article_categories);
+        route.put(
+            "/article-categories/{article_category}/position",
+            article_category_positions::update,
+        );
+        resource!(article_subcategories);
+        route.put(
+            "/article-subcategories/{article_subcategory}/position",
+            article_subcategory_positions::update,
+        );
+        route.post(
+            "/article-subcategory-example-images",
+            article_subcategory_example_images::store,
+        );
     });
 
     route.fallback(async || laravel::abort(404));

@@ -3,13 +3,13 @@ use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
-use laravel::storage;
 use laravel::validation::invalid;
 use serde::Serialize;
 
 use crate::models::{
     Price, Prompt, PromptCategory, PromptPolicy, PromptSlot, PromptSlotVariant, PromptSubcategory, User, Vat,
 };
+use crate::support::example_images;
 use crate::support::pricing::{self, CalculatedPrice, PriceInput};
 
 /// Has neither position nor price id: a new prompt goes last, and a prompt owns its price row.
@@ -101,7 +101,7 @@ pub async fn edit(user: Authenticated<User>, mut prompt: Prompt) -> laravel::Res
 }
 
 pub async fn store(Valid(mut input): Valid<PromptInput>) -> laravel::Result<Redirect> {
-    ensure_example_image_is_stored(input.example_image_filename.as_deref()).await?;
+    example_images::ensure_stored(Prompt::EXAMPLE_IMAGE_FOLDER, input.example_image_filename.as_deref()).await?;
     let price = pricing::prepare(input.price.clone()).await?;
     input.prompt_slot_variant_ids.sort_unstable();
     input.prompt_slot_variant_ids.dedup();
@@ -131,7 +131,7 @@ pub async fn store(Valid(mut input): Valid<PromptInput>) -> laravel::Result<Redi
 
 /// Keeps the position and the id of the price row; a prompt that has no price yet gets one.
 pub async fn update(mut prompt: Prompt, Valid(mut input): Valid<PromptInput>) -> laravel::Result<Redirect> {
-    ensure_example_image_is_stored(input.example_image_filename.as_deref()).await?;
+    example_images::ensure_stored(Prompt::EXAMPLE_IMAGE_FOLDER, input.example_image_filename.as_deref()).await?;
     let price = pricing::prepare(input.price.clone()).await?;
     input.prompt_slot_variant_ids.sort_unstable();
     input.prompt_slot_variant_ids.dedup();
@@ -221,42 +221,12 @@ async fn lock_references(input: &PromptInput) -> laravel::Result<()> {
     Ok(())
 }
 
-/// The name must be one the example image upload answered; no prompt may point outside its folder.
-async fn ensure_example_image_is_stored(filename: Option<&str>) -> laravel::Result<()> {
-    let Some(filename) = filename else {
-        return Ok(());
-    };
-    let is_stored = !filename.contains('/')
-        && !filename.starts_with('.')
-        && storage::disk("public")?
-            .exists(&Prompt::example_image_path(filename))
-            .await?;
-    if !is_stored {
-        invalid!(example_image_filename => "The example image does not exist.");
-    }
-
-    Ok(())
-}
-
-// An orphaned file harms nobody, so a failed delete is only logged...
 async fn delete_unused_example_image(filename: Option<String>) {
-    let Some(filename) = filename else {
-        return;
-    };
-    let result: laravel::Result<()> = async {
-        let is_used = Prompt::query()
-            .filter(Prompt::example_image_filename.eq(&filename))
+    example_images::delete_unused(Prompt::EXAMPLE_IMAGE_FOLDER, filename, async |filename| {
+        Prompt::query()
+            .filter(Prompt::example_image_filename.eq(filename))
             .exists()
-            .await?;
-        if !is_used {
-            storage::disk("public")?
-                .delete(&Prompt::example_image_path(&filename))
-                .await?;
-        }
-        Ok(())
-    }
+            .await
+    })
     .await;
-    if let Err(error) = result {
-        tracing::warn!(%error, filename, "could not delete an unused prompt example image");
-    }
 }

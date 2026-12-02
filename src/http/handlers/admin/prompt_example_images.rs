@@ -3,6 +3,7 @@ use laravel::prelude::*;
 use serde::Serialize;
 
 use crate::models::{Prompt, PromptPolicy};
+use crate::support::example_images;
 
 /// Stored before the prompt is saved, so the editor can show it; the prompt then names it.
 #[laravel::input]
@@ -23,8 +24,7 @@ pub struct StoredExampleImage {
 }
 
 pub async fn store(Valid(input): Valid<ExampleImageInput>) -> laravel::Result<Json<StoredExampleImage>> {
-    let path = input.file.store(Prompt::EXAMPLE_IMAGE_FOLDER).disk("public").await?;
-    let filename = path.rsplit('/').next().unwrap_or(&path).to_owned();
+    let filename = example_images::store(Prompt::EXAMPLE_IMAGE_FOLDER, input.file).await?;
 
     Ok(Json(StoredExampleImage { filename }))
 }

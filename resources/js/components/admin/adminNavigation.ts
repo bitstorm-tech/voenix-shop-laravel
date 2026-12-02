@@ -1,5 +1,5 @@
 import type { Component } from 'vue';
-import { Bot, Database } from 'lucide-vue-next';
+import { Bot, Database, FileText } from 'lucide-vue-next';
 
 export interface AdminNavLinkItem {
     type: 'link';
@@ -40,6 +40,18 @@ export const adminNavigationItems: AdminNavItem[] = [
                 type: 'link',
                 title: 'Slots',
                 to: '/admin/prompt-slots',
+            },
+        ],
+    },
+    {
+        type: 'group',
+        title: 'Articles',
+        icon: FileText,
+        children: [
+            {
+                type: 'link',
+                title: 'Categories',
+                to: '/admin/article-categories',
             },
         ],
     },

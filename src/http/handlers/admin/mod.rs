@@ -1,3 +1,8 @@
+pub mod article_categories;
+pub mod article_category_positions;
+pub mod article_subcategories;
+pub mod article_subcategory_example_images;
+pub mod article_subcategory_positions;
 pub mod countries;
 pub mod price_calculations;
 pub mod prompt_categories;
