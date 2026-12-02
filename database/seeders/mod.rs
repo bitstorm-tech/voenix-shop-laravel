@@ -1,7 +1,7 @@
 use laravel::db::seeder;
 use laravel::model::create;
 
-use crate::models::{Country, User};
+use crate::models::{Country, User, Vat};
 
 #[seeder(default, without_events)]
 pub async fn database() -> laravel::Result<()> {
@@ -37,6 +37,19 @@ pub async fn database() -> laravel::Result<()> {
         })
         .await?;
     }
+
+    create!(Vat {
+        name: "Standard",
+        percent: 19,
+        is_default: true
+    })
+    .await?;
+    create!(Vat {
+        name: "Reduced",
+        percent: 7,
+        is_default: false
+    })
+    .await?;
 
     Ok(())
 }

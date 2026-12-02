@@ -35,6 +35,11 @@ export const adminNavigationItems: AdminNavItem[] = [
                 title: 'Countries',
                 to: '/admin/countries',
             },
+            {
+                type: 'link',
+                title: 'VAT',
+                to: '/admin/vat',
+            },
         ],
     },
 ];
