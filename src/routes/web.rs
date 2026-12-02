@@ -3,7 +3,10 @@ use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 use laravel::routing::resource;
 
-use crate::http::handlers::admin::{countries, price_calculations, suppliers, vat};
+use crate::http::handlers::admin::{
+    countries, price_calculations, prompt_categories, prompt_category_positions, prompt_subcategories,
+    prompt_subcategory_positions, suppliers, vat,
+};
 use crate::http::handlers::{registration, session, welcome};
 
 pub fn routes(route: &mut Router) {
@@ -24,6 +27,16 @@ pub fn routes(route: &mut Router) {
         resource!(suppliers);
         resource!(vat);
         route.post("/price-calculations", price_calculations::store);
+        resource!(prompt_categories);
+        route.put(
+            "/prompt-categories/{prompt_category}/position",
+            prompt_category_positions::update,
+        );
+        resource!(prompt_subcategories);
+        route.put(
+            "/prompt-subcategories/{prompt_subcategory}/position",
+            prompt_subcategory_positions::update,
+        );
     });
 
     route.fallback(async || laravel::abort(404));

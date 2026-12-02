@@ -1,5 +1,5 @@
 import type { Component } from 'vue';
-import { Database } from 'lucide-vue-next';
+import { Bot, Database } from 'lucide-vue-next';
 
 export interface AdminNavLinkItem {
     type: 'link';
@@ -20,6 +20,18 @@ export type AdminNavItem = AdminNavLinkItem | AdminNavGroupItem;
 
 // Only pages already ported to Laravel; copy the remaining entries from the Kotlin app as their pages move.
 export const adminNavigationItems: AdminNavItem[] = [
+    {
+        type: 'group',
+        title: 'Prompts',
+        icon: Bot,
+        children: [
+            {
+                type: 'link',
+                title: 'Categories',
+                to: '/admin/prompt-categories',
+            },
+        ],
+    },
     {
         type: 'group',
         title: 'Masterdata',
