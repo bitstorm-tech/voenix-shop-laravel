@@ -4,8 +4,8 @@ use laravel::prelude::*;
 use laravel::routing::resource;
 
 use crate::http::handlers::admin::{
-    countries, price_calculations, prompt_categories, prompt_category_positions, prompt_subcategories,
-    prompt_subcategory_positions, suppliers, vat,
+    countries, price_calculations, prompt_categories, prompt_category_positions, prompt_slot_variants, prompt_slots,
+    prompt_subcategories, prompt_subcategory_positions, suppliers, vat,
 };
 use crate::http::handlers::{registration, session, welcome};
 
@@ -37,6 +37,8 @@ pub fn routes(route: &mut Router) {
             "/prompt-subcategories/{prompt_subcategory}/position",
             prompt_subcategory_positions::update,
         );
+        resource!(prompt_slots);
+        resource!(prompt_slot_variants);
     });
 
     route.fallback(async || laravel::abort(404));

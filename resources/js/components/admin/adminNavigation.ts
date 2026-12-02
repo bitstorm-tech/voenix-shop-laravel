@@ -30,6 +30,11 @@ export const adminNavigationItems: AdminNavItem[] = [
                 title: 'Categories',
                 to: '/admin/prompt-categories',
             },
+            {
+                type: 'link',
+                title: 'Slots',
+                to: '/admin/prompt-slots',
+            },
         ],
     },
     {
