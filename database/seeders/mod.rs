@@ -1,7 +1,7 @@
 use laravel::db::seeder;
 use laravel::model::create;
 
-use crate::models::User;
+use crate::models::{Country, User};
 
 #[seeder(default, without_events)]
 pub async fn database() -> laravel::Result<()> {
@@ -12,6 +12,25 @@ pub async fn database() -> laravel::Result<()> {
         email: "test@example.com",
     })
     .await?;
+
+    for (name, code) in [
+        ("Germany", "DE"),
+        ("France", "FR"),
+        ("Italy", "IT"),
+        ("Austria", "AT"),
+        ("Belgium", "BE"),
+        ("Netherlands", "NL"),
+        ("Spain", "ES"),
+        ("Sweden", "SE"),
+    ] {
+        create!(Country {
+            name,
+            code,
+            shipping_cost_cents: 490,
+            free_shipping_threshold_cents: 5000,
+        })
+        .await?;
+    }
 
     Ok(())
 }
