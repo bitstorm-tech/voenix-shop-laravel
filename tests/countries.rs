@@ -74,10 +74,6 @@ async fn only_administrators_manage_countries(app: Application) -> laravel::Resu
         .json(denmark())
         .await
         .assert_forbidden();
-    app.get(format!("/admin/countries/{}", germany.id))
-        .acting_as(&customer)
-        .await
-        .assert_forbidden();
     app.put(format!("/admin/countries/{}", germany.id))
         .acting_as(&customer)
         .json(denmark())
@@ -95,38 +91,50 @@ async fn only_administrators_manage_countries(app: Application) -> laravel::Resu
 }
 
 #[laravel::test]
-async fn an_administrator_opens_a_destination(app: Application) -> laravel::Result<()> {
+async fn an_administrator_sees_the_destinations_by_code(app: Application) -> laravel::Result<()> {
     let admin = User::factory().admin().create().await?;
-
-    let response = app
-        .post("/admin/countries")
-        .acting_as(&admin)
-        .json(json!({ "name": " Denmark ", "code": " dk ", "shipping_cost_cents": 690 }))
-        .await;
-
-    let denmark = Country::shipping_to("DK").await?.expect("Denmark is a destination");
-
-    response
-        .assert_status(201)
-        .assert_header_contains("location", &format!("/admin/countries/{}", denmark.id))
-        .assert_json(json!({
-            "name": "Denmark",
-            "code": "DK",
-            "shipping_cost_cents": 690,
-            "free_shipping_threshold_cents": null,
-        }));
-
-    app.get(format!("/admin/countries/{}", denmark.id))
-        .acting_as(&admin)
-        .await
-        .assert_ok()
-        .assert_json(json!({ "id": denmark.id, "name": "Denmark" }));
+    country("France", "FR").await?;
+    let germany = country("Germany", "DE").await?;
 
     app.get("/admin/countries")
         .acting_as(&admin)
         .await
-        .assert_ok()
-        .assert_json(json!([{ "id": denmark.id }]));
+        .assert_inertia()
+        .component("Admin/Countries/Index")
+        .has_count("countries", 2)
+        .first("countries", |country| {
+            country
+                .equals("id", germany.id)
+                .equals("name", "Germany")
+                .equals("code", "DE")
+                .equals("shipping_cost_cents", 490)
+                .equals("free_shipping_threshold_cents", 5000)
+                .etc()
+        })
+        .equals("countries.1.code", "FR");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_administrator_opens_a_destination(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+
+    app.post("/admin/countries")
+        .acting_as(&admin)
+        .json(json!({ "name": " Denmark ", "code": " dk ", "shipping_cost_cents": 690 }))
+        .follow_redirects()
+        .await
+        .assert_inertia()
+        .component("Admin/Countries/Index")
+        .flash("toast", "Denmark (DK) was created.")
+        .has_count("countries", 1);
+
+    app.assert_database_has(
+        "countries",
+        json!({ "name": "Denmark", "code": "DK", "shipping_cost_cents": 690, "free_shipping_threshold_cents": null }),
+    )
+    .await;
 
     Ok(())
 }
@@ -143,10 +151,16 @@ async fn country_input_is_validated(app: Application) -> laravel::Result<()> {
 
     app.post("/admin/countries")
         .acting_as(&admin)
-        .json(json!({ "name": "Germany", "code": "DEU" }))
+        .json(json!({ "name": "Germany", "code": "DEU", "shipping_cost_cents": null }))
         .await
         .assert_invalid(&["code", "shipping_cost_cents"])
         .assert_valid(&["name"]);
+
+    app.post("/admin/countries")
+        .acting_as(&admin)
+        .json(json!({ "name": "Germany", "code": "DE", "shipping_cost_cents": 3_000_000_000_i64 }))
+        .await
+        .assert_invalid(&["shipping_cost_cents"]);
 
     app.assert_database_empty("countries").await;
 
@@ -154,7 +168,7 @@ async fn country_input_is_validated(app: Application) -> laravel::Result<()> {
 }
 
 #[laravel::test]
-async fn a_taken_name_or_code_is_a_conflict(app: Application) -> laravel::Result<()> {
+async fn a_taken_name_or_code_is_invalid(app: Application) -> laravel::Result<()> {
     let admin = User::factory().admin().create().await?;
     let germany = country("Germany", "DE").await?;
     let france = country("France", "FR").await?;
@@ -163,19 +177,20 @@ async fn a_taken_name_or_code_is_a_conflict(app: Application) -> laravel::Result
         .acting_as(&admin)
         .json(json!({ "name": "GERMANY", "code": "GE", "shipping_cost_cents": 490 }))
         .await
-        .assert_status(409);
+        .assert_invalid(&["name"]);
 
     app.post("/admin/countries")
         .acting_as(&admin)
         .json(json!({ "name": "Deutschland", "code": "de", "shipping_cost_cents": 490 }))
         .await
-        .assert_status(409);
+        .assert_invalid(&["name"]);
 
     app.put(format!("/admin/countries/{}", france.id))
         .acting_as(&admin)
-        .json(json!({ "name": "France", "code": "DE", "shipping_cost_cents": 490 }))
+        .from("/admin/countries")
+        .form([("name", "France"), ("code", "DE"), ("shipping_cost_cents", "490")])
         .await
-        .assert_status(409);
+        .assert_redirect_back_with_errors(&["name"]);
 
     app.assert_database_count("countries", 2).await;
     app.assert_database_has(
@@ -198,21 +213,21 @@ async fn an_administrator_changes_and_closes_a_destination(app: Application) -> 
         .acting_as(&admin)
         .json(json!({ "name": "Germany", "code": "de", "shipping_cost_cents": 0 }))
         .await
-        .assert_ok()
-        .assert_json(
-            json!({ "id": germany.id, "code": "DE", "shipping_cost_cents": 0, "free_shipping_threshold_cents": null }),
-        );
+        .assert_redirect_to("/admin/countries");
 
     app.assert_database_has(
         "countries",
-        json!({ "id": germany.id, "shipping_cost_cents": 0, "free_shipping_threshold_cents": null }),
+        json!({ "id": germany.id, "code": "DE", "shipping_cost_cents": 0, "free_shipping_threshold_cents": null }),
     )
     .await;
 
     app.delete(format!("/admin/countries/{}", germany.id))
         .acting_as(&admin)
+        .follow_redirects()
         .await
-        .assert_no_content();
+        .assert_inertia()
+        .flash("toast", "Germany (DE) was deleted.")
+        .has_count("countries", 0);
 
     assert!(Country::shipping_to("DE").await?.is_none());
     app.delete(format!("/admin/countries/{}", germany.id))

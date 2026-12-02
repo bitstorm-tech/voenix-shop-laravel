@@ -1,7 +1,9 @@
 use laravel::db;
-use laravel::http::{Created, NoContent};
+use laravel::head::{self, Head};
+use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
+use laravel::validation::invalid;
 
 use crate::models::{Country, CountryPolicy, User};
 
@@ -13,51 +15,60 @@ pub struct CountryInput {
     #[transform(uppercase)]
     #[validate(required, regex(r"\A[A-Z]{2}\z").message("The :attribute field must be two letters."))]
     pub code: String,
-    #[validate(required, min_value(0))]
+    #[validate(
+        required,
+        min_value(0).message("The :attribute must not be negative."),
+        label = "shipping cost"
+    )]
     pub shipping_cost_cents: i32,
-    #[validate(min_value(1))]
+    #[validate(
+        min_value(1).message("The :attribute must be greater than zero."),
+        label = "free shipping threshold"
+    )]
     pub free_shipping_threshold_cents: Option<i32>,
 }
 
-pub async fn index(user: Authenticated<User>) -> laravel::Result<Json<Vec<Country>>> {
+pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
     user.authorize(CountryPolicy::manage, ()).await?;
 
-    Ok(Json(Country::query().order_by(Country::code).get().await?))
+    let countries = Country::query().order_by(Country::code).get().await?;
+
+    head::merge(Head::new().title("Countries"));
+
+    Ok(inertia::render("Admin/Countries/Index", props! { countries }))
 }
 
-pub async fn store(Valid(input): Valid<CountryInput>) -> laravel::Result<Response> {
-    let country = or_conflict(create!(Country { ..input }).await)?;
+pub async fn store(Valid(input): Valid<CountryInput>) -> laravel::Result<Redirect> {
+    let country = or_taken(create!(Country { ..input }).await)?;
 
-    let location = route!(show, &country)?;
+    inertia::flash("toast", format!("{} ({}) was created.", country.name, country.code))?;
 
-    Ok(Created(country).with_header("location", location))
+    Ok(redirect!(index))
 }
 
-pub async fn show(user: Authenticated<User>, country: Country) -> laravel::Result<Json<Country>> {
+pub async fn update(mut country: Country, Valid(input): Valid<CountryInput>) -> laravel::Result<Redirect> {
+    or_taken(update!(country { ..input }).await)?;
+
+    inertia::flash("toast", format!("{} ({}) was saved.", country.name, country.code))?;
+
+    Ok(redirect!(index))
+}
+
+pub async fn destroy(user: Authenticated<User>, country: Country) -> laravel::Result<Redirect> {
     user.authorize(CountryPolicy::manage, ()).await?;
 
-    Ok(Json(country))
-}
-
-pub async fn update(mut country: Country, Valid(input): Valid<CountryInput>) -> laravel::Result<Json<Country>> {
-    or_conflict(update!(country { ..input }).await)?;
-
-    Ok(Json(country))
-}
-
-pub async fn destroy(user: Authenticated<User>, country: Country) -> laravel::Result<NoContent> {
-    user.authorize(CountryPolicy::manage, ()).await?;
-
+    let toast = format!("{} ({}) was deleted.", country.name, country.code);
     country.delete().await?;
+    inertia::flash("toast", toast)?;
 
-    Ok(NoContent)
+    Ok(redirect!(index))
 }
 
 // The unique indexes decide what is taken, so a case variant or a concurrent write can't slip past a check...
-fn or_conflict<T>(result: laravel::Result<T>) -> laravel::Result<T> {
+fn or_taken<T>(result: laravel::Result<T>) -> laravel::Result<T> {
     match result {
         Err(error) if db::is_unique_violation(&error) => {
-            laravel::abort!(409, "The country name or code is already taken.")
+            invalid!(name => "The country name or code is already taken.")
         }
         result => result,
     }

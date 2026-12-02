@@ -1,12 +1,23 @@
-use laravel::auth::Authenticate;
+use laravel::auth::{Authenticate, RedirectIfAuthenticated};
+use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 use laravel::routing::resource;
 
 use crate::http::handlers::admin::countries;
-use crate::http::handlers::welcome;
+use crate::http::handlers::{registration, session, welcome};
 
 pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
+
+    route.middleware(RedirectIfAuthenticated).group(|route| {
+        route.get("/login", session::create);
+        route.post("/login", session::store);
+        route.get("/register", registration::create);
+        route
+            .post("/register", registration::store)
+            .middleware(Throttle::per_minute(10).bucket("register"));
+    });
+    route.post("/logout", session::destroy).middleware(Authenticate);
 
     route.prefix("/admin").middleware(Authenticate).group(|route| {
         resource!(countries);

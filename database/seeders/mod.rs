@@ -13,6 +13,12 @@ pub async fn database() -> laravel::Result<()> {
     })
     .await?;
 
+    create!(User::factory().admin() {
+        name: "Admin",
+        email: "admin@example.com",
+    })
+    .await?;
+
     for (name, code) in [
         ("Germany", "DE"),
         ("France", "FR"),
