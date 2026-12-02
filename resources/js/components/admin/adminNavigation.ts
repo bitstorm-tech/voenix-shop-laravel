@@ -1,0 +1,44 @@
+import type { Component } from 'vue';
+import { Database } from 'lucide-vue-next';
+
+export interface AdminNavLinkItem {
+    type: 'link';
+    title: string;
+    to: string;
+    icon?: Component;
+    activePatterns?: string[];
+}
+
+export interface AdminNavGroupItem {
+    type: 'group';
+    title: string;
+    icon: Component;
+    children: AdminNavLinkItem[];
+}
+
+export type AdminNavItem = AdminNavLinkItem | AdminNavGroupItem;
+
+// Only pages already ported to Laravel; copy the remaining entries from the Kotlin app as their pages move.
+export const adminNavigationItems: AdminNavItem[] = [
+    {
+        type: 'group',
+        title: 'Masterdata',
+        icon: Database,
+        children: [
+            {
+                type: 'link',
+                title: 'Suppliers',
+                to: '/admin/suppliers',
+            },
+            {
+                type: 'link',
+                title: 'Countries',
+                to: '/admin/countries',
+            },
+        ],
+    },
+];
+
+export function getAdminNavLinkActivePatterns(item: AdminNavLinkItem): string[] {
+    return item.activePatterns ?? [item.to];
+}
