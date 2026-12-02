@@ -68,7 +68,12 @@ pub async fn destroy(user: Authenticated<User>, vat: Vat) -> laravel::Result<Red
     user.authorize(VatPolicy::manage, ()).await?;
 
     let toast = format!("{} was deleted.", vat.name);
-    vat.delete().await?;
+    match vat.delete().await {
+        Err(error) if db::is_foreign_key_violation(&error) => {
+            invalid!(vat => "This VAT entry is still used by prices and cannot be deleted.")
+        }
+        result => result?,
+    };
     inertia::flash("toast", toast)?;
 
     Ok(redirect!(index))

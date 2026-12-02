@@ -4,6 +4,7 @@ import { useForm } from '@inertiajs/vue3';
 import { Trash2 } from 'lucide-vue-next';
 import ConfirmDeleteDialog from '@/components/admin/shared/ConfirmDeleteDialog.vue';
 import FormField from '@/components/admin/shared/FormField.vue';
+import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { CheckboxCard } from '@/components/ui/checkbox-card';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -28,7 +29,8 @@ const form = useForm({
     description: '',
     is_default: false,
 });
-const deletion = useForm({});
+// A refused delete, such as of a rate prices still use, reports its reason under `vat`.
+const deletion = useForm<{ vat?: string }>({});
 
 const title = computed(() => (props.vat ? 'Edit VAT' : 'New VAT'));
 const url = computed(() => (props.vat ? `/admin/vat/${props.vat.id}` : '/admin/vat'));
@@ -46,6 +48,7 @@ const { isDeleteDialogOpen } = useDialogForm({
         });
         form.reset();
         form.clearErrors();
+        deletion.clearErrors();
     },
 });
 
@@ -65,6 +68,7 @@ function destroy() {
     deletion.delete(url.value, {
         preserveScroll: true,
         onSuccess: () => (open.value = false),
+        onError: () => (isDeleteDialogOpen.value = false),
     });
 }
 </script>
@@ -130,6 +134,10 @@ function destroy() {
                         unmarked.
                     </span>
                 </CheckboxCard>
+
+                <Alert v-if="deletion.errors.vat" variant="destructive">
+                    {{ deletion.errors.vat }}
+                </Alert>
 
                 <DialogFooter class="gap-2 border-t border-border pt-5">
                     <template v-if="vat">
