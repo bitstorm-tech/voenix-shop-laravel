@@ -1,5 +1,6 @@
 mod country;
 mod price;
+mod prompt;
 mod prompt_category;
 mod prompt_slot;
 mod prompt_slot_variant;
@@ -10,6 +11,7 @@ mod vat;
 
 pub use country::{Country, CountryFactory, CountryPolicy};
 pub use price::{CalculationMode, DiscountType, Price, PriceFactory, PricePolicy, PurchaseActiveRow, SalesActiveRow};
+pub use prompt::{Prompt, PromptFactory, PromptPolicy};
 pub use prompt_category::{PromptCategory, PromptCategoryFactory, PromptCategoryPolicy};
 pub use prompt_slot::{PromptSlot, PromptSlotFactory, PromptSlotPolicy};
 pub use prompt_slot_variant::{PromptSlotVariant, PromptSlotVariantFactory};

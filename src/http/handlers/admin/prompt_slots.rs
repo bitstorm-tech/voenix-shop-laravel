@@ -23,6 +23,7 @@ pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
         .get()
         .await?;
     let variants = PromptSlotVariant::query()
+        .with_count(PromptSlotVariant::prompts)
         .order_by(PromptSlotVariant::name)
         .order_by(PromptSlotVariant::id)
         .get()

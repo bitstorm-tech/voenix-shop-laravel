@@ -4,6 +4,7 @@ import { useForm } from '@inertiajs/vue3';
 import { Trash2 } from 'lucide-vue-next';
 import ConfirmDeleteDialog from '@/components/admin/shared/ConfirmDeleteDialog.vue';
 import FormField from '@/components/admin/shared/FormField.vue';
+import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { CheckboxCard } from '@/components/ui/checkbox-card';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -37,7 +38,7 @@ const form = useForm({
     description: '',
     active: true,
 });
-const deletion = useForm({});
+const deletion = useForm<{ prompt_subcategory?: string }>({});
 
 const isEditMode = computed(() => props.subcategory !== null);
 const title = computed(() => (isEditMode.value ? 'Edit Prompt Subcategory' : 'New Prompt Subcategory'));
@@ -71,6 +72,7 @@ const { isDeleteDialogOpen } = useDialogForm({
         });
         form.reset();
         form.clearErrors();
+        deletion.clearErrors();
     },
 });
 
@@ -103,6 +105,10 @@ function deleteSubcategory() {
             </DialogHeader>
 
             <form class="space-y-5" @submit.prevent="saveSubcategory">
+                <Alert v-if="deletion.errors.prompt_subcategory" variant="destructive">
+                    {{ deletion.errors.prompt_subcategory }}
+                </Alert>
+
                 <div class="grid gap-5">
                     <FormField
                         label="Category"

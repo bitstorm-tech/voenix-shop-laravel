@@ -27,6 +27,12 @@ export const adminNavigationItems: AdminNavItem[] = [
         children: [
             {
                 type: 'link',
+                title: 'All Prompts',
+                to: '/admin/prompts',
+                activePatterns: ['/admin/prompts', '/admin/prompts/create', '/admin/prompts/:id/edit'],
+            },
+            {
+                type: 'link',
                 title: 'Categories',
                 to: '/admin/prompt-categories',
             },

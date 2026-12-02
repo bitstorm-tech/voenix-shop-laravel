@@ -4,8 +4,9 @@ use laravel::prelude::*;
 use laravel::routing::resource;
 
 use crate::http::handlers::admin::{
-    countries, price_calculations, prompt_categories, prompt_category_positions, prompt_slot_variants, prompt_slots,
-    prompt_subcategories, prompt_subcategory_positions, suppliers, vat,
+    countries, price_calculations, prompt_categories, prompt_category_positions, prompt_example_images,
+    prompt_positions, prompt_slot_variants, prompt_slots, prompt_subcategories, prompt_subcategory_positions, prompts,
+    suppliers, vat,
 };
 use crate::http::handlers::{registration, session, welcome};
 
@@ -39,6 +40,9 @@ pub fn routes(route: &mut Router) {
         );
         resource!(prompt_slots);
         resource!(prompt_slot_variants);
+        resource!(prompts);
+        route.put("/prompts/{prompt}/position", prompt_positions::update);
+        route.post("/prompt-example-images", prompt_example_images::store);
     });
 
     route.fallback(async || laravel::abort(404));

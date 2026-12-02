@@ -70,7 +70,12 @@ pub async fn destroy(user: Authenticated<User>, subcategory: PromptSubcategory) 
             return Ok(());
         };
         let category_id = subcategory.prompt_category_id;
-        subcategory.delete().await?;
+        match subcategory.delete().await {
+            Err(error) if db::is_foreign_key_violation(&error) => {
+                invalid!(prompt_subcategory => "This prompt subcategory is used by prompts and cannot be deleted.")
+            }
+            result => result?,
+        };
         PromptSubcategory::arrange(PromptSubcategory::ordered_ids(category_id).await?).await
     })
     .await?;
@@ -96,10 +101,14 @@ async fn next_position(prompt_category_id: i64) -> laravel::Result<i32> {
     Ok(count as i32 + 1)
 }
 
+// Only a move to another category can break a prompt's reference: its prompts stay in the old one...
 fn or_taken<T>(result: laravel::Result<T>) -> laravel::Result<T> {
     match result {
         Err(error) if db::is_unique_violation(&error) => {
             invalid!(name => "A prompt subcategory with this name already exists in this category.")
+        }
+        Err(error) if db::is_foreign_key_violation(&error) => {
+            invalid!(prompt_category_id => "This prompt subcategory is used by prompts and cannot be moved to another category.")
         }
         result => result,
     }

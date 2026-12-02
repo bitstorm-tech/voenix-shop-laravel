@@ -4,6 +4,7 @@ import { useForm } from '@inertiajs/vue3';
 import { Trash2 } from 'lucide-vue-next';
 import ConfirmDeleteDialog from '@/components/admin/shared/ConfirmDeleteDialog.vue';
 import FormField from '@/components/admin/shared/FormField.vue';
+import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -32,7 +33,7 @@ const form = useForm({
     description: '',
     llm: '',
 });
-const deletion = useForm({});
+const deletion = useForm<{ prompt_slot_variant?: string }>({});
 
 const isEditMode = computed(() => props.slotVariant !== null);
 const title = computed(() => (isEditMode.value ? 'Edit Prompt Slot Variant' : 'New Prompt Slot Variant'));
@@ -54,6 +55,7 @@ const { isDeleteDialogOpen } = useDialogForm({
         });
         form.reset();
         form.clearErrors();
+        deletion.clearErrors();
     },
 });
 
@@ -86,6 +88,10 @@ function deleteSlotVariant() {
             </DialogHeader>
 
             <form class="space-y-5" @submit.prevent="saveSlotVariant">
+                <Alert v-if="deletion.errors.prompt_slot_variant" variant="destructive">
+                    {{ deletion.errors.prompt_slot_variant }}
+                </Alert>
+
                 <div
                     class="rounded-lg border border-border bg-muted/20 px-4 py-3 text-sm text-muted-foreground"
                     :class="form.errors.prompt_slot_id && 'border-destructive/30 bg-destructive/8 text-destructive'"

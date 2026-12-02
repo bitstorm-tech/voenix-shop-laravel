@@ -74,7 +74,7 @@ pub async fn destroy(user: Authenticated<User>, category: PromptCategory) -> lar
     .await;
     match deleted {
         Err(error) if db::is_foreign_key_violation(&error) => invalid!(
-            prompt_category => "This prompt category still has subcategories and cannot be deleted."
+            prompt_category => "This prompt category still has subcategories or prompts and cannot be deleted."
         ),
         result => result?,
     };

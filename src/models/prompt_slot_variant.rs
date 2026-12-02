@@ -1,7 +1,7 @@
-use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
+use laravel::model::{BelongsTo, BelongsToMany, Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 
-use crate::models::PromptSlot;
+use crate::models::{Prompt, PromptSlot};
 
 /// One way to fill a prompt slot. A variant never changes its slot.
 #[model]
@@ -17,6 +17,8 @@ pub struct PromptSlotVariant {
 
     #[belongs_to]
     pub prompt_slot: BelongsTo<PromptSlot>,
+    #[belongs_to_many]
+    pub prompts: BelongsToMany<Prompt>,
 }
 
 #[factory(PromptSlotVariant)]

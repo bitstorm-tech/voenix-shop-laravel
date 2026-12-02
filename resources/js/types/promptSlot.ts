@@ -11,4 +11,6 @@ export interface PromptSlotVariant {
     prompt: string;
     description: string | null;
     llm: string | null;
+    /** Only on the slot page, which counts the prompts that use the variant. */
+    prompts_count?: number;
 }

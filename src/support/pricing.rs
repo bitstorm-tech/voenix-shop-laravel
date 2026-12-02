@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::ops::{Add, Sub};
 
 use laravel::numeric::Decimal;
@@ -113,6 +114,23 @@ pub async fn default_price() -> laravel::Result<Option<CalculatedPrice>> {
     Ok(vat.map(|vat| calculate(PriceInput::zero(vat.id), vat.percent, vat.percent)))
 }
 
+/// The stored prices among `ids`, calculated with the current VAT rates, keyed by price id.
+pub async fn find(ids: &[i64]) -> laravel::Result<HashMap<i64, CalculatedPrice>> {
+    let prices = Price::query()
+        .filter(Price::id.is_in(ids))
+        .with((Price::purchase_vat, Price::sales_vat))
+        .get()
+        .await?;
+
+    Ok(prices
+        .into_iter()
+        .map(|price| {
+            let (purchase_vat, sales_vat) = (price.purchase_vat.percent, price.sales_vat.percent);
+            (price.id, calculate(PriceInput::from(price), purchase_vat, sales_vat))
+        })
+        .collect())
+}
+
 /// Purchase price, purchase cost and purchase total, then the sales side on top of the purchase
 /// total, then the discount. Every cent rounds half away from zero.
 pub fn calculate(input: PriceInput, purchase_vat_percent: i32, sales_vat_percent: i32) -> CalculatedPrice {
@@ -172,6 +190,27 @@ pub fn calculate(input: PriceInput, purchase_vat_percent: i32, sales_vat_percent
         sales_margin: effective.margin,
         calculated_sales_margin_percent: percent(effective.margin_percent),
         sales_total: effective.total,
+    }
+}
+
+impl From<Price> for PriceInput {
+    fn from(price: Price) -> Self {
+        Self {
+            purchase_vat_id: price.purchase_vat_id,
+            purchase_calculation_mode: price.purchase_calculation_mode,
+            purchase_active_row: price.purchase_active_row,
+            purchase_price_input_cents: price.purchase_price_input_cents,
+            purchase_cost_input_cents: price.purchase_cost_input_cents,
+            purchase_cost_percent: price.purchase_cost_percent,
+            sales_vat_id: price.sales_vat_id,
+            sales_calculation_mode: price.sales_calculation_mode,
+            sales_active_row: price.sales_active_row,
+            sales_margin_input_cents: price.sales_margin_input_cents,
+            sales_margin_percent: price.sales_margin_percent,
+            sales_total_input_cents: price.sales_total_input_cents,
+            discount_type: price.discount_type,
+            discount_value: price.discount_value,
+        }
     }
 }
 

@@ -59,7 +59,12 @@ pub async fn destroy(user: Authenticated<User>, variant: PromptSlotVariant) -> l
     user.authorize(PromptSlotPolicy::manage, ()).await?;
 
     let toast = format!("{} was deleted.", variant.name);
-    variant.delete().await?;
+    match variant.delete().await {
+        Err(error) if db::is_foreign_key_violation(&error) => {
+            invalid!(prompt_slot_variant => "This prompt slot variant is used by prompts and cannot be deleted.")
+        }
+        result => result?,
+    };
     inertia::flash("toast", toast)?;
 
     Ok(redirect!(prompt_slots::index))
