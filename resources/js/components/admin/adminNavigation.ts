@@ -81,6 +81,11 @@ export const adminNavigationItems: AdminNavItem[] = [
                 title: 'VAT',
                 to: '/admin/vat',
             },
+            {
+                type: 'link',
+                title: 'Promotions',
+                to: '/admin/promotions',
+            },
         ],
     },
 ];
