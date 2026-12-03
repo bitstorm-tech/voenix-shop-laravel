@@ -13,13 +13,27 @@ use crate::http::handlers::admin::{
     spod_catalog_syncs, supplier_logins, suppliers, vat,
 };
 use crate::http::handlers::{
-    email_changes, email_confirmations, generated_images, magic_coin_request, new_passwords, password_reset_links,
-    passwords, profile, registration, session, welcome,
+    cart_items, cart_promotions, carts, editor, email_changes, email_confirmations, generated_images, home,
+    magic_coin_request, new_passwords, password_reset_links, passwords, print_images, products, profile, registration,
+    session, wizard,
 };
 use crate::http::middleware::throttle_all_generations;
 
 pub fn routes(route: &mut Router) {
-    route.get("/", welcome::show);
+    route.get("/", home::show);
+    route.get("/products", products::index);
+    route.get("/wizard", wizard::show);
+    route.get("/editor", editor::show);
+    route.get("/editor/{draft}", editor::show);
+    route.get("/cart", carts::show);
+    route.post("/cart/items", cart_items::store);
+    route.patch("/cart/items/{cart_item}", cart_items::update);
+    route.delete("/cart/items/{cart_item}", cart_items::destroy);
+    route
+        .post("/cart/promotion", cart_promotions::store)
+        .middleware(Throttle::per(20, 15.minutes()).bucket("cart-promotion"));
+    route.delete("/cart/promotion", cart_promotions::destroy);
+    route.get("/print-images/{id}", print_images::show);
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/login", session::create);

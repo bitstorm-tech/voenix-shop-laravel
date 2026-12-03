@@ -1,0 +1,290 @@
+<script setup lang="ts">
+import { computed, shallowRef, watch } from 'vue';
+import { router, usePage } from '@inertiajs/vue3';
+import { useI18n } from 'vue-i18n';
+import { ChevronDown, Globe, LogIn, LogOut, Menu, Monitor, Moon, Package, Shield, Sun, User } from 'lucide-vue-next';
+import { Button } from '@/components/ui/button';
+import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
+import { useLocaleStore } from '@/stores/shared/locale';
+import { useThemeStore, type Theme } from '@/stores/shared/theme';
+import type { SharedProps } from '@/types/shop';
+
+const { t, locale } = useI18n();
+const page = usePage<SharedProps>();
+const localeStore = useLocaleStore();
+const themeStore = useThemeStore();
+
+const isOpen = shallowRef(false);
+const expandedCategoryId = shallowRef<number | null>(null);
+
+const menuCategories = computed(() => page.props.navigation);
+const user = computed(() => page.props.auth.user);
+
+function categoryRoute(categoryId: number): string {
+    return `/products?category=${categoryId}`;
+}
+
+function subcategoryRoute(categoryId: number, subcategoryId: number): string {
+    return `/products?category=${categoryId}&subcategory=${subcategoryId}`;
+}
+
+function toggleCategory(categoryId: number) {
+    expandedCategoryId.value = expandedCategoryId.value === categoryId ? null : categoryId;
+}
+
+function isCategoryExpanded(categoryId: number) {
+    return expandedCategoryId.value === categoryId;
+}
+
+const languages = [
+    { code: 'de', flag: '🇩🇪' },
+    { code: 'en', flag: '🇬🇧' },
+];
+
+function closeMenu() {
+    isOpen.value = false;
+}
+
+watch(isOpen, (open) => {
+    if (!open) {
+        expandedCategoryId.value = null;
+    }
+});
+
+function navigateTo(to: string) {
+    router.visit(to);
+    closeMenu();
+}
+
+function handleLogout() {
+    router.post('/logout');
+    closeMenu();
+}
+
+function switchLanguage(code: string) {
+    localeStore.setLocale(code);
+    locale.value = code;
+}
+
+const themes: { value: Theme; icon: typeof Sun }[] = [
+    { value: 'light', icon: Sun },
+    { value: 'dark', icon: Moon },
+    { value: 'system', icon: Monitor },
+];
+
+const activeThemeIcon = computed(() => themes.find((option) => option.value === themeStore.theme)?.icon ?? Sun);
+</script>
+
+<template>
+    <Sheet v-model:open="isOpen">
+        <SheetTrigger as-child>
+            <Button
+                variant="ghost"
+                size="icon-sm"
+                class="rounded-md text-foreground hover:bg-accent hover:text-accent-foreground"
+                :aria-label="t('mobileMenu.openMenu')"
+            >
+                <Menu class="size-5" />
+            </Button>
+        </SheetTrigger>
+
+        <SheetContent
+            side="right"
+            class="flex w-full max-w-none flex-col p-0 sm:max-w-none"
+            :close-label="t('mobileMenu.closeMenu')"
+        >
+            <!-- Header -->
+            <div class="flex min-h-14 items-center justify-end border-b p-4 pr-14">
+                <SheetTitle class="sr-only">{{ t('mobileMenu.navigation') }}</SheetTitle>
+                <SheetDescription class="sr-only">
+                    {{ t('mobileMenu.navigation') }}
+                </SheetDescription>
+            </div>
+
+            <!-- Content -->
+            <div class="flex-1 overflow-y-auto p-4">
+                <!-- Navigation Section -->
+                <div class="mb-6">
+                    <h3 class="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                        {{ t('mobileMenu.navigation') }}
+                    </h3>
+                    <nav class="space-y-1">
+                        <template v-if="menuCategories.length > 0">
+                            <div v-for="category in menuCategories" :key="category.id">
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    class="flex w-full justify-start items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
+                                    @click="toggleCategory(category.id)"
+                                >
+                                    <Package class="size-4" />
+                                    <span class="min-w-0 flex-1 text-left">{{ category.name }}</span>
+                                    <ChevronDown
+                                        class="size-4 shrink-0 transition-transform duration-200"
+                                        :class="{ 'rotate-180': isCategoryExpanded(category.id) }"
+                                    />
+                                </Button>
+                                <div
+                                    class="grid transition-[grid-template-rows] duration-200 ease-out"
+                                    :class="isCategoryExpanded(category.id) ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'"
+                                >
+                                    <div class="overflow-hidden">
+                                        <div class="space-y-1">
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                class="flex w-full justify-start items-center gap-3 rounded-md px-3 py-2 pl-10 text-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
+                                                @click="navigateTo(categoryRoute(category.id))"
+                                            >
+                                                {{ t('header.allCategory', { category: category.name }) }}
+                                            </Button>
+                                            <Button
+                                                v-for="subcategory in category.subcategories"
+                                                :key="subcategory.id"
+                                                type="button"
+                                                variant="ghost"
+                                                class="flex w-full justify-start items-center gap-3 rounded-md px-3 py-2 pl-10 text-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
+                                                @click="navigateTo(subcategoryRoute(category.id, subcategory.id))"
+                                            >
+                                                {{ subcategory.name }}
+                                            </Button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </template>
+                        <Button
+                            v-else
+                            type="button"
+                            variant="ghost"
+                            class="flex w-full justify-start items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
+                            @click="navigateTo('/products')"
+                        >
+                            <Package class="size-4" />
+                            {{ t('header.products') }}
+                        </Button>
+                    </nav>
+                </div>
+
+                <!-- Account Section -->
+                <div class="mb-6">
+                    <h3 class="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                        {{ t('mobileMenu.account') }}
+                    </h3>
+                    <nav class="space-y-1">
+                        <!-- Guest Links -->
+                        <template v-if="!user">
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                class="flex w-full justify-start items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
+                                @click="navigateTo('/login')"
+                            >
+                                <LogIn class="size-4" />
+                                {{ t('header.login') }}
+                            </Button>
+                        </template>
+
+                        <!-- Authenticated Links -->
+                        <template v-else>
+                            <Button
+                                v-if="user.is_admin"
+                                type="button"
+                                variant="ghost"
+                                class="flex w-full justify-start items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
+                                @click="navigateTo('/admin/prompts')"
+                            >
+                                <Shield class="size-4" />
+                                Admin
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                class="flex w-full justify-start items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
+                                @click="closeMenu()"
+                                as="a"
+                                href="/orders"
+                            >
+                                <Package class="size-4" />
+                                {{ t('mobileMenu.orders') }}
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                class="flex w-full justify-start items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
+                                @click="navigateTo('/profile')"
+                            >
+                                <User class="size-4" />
+                                {{ t('mobileMenu.profile') }}
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                class="flex w-full justify-start items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
+                                @click="handleLogout"
+                            >
+                                <LogOut class="size-4" />
+                                {{ t('mobileMenu.logout') }}
+                            </Button>
+                        </template>
+                    </nav>
+                </div>
+
+                <!-- Utilities Section -->
+                <div class="space-y-3">
+                    <!-- Language Switcher -->
+                    <div class="px-3">
+                        <div class="flex items-center gap-2 text-sm text-muted-foreground">
+                            <Globe class="size-4" />
+                            <span>{{ t(`mobileMenu.languages.${localeStore.locale}`) }}</span>
+                        </div>
+                        <div class="mt-2 flex gap-2">
+                            <Button
+                                v-for="lang in languages"
+                                :key="lang.code"
+                                type="button"
+                                variant="ghost"
+                                class="flex justify-start items-center gap-1.5 rounded-md px-3 py-1.5 text-sm transition-colors"
+                                :class="
+                                    localeStore.locale === lang.code
+                                        ? 'bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground'
+                                        : 'bg-accent text-accent-foreground hover:bg-accent/80'
+                                "
+                                @click="switchLanguage(lang.code)"
+                            >
+                                <span>{{ lang.flag }}</span>
+                                <span>{{ t(`mobileMenu.languages.${lang.code}`) }}</span>
+                            </Button>
+                        </div>
+                    </div>
+
+                    <!-- Theme Switcher -->
+                    <div class="px-3">
+                        <div class="flex items-center gap-2 text-sm text-muted-foreground">
+                            <component :is="activeThemeIcon" class="size-4" />
+                            <span>{{ t('mobileMenu.theme') }}</span>
+                        </div>
+                        <div class="mt-2 flex gap-2">
+                            <Button
+                                v-for="option in themes"
+                                :key="option.value"
+                                type="button"
+                                variant="ghost"
+                                class="flex justify-start items-center gap-1.5 rounded-md px-3 py-1.5 text-sm transition-colors"
+                                :class="
+                                    themeStore.theme === option.value
+                                        ? 'bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground'
+                                        : 'bg-accent text-accent-foreground hover:bg-accent/80'
+                                "
+                                @click="themeStore.setTheme(option.value)"
+                            >
+                                <component :is="option.icon" class="size-4" />
+                                <span>{{ t(`mobileMenu.themes.${option.value}`) }}</span>
+                            </Button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </SheetContent>
+    </Sheet>
+</template>

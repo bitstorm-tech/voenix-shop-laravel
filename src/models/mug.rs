@@ -104,4 +104,19 @@ impl MugFactory {
             print_aspect_ratio: PrintAspectRatio::Wide,
         })
     }
+
+    /// A mug with a category and all its details, which is what activating it needs besides a price.
+    pub fn complete(self) -> Self {
+        self.state(|mug, _| {
+            mug.article_category(ArticleCategory::factory())
+                .height_mm(95)
+                .diameter_mm(82)
+                .print_template_width_mm(200)
+                .print_template_height_mm(80)
+                .dishwasher_safe(true)
+                .document_format_width_mm(210)
+                .document_format_height_mm(297)
+                .document_format_margin_bottom_mm(10)
+        })
+    }
 }

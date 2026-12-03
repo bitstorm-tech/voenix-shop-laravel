@@ -5,3 +5,8 @@ export interface CropState {
     rh: number; // height as fraction of image height (0–1)
     rotation: number; // rotation in degrees (0, 90, 180, 270)
 }
+
+export interface Step {
+    number: number;
+    label: string;
+}

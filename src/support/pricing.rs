@@ -464,7 +464,7 @@ fn discount_cents(input: &PriceInput) -> i64 {
 }
 
 /// `percent` hundredths of a percent of `cents`.
-fn percent_of(cents: i64, percent: i64) -> i64 {
+pub(crate) fn percent_of(cents: i64, percent: i64) -> i64 {
     divide_rounded(cents * percent, 10_000)
 }
 
@@ -489,7 +489,7 @@ fn divide_rounded(numerator: i64, denominator: i64) -> i64 {
 }
 
 // Validation limits percentages to two decimals, so the scaled value is exact...
-fn hundredths(percent: &Decimal) -> i64 {
+pub(crate) fn hundredths(percent: &Decimal) -> i64 {
     (percent * &Decimal::from(100)).to_i64().unwrap_or(0)
 }
 

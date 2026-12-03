@@ -1,6 +1,9 @@
+pub mod cart;
+pub mod catalog;
 pub mod example_images;
 pub mod fal;
 pub mod guest;
 pub mod pricing;
 pub mod spod;
+pub mod storefront;
 pub mod sweego;

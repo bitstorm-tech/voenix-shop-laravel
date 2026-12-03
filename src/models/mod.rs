@@ -1,5 +1,7 @@
 mod article_category;
 mod article_subcategory;
+mod cart;
+mod cart_item;
 mod country;
 mod magic_coin_balance;
 mod magic_coin_request;
@@ -7,6 +9,7 @@ mod magic_coin_request_block;
 mod mug;
 mod mug_variant;
 mod price;
+mod print_image;
 mod production_destination;
 mod promotion;
 mod promotion_redemption;
@@ -26,6 +29,8 @@ mod vat;
 
 pub use article_category::{ArticleCategory, ArticleCategoryFactory, ArticleCategoryPolicy};
 pub use article_subcategory::{ArticleSubcategory, ArticleSubcategoryFactory};
+pub use cart::{Cart, CartFactory, CartOwner, CartStatus};
+pub use cart_item::{CartItem, CartItemFactory};
 pub use country::{Country, CountryFactory, CountryPolicy};
 pub use magic_coin_balance::{MagicCoinBalance, MagicCoinBalanceFactory, MagicCoinOwner};
 pub use magic_coin_request::{
@@ -35,11 +40,12 @@ pub use magic_coin_request_block::{MagicCoinRequestBlock, MagicCoinRequestBlockF
 pub use mug::{Mug, MugFactory, MugPolicy, PrintAspectRatio};
 pub use mug_variant::{MugVariant, MugVariantFactory};
 pub use price::{CalculationMode, DiscountType, Price, PriceFactory, PricePolicy, PurchaseActiveRow, SalesActiveRow};
+pub use print_image::{PrintImage, PrintImageFactory};
 pub use production_destination::{
     ProductionChannel, ProductionDestination, ProductionDestinationFactory, ProductionDestinationPolicy,
     SpodEnvironment,
 };
-pub use promotion::{Promotion, PromotionFactory, PromotionPolicy};
+pub use promotion::{Promotion, PromotionFactory, PromotionPolicy, PromotionRejection};
 pub use promotion_redemption::{PromotionRedemption, PromotionRedemptionFactory};
 pub use prompt::{Prompt, PromptFactory, PromptPolicy};
 pub use prompt_category::{PromptCategory, PromptCategoryFactory, PromptCategoryPolicy};

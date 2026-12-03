@@ -3,6 +3,8 @@ use laravel::prelude::*;
 use serde_json::json;
 
 use crate::models::{MagicCoinRequest, User};
+use crate::support::guest::GuestToken;
+use crate::support::{cart, storefront};
 
 pub struct HandleInertiaRequests;
 
@@ -10,6 +12,7 @@ impl inertia::Middleware for HandleInertiaRequests {
     async fn share(&self, request: &Request) -> laravel::Result<Props> {
         let user: Option<User> = request.user().await?;
         let is_admin = user.as_ref().is_some_and(|user| user.is_admin);
+        let cart_owner = GuestToken::of(request).cart_owner(user.as_ref().map(|user| user.id));
 
         Ok(props! {
             // Lazy, so a page rendered after an approval already counts one request less...
@@ -21,7 +24,13 @@ impl inertia::Middleware for HandleInertiaRequests {
 
                 Ok(Some(json!({ "pending_magic_coin_requests": pending })))
             }),
-            auth => json!({ "user": user.map(|user| json!({ "email": user.email })) }),
+            auth => json!({ "user": user.map(|user| json!({ "email": user.email, "is_admin": user.is_admin })) }),
+            // Lazy, so the page after an add already counts the new line...
+            cart_items_count => inertia::lazy(async move || cart::item_count(&cart_owner).await),
+            navigation => inertia::lazy(async || {
+                let articles = storefront::articles().await?;
+                storefront::navigation(&articles).await
+            }),
             name => laravel::config().app.name.clone(),
             status => request.session().ok().and_then(|session| session.get::<String>("status")),
         })

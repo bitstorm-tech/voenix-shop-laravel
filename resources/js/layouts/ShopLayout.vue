@@ -1,9 +1,72 @@
 <script setup lang="ts">
-// shortcut: no header or footer until the storefront is ported, which brings the real shop layout.
+import { usePage } from '@inertiajs/vue3';
+import { computed, watchEffect } from 'vue';
+import { useI18n } from 'vue-i18n';
+import ShopFooter from '@/components/shop/Footer.vue';
+import ShopHeader from '@/components/shop/Header.vue';
+import { Toaster } from '@/components/ui/toast';
+import { useLocaleSync } from '@/stores/shared/locale';
+
+const { t, te, locale } = useI18n();
+const page = usePage();
+useLocaleSync();
+
+// The `pageTitles.*` key of each page component that uses this layout.
+const PAGE_TITLE_KEYS: Record<string, string> = {
+    'Shop/Home': 'home',
+    'Shop/Products': 'products',
+    'Shop/Wizard': 'wizard',
+    'Shop/Editor': 'editor',
+    'Shop/Cart': 'cart',
+    'Profile/Edit': 'profile',
+    'Auth/Login': 'login',
+    'Auth/Register': 'register',
+    'Auth/ForgotPassword': 'forgot-password',
+    'Auth/NewPassword': 'reset-password',
+    'Auth/ConfirmEmail': 'confirm-email',
+    'Auth/ConfirmChangeEmail': 'confirm-change-email',
+};
+
+const isFullBleed = computed(() => page.component === 'Shop/Home');
+const isWide = computed(() => page.component === 'Shop/Editor');
+const shouldRenderFooter = computed(() => page.component !== 'Shop/Wizard' && page.component !== 'Shop/Editor');
+const mainClass = computed(() =>
+    isFullBleed.value || isWide.value
+        ? 'flex-1 w-full'
+        : 'flex-1 w-full px-4 pt-4 pb-0 md:max-w-7xl md:mx-auto md:px-8 md:pt-8 md:pb-0',
+);
+const legalBarRoutes = ['imprint', 'privacy', 'terms'] as const;
+
+watchEffect(() => {
+    const key = `pageTitles.${PAGE_TITLE_KEYS[page.component] ?? ''}`;
+    document.title = te(key) ? `${t(key)} | Voenix` : 'Voenix';
+    document.documentElement.lang = locale.value;
+});
 </script>
 
 <template>
-    <main class="min-h-dvh bg-muted/30 px-4 text-foreground">
-        <slot />
-    </main>
+    <div class="flex min-h-dvh flex-col overflow-x-clip">
+        <ShopHeader />
+
+        <main :class="mainClass">
+            <slot />
+        </main>
+
+        <ShopFooter v-if="shouldRenderFooter" />
+        <!-- Legal links must stay reachable on footerless pages; the mobile bottom padding clears their fixed bottom controls. -->
+        <nav
+            v-else
+            data-testid="legal-bar"
+            class="flex flex-wrap justify-center gap-x-2 px-4 pt-3 pb-[calc(7rem+env(safe-area-inset-bottom,0px))] text-xs text-muted-foreground md:pb-3"
+        >
+            <template v-for="(name, index) in legalBarRoutes" :key="name">
+                <span v-if="index > 0" aria-hidden="true">·</span>
+                <a :href="`/${name}`" class="hover:text-foreground hover:underline">
+                    {{ t(`pageTitles.${name}`) }}
+                </a>
+            </template>
+        </nav>
+
+        <Toaster />
+    </div>
 </template>

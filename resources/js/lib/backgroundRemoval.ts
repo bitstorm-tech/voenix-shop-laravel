@@ -1,3 +1,5 @@
+import { xsrfToken } from '@/lib/xsrf';
+
 /**
  * Sends `image` to the admin's background removal and answers the cut-out; nothing is stored.
  * A plain `fetch`, because Inertia's HTTP client reads every answer as text and would break the bytes.
@@ -21,10 +23,4 @@ export async function removeImageBackground(image: Blob): Promise<Blob> {
     }
 
     return response.blob();
-}
-
-function xsrfToken(): string {
-    const cookie = document.cookie.split('; ').find((entry) => entry.startsWith('XSRF-TOKEN='));
-
-    return cookie ? decodeURIComponent(cookie.slice('XSRF-TOKEN='.length)) : '';
 }

@@ -30,3 +30,10 @@ export function sizeRank(size: string): number {
 export function sortSizes(sizes: readonly string[]): string[] {
     return [...sizes].sort((a, b) => sizeRank(a) - sizeRank(b));
 }
+
+/** "S – 5XL" for several sizes, `null` for one or none: a single size is no choice worth naming. */
+export function sizeRange(sizes: readonly string[]): string | null {
+    const sorted = sortSizes(sizes);
+    if (sorted.length < 2) return null;
+    return `${sorted[0]} – ${sorted[sorted.length - 1]}`;
+}

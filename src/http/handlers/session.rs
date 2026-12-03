@@ -7,7 +7,7 @@ use laravel::rate_limit::{self, Limit};
 use laravel::validation::invalid;
 
 use crate::http::handlers::admin::countries;
-use crate::http::handlers::welcome;
+use crate::http::handlers::home;
 use crate::models::User;
 
 #[laravel::input]
@@ -52,7 +52,7 @@ pub async fn store(auth: Auth<User>, Valid(credentials): Valid<Credentials>) -> 
     Ok(if user.is_admin {
         Redirect::intended(countries::index, ())
     } else {
-        Redirect::intended(welcome::show, ())
+        Redirect::intended(home::show, ())
     })
 }
 

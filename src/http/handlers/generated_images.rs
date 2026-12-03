@@ -3,18 +3,11 @@ use laravel::errors::Status;
 use laravel::http::UploadedFile;
 use laravel::prelude::*;
 use laravel::validation::ValidRequest;
-use serde::{Deserialize, Serialize};
 
 use crate::models::{MagicCoinBalance, MagicCoinOwner, Mug, PrintAspectRatio, Prompt, SpodArticle, User};
+use crate::support::catalog::ArticleType;
 use crate::support::fal::{self, Image};
 use crate::support::guest::GuestToken;
-
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, Enum)]
-#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-pub enum ArticleType {
-    Mug,
-    Spod,
-}
 
 /// A customer's photo, the chosen style, and the article whose print shape the design takes.
 #[laravel::input]
