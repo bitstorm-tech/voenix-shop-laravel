@@ -1,0 +1,278 @@
+# Deployment auf Sliplane
+
+Die App wird als ein Docker-Image auf Sliplane deployt: ein Multi-Stage-Dockerfile baut die Vite-Assets und das Rust-Release-Binary `voenix-shop`, Sliplane baut das Image bei jedem Push auf `main` und startet es auf eurem Server. Dazu kommen eine PostgreSQL-18-Datenbank und ein Volume für hochgeladene Bilder.
+
+```mermaid
+flowchart LR
+    GitHub["GitHub<br/>Push auf main"] --> Build["Docker-Build<br/>Assets + Release-Binary"]
+    Browser["Browser<br/>HTTPS-Anfrage"] --> Proxy["Sliplane-Proxy<br/>TLS, *.sliplane.app"]
+    subgraph Server["Sliplane-Server"]
+        App["App-Container<br/>voenix-shop :8000<br/>migrate --force beim Start"] --> Volume["Volume<br/>/app/storage/app/public"]
+        Worker["Worker-Container<br/>queue:work"] --> Volume
+    end
+    Build --> App
+    Build --> Worker
+    Proxy --> App
+    App --> Postgres["PostgreSQL 18<br/>Managed DB"]
+    Worker --> Postgres
+```
+
+Anfragen laufen über den Sliplane-Proxy (HTTPS) in den Container; Uploads liegen im Volume, alle übrigen Daten in PostgreSQL.
+
+## Überblick
+
+Was die App zur Laufzeit braucht (laut `deployment.md` der installierten `laravel-rust` 0.1.4):
+
+- **Binary** `voenix-shop` – enthält Code und Migrationen (`database/migrations`, `database/schema` werden einkompiliert).
+- **`public/`** mit den gebauten Assets aus `npm run build` (`public/build/`).
+- **`resources/views/`** mit der Root-View `app.html`.
+- **`storage/`** – die Beispielbilder von Tassen-Varianten und Prompts landen über die `public`-Disk in `storage/app/public` und werden unter `/storage/...` ausgeliefert. Das muss ein persistentes Volume sein, sonst sind Uploads nach jedem Deploy weg.
+- **PostgreSQL** – Sessions, Cache und Queue laufen über die Datenbank (`SESSION_DRIVER`, `CACHE_STORE`, `QUEUE_CONNECTION=database`), Redis wird nicht gebraucht.
+
+Dazu kommt ein **Queue-Worker**: Der SPOD-Katalog-Sync läuft als Job und speichert Bilder auf der `public`-Disk, deshalb hängt der Worker am selben Volume. Ein Scheduler ist nicht nötig, er enthält nur den Beispiel-Task `inspire`.
+
+## Voraussetzungen
+
+- [ ] **Sliplane-Server** anlegen (Standort z. B. Deutschland). Der Rust-Release-Build läuft beim Deploy; plant mindestens 4 GB RAM ein. Bricht der Build mit „Killed“/OOM ab, Server vergrößern oder das Image in GitHub Actions bauen (siehe Troubleshooting).
+- [ ] **GitHub-App von Sliplane** für das Repo freischalten („Configure Repository Access“ beim Anlegen des Service; benötigt Admin-Rechte am Repo).
+- [ ] **`APP_KEY` für Produktion** lokal erzeugen und nur in Sliplane als Secret speichern – nie den lokalen Key wiederverwenden:
+
+    ```shell
+    cargo run -- key:generate --show
+    ```
+
+- [ ] **Domain** (optional) – ohne eigene Domain bekommt der Service eine kostenlose `*.sliplane.app`-Adresse.
+- [ ] **Sliplane-CLI** (optional): `sliplane auth` einmalig, danach `sliplane logs`, `sliplane ssh` usw.
+
+## Änderungen im Repo
+
+Diese drei Dateien sind bereits im Repo: `Dockerfile`, `.dockerignore` und die `trust_proxies`-Zeile in `src/app.rs`.
+
+### Dockerfile (im Repo-Root)
+
+Stufe 1 baut die Assets mit Node 24 (wie die CI), Stufe 2 das Release-Binary, Stufe 3 ist ein schlankes Debian-Image ohne Toolchain. Die App nutzt rustls, deshalb reicht `ca-certificates` – kein OpenSSL nötig.
+
+```dockerfile
+# syntax=docker/dockerfile:1
+
+FROM node:24-slim AS assets
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+RUN npm run build
+
+FROM rust:1-trixie AS app
+WORKDIR /app
+# .cargo/config.toml otherwise puts build artifacts outside the project...
+ENV CARGO_BUILD_BUILD_DIR=/app/target
+COPY . .
+RUN cargo build --release --locked
+
+FROM debian:trixie-slim
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY --from=app /app/target/release/voenix-shop ./voenix-shop
+COPY --from=assets /app/public ./public
+COPY resources/views ./resources/views
+RUN mkdir -p storage/app/public storage/logs
+
+ENV APP_ENV=production \
+    SERVER_HOST=0.0.0.0 \
+    SERVER_PORT=8000
+EXPOSE 8000
+
+CMD ["sh", "-c", "./voenix-shop migrate --force && exec ./voenix-shop"]
+```
+
+Sliplane hat keinen separaten Release-Schritt, deshalb laufen die Migrationen im `CMD` vor dem Serverstart. Das ist sicher, solange nur eine Instanz läuft. `exec` sorgt dafür, dass der Server `SIGTERM` direkt bekommt und sauber herunterfährt.
+
+Lokal getestet am 3.12.2026 mit einer `postgres:18-alpine`: Der Build klappt (Runtime-Image ca. 60 MB), alle 15 Migrationen laufen beim Start, `/up`, Startseite und `/build/assets/...` liefern `200`. `/up` antwortet unabhängig vom Host, deshalb klappt Sliplanes Health check auch vor dem Setzen der Domain. Lokal selbst ausprobieren:
+
+```shell
+docker build -t voenix-shop .
+docker run --rm -p 8000:8000 -e APP_KEY=base64:... -e APP_URL=http://localhost:8000 -e DATABASE_URL=postgres://... voenix-shop
+```
+
+### .dockerignore
+
+Hält lokale Builds, Secrets und Uploads aus dem Build-Kontext:
+
+```
+.git
+.env
+target
+node_modules
+public/build
+public/hot
+bootstrap/ssr
+storage/app/public/*
+storage/logs/*
+```
+
+### Proxy vertrauen (src/app.rs)
+
+Sliplane terminiert HTTPS in seinem Proxy. Ohne Trusted Proxy sieht die App jede Anfrage als `http://` von der Proxy-IP – erzeugte URLs wären `http://`, und Rate-Limits (z. B. beim Login) würden alle Nutzer gemeinsam treffen. In `with_middleware` ergänzen:
+
+```rust
+middleware.trust_proxies(["*"]);
+```
+
+`"*"` ist vertretbar, weil der Container nur über den Sliplane-Proxy erreichbar ist. Ob der Proxy ein vom Client mitgeschicktes `X-Forwarded-For` ersetzt, dokumentiert Sliplane nicht – ein Client könnte seine IP für Rate-Limits also evtl. fälschen.
+
+## Datenbank
+
+Empfehlung: eine Managed PostgreSQL von Sliplane. Sie läuft auf PostgreSQL 18 (wie die CI) und bringt Point-in-Time-Restore mit – für einen Shop mit Bestellungen wichtiger als die paar Euro Ersparnis.
+
+| Option | Kosten | Backups | Verbindung |
+| --- | --- | --- | --- |
+| **Managed PostgreSQL** (empfohlen) | extra, separat zum Server abgerechnet | Point-in-Time-Restore (`sliplane postgres restore`) | öffentlicher Host `….sliplane.app`, TLS-Pflicht |
+| **Postgres-Container** auf dem Server | im Serverpreis enthalten | tägliche Volume-Backups, 7 Tage; laut Sliplane bei laufender DB evtl. inkonsistent | interner Hostname, kein TLS |
+
+### Managed PostgreSQL
+
+1. Dashboard → **Databases** → **Create Database**: Name, Region (dieselbe wie der Server), Größe wählen. Provisionierung dauert ca. 30 Sekunden.
+2. Die **Connection URI** kopieren. Sie hat die Form `postgres://USER:PASSWORD@HOST:PORT/DATABASE?sslmode=verify-full&sslrootcert=system`.
+3. Als `DATABASE_URL` im App-Service verwenden, dabei `&sslrootcert=system` entfernen: Der Parameter ist eine libpq-Eigenheit, die App spricht über sqlx mit rustls. `sslmode=verify-full` bleibt. (Nicht getestet – schlägt die Verbindung fehl, zuerst `sslmode=require` probieren.)
+
+### Alternative: Postgres-Container
+
+1. Im Projekt **Deploy App** → Preset **PostgreSQL** (oder Image `postgres:18-alpine`) auf demselben Server, **ohne** öffentlichen Port.
+2. Volume an `/var/lib/postgresql` mounten, `POSTGRES_PASSWORD` und `POSTGRES_DB=voenix_shop` setzen.
+3. In der App `DATABASE_URL=postgres://postgres:<passwort>@<interner-hostname>:5432/voenix_shop` – den internen Hostnamen zeigt Sliplane in den Service-Settings der Datenbank.
+
+## App-Service anlegen
+
+Im Projekt **Deploy App** → **Add service** → **GitHub** und das Formular so ausfüllen:
+
+| Feld | Wert |
+| --- | --- |
+| Repository / Branch | `voenix-shop-laravel` / `main` |
+| Dockerfile Path | `Dockerfile` |
+| Docker context | `/` |
+| Expose Service | an, Protokoll HTTP (lässt sich später nicht ändern) |
+| Health check route | `/up` |
+| Volume | neues Volume, z. B. `voenix-uploads`, gemountet an `/app/storage/app/public` |
+| Override CMD | leer lassen |
+
+### Umgebungsvariablen
+
+Am schnellsten als `.env`-Block einfügen. `APP_KEY`, `DATABASE_URL` und `SENTRY_DSN` als Secret markieren.
+
+```ini
+APP_NAME="Voenix Shop"
+APP_ENV=production
+APP_DEBUG=false
+APP_KEY=base64:...
+APP_URL=https://<service>.sliplane.app
+PORT=8000
+SERVER_HOST=0.0.0.0
+SERVER_PORT=8000
+
+LOG_CHANNEL=stderr
+LOG_LEVEL=info
+
+DB_CONNECTION=postgres
+DATABASE_URL=postgres://...
+
+SESSION_DRIVER=database
+CACHE_STORE=database
+QUEUE_CONNECTION=database
+FILESYSTEM_DISK=local
+
+MAIL_MAILER=log
+SMS_SENDER=log
+INERTIA_SSR=false
+# SENTRY_DSN=...
+```
+
+- `APP_URL` muss genau die Adresse sein, unter der der Shop erreichbar ist: In Produktion beantwortet die App nur Anfragen für diesen Host (andere bekommen `400`).
+- `PORT=8000` sagt Sliplane, wohin es routet; `SERVER_PORT` sagt es der App. Beide müssen übereinstimmen.
+- `MAIL_MAILER=log` heißt: Mails (z. B. Passwort-Reset) werden nur geloggt. Für echten Versand `MAIL_MAILER=resend` und `RESEND_API_KEY` setzen.
+- Änderungen an Variablen wirken erst nach **Save and redeploy**.
+
+**Deploy** starten. Der erste Build dauert wegen des Rust-Release-Builds einige Minuten; Fortschritt im Dashboard oder mit `sliplane logs <service> --follow`.
+
+Hinweis: Mit Volume macht Sliplane kein Zero-Downtime-Deploy – der alte Container stoppt, bevor der neue startet. Rechnet pro Deploy mit einigen Sekunden Ausfall.
+
+## Migrationen, Seeder und Worker
+
+Migrationen laufen automatisch bei jedem Containerstart der App (`CMD` im Dockerfile). Der Seeder ist ein manueller Schritt, der Worker ein zweiter Service.
+
+### Seeder – einmalig und mit Vorsicht
+
+Der Default-Seeder in `database/seeders/mod.rs` legt die Stammdaten an (Länder, MwSt., Kategorien, Prompt-Slots), aber auch `test@example.com` und `admin@example.com` mit dem Factory-Passwort. Er ist nicht idempotent: ein zweiter Lauf scheitert am Unique-Index auf `email`.
+
+1. Shell im laufenden Container öffnen (SSH muss für den Service aktiviert sein):
+
+    ```shell
+    sliplane ssh <service>
+    ./voenix-shop db:seed --force
+    ```
+
+2. Sofort danach als `admin@example.com` einloggen und Passwort und E-Mail ändern – oder den Test-User und das Admin-Konto vorher im Seeder durch echte Daten ersetzen.
+
+### Queue-Worker
+
+Ohne Worker bleibt ein gestarteter SPOD-Katalog-Sync in der Queue liegen. Einen zweiten Service aus demselben Repo auf demselben Server anlegen:
+
+| Feld | Wert |
+| --- | --- |
+| Expose Service | aus |
+| Volume | dasselbe Volume wie die App (`voenix-uploads`), ebenfalls an `/app/storage/app/public` |
+| Override CMD | `./voenix-shop queue:work` |
+| Umgebungsvariablen | dieselben wie die App |
+
+Ein Deploy startet auch den Worker neu, damit er den neuen Code ausführt. Ein laufender Sync (Timeout bis 3 Stunden) wird dabei abgebrochen – Deploys also nicht mitten in einen Sync legen.
+
+### Scheduler – erst wenn nötig
+
+Bekommt die App echte Scheduled Tasks, einen weiteren Service wie den Worker anlegen, mit Override CMD `./voenix-shop schedule:work`. Sliplane hat keine Cron-Jobs; `schedule:work` ruft `schedule:run` jede Minute selbst auf. Die Framework-Doku nennt es für lokale Entwicklung, als Dauerprozess im Container erfüllt es denselben Zweck wie der Cron-Eintrag.
+
+## Domain, HTTPS und Auto-Deploy
+
+HTTPS kommt automatisch von Sliplane, sowohl für `*.sliplane.app` als auch für eigene Domains.
+
+1. Service → **Domains** → **Add Domain** → z. B. `shop.example.com` eintragen.
+2. Beim DNS-Anbieter den angezeigten Eintrag setzen: `CNAME` auf `<service>.sliplane.app` für Subdomains, `ANAME`/`ALIAS` oder `A`/`AAAA` mit den angezeigten IPs für die Root-Domain.
+3. `APP_URL=https://shop.example.com` setzen und **Save and redeploy**. Danach antwortet die App nur noch unter der eigenen Domain; die `*.sliplane.app`-Adresse liefert `400`.
+
+Auto-Deploy ist standardmäßig an: jeder Push auf `main` baut und deployt neu. Damit nicht jede README-Änderung einen Rust-Build auslöst, in den Service-Settings unter **Ignore Paths** z. B. `**/*.md` und `tests/**` eintragen.
+
+Achtung: Auto-Deploy wartet nicht auf die CI – ein Push mit roten Tests landet trotzdem in Produktion. Wer das vermeiden will, schaltet Auto-Deploy aus und ruft am Ende des CI-Workflows den Deploy-Hook (GET-URL aus den Service-Settings, als GitHub-Secret) auf.
+
+## Checkliste und Troubleshooting
+
+### Nach dem ersten Deploy prüfen
+
+- [ ] `https://<domain>/up` liefert `200`.
+- [ ] Startseite und Admin-Login laden, CSS und JS kommen mit (`/build/...` ohne 404).
+- [ ] Logs zeigen die gelaufenen Migrationen und keinen Fehler: `sliplane logs <service>`.
+- [ ] Ein Beispielbild hochladen, redeployen – das Bild ist unter `/storage/...` noch da (Volume greift).
+- [ ] Admin-Passwort geändert, falls der Seeder gelaufen ist.
+- [ ] `APP_DEBUG=false` gesetzt.
+- [ ] Worker läuft: einen SPOD-Katalog-Sync starten, `sliplane logs <worker>` zeigt den Job.
+
+### Häufige Fehler
+
+| Symptom | Ursache und Lösung |
+| --- | --- |
+| Build bricht mit „Killed“ oder OOM ab | Rust-Release-Build braucht zu viel RAM. Server vergrößern – oder das Image in GitHub Actions bauen, in eine Registry pushen und in Sliplane als Image-Service deployen. |
+| Deploy hängt, Health check schlägt fehl | App lauscht nicht auf `0.0.0.0` oder `PORT`/`SERVER_PORT` stimmen nicht überein. Startet die App länger als 60 s (z. B. lange Migration), `SLIPLANE_GRACE_PERIOD` erhöhen. |
+| Container startet neu, Log zeigt Migrationsfehler | `DATABASE_URL` falsch oder DB nicht erreichbar. Bei Managed PostgreSQL `sslrootcert=system` entfernt? |
+| Jede Seite liefert `400 Bad Request` | Host passt nicht zu `APP_URL`, z. B. nach Domainwechsel ohne Redeploy. |
+| Links und Redirects zeigen auf `http://` | `trust_proxies` fehlt in `src/app.rs`. |
+| Seite ohne Styles | `public/build` fehlt im Image – Assets-Stufe im Dockerfile prüfen. |
+| Hochgeladene Bilder nach Deploy weg | Volume nicht oder am falschen Pfad gemountet; richtig ist `/app/storage/app/public`. |
+| Jeder Deploy dauert lange | Erwartbar: ohne Build-Cache kompiliert Sliplane alle Crates neu. Mit Ignore Paths unnötige Builds vermeiden. |
+
+### Quellen
+
+- `deployment.md`, `filesystem.md`, `middleware.md`, `scheduling.md`, `seeding.md` aus `laravel-rust` 0.1.4 (`.agents/skills/writing-laravel-rust-apps/scripts/docs-path.sh` zeigt den lokalen Pfad)
+- [Sliplane: Deploying a service](https://docs.sliplane.io/services/deploying-a-service)
+- [Sliplane: Service settings](https://docs.sliplane.io/services/service-settings)
+- [Sliplane: Volumes](https://docs.sliplane.io/servers/volumes)
+- [Sliplane: Databases](https://docs.sliplane.io/databases/getting-started)
+- [Sliplane: Custom domains](https://docs.sliplane.io/services/custom-domains)

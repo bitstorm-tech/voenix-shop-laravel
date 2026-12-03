@@ -27,6 +27,8 @@ pub fn configure() -> ApplicationBuilder {
             });
             // Spaces at either end may be part of a production destination's password or access token...
             middleware.replace(TrimStrings::except(["secret"]));
+            // Sliplane's proxy terminates TLS and is the only way into the container...
+            middleware.trust_proxies(["*"]);
         })
 }
 
