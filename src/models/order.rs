@@ -6,7 +6,8 @@ use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::models::{
-    Cart, CartOwner, OrderEvent, OrderEventKind, OrderItem, PaidBy, Payment, Promotion, PromotionReservation,
+    Cart, CartOwner, OrderEvent, OrderEventKind, OrderItem, PaidBy, Payment, ProductionRequest, Promotion,
+    PromotionReservation,
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
@@ -111,10 +112,10 @@ impl Order {
     }
 
     /// The paid transition, in the caller's transaction: the promotion is redeemed, the order
-    /// becomes `PAID` and its history says who paid. Everything commits together, and a second
-    /// call finds the order paid and does nothing. A redemption the promotion refuses (its limit ran
-    /// out while the customer paid) does not stop the order: the money has moved.
-    // shortcut: production is not ported yet; the paid transition requests it here once it is.
+    /// becomes `PAID`, its history says who paid, and its production is requested. Everything
+    /// commits together, and a second call finds the order paid and does nothing. A redemption the
+    /// promotion refuses (its limit ran out while the customer paid) does not stop the order: the
+    /// money has moved.
     pub async fn mark_paid(id: i64, paid_by: PaidBy) -> laravel::Result<PaidOutcome> {
         let Some(mut order) = Self::lock(id).await? else {
             return Ok(PaidOutcome::NotFound);
@@ -138,6 +139,7 @@ impl Order {
         })
         .await?;
         OrderEvent::record(id, OrderEventKind::Paid(paid_by)).await?;
+        ProductionRequest::request(id).await?;
         tracing::info!(order_id = id, "Order marked as PAID");
 
         Ok(PaidOutcome::Paid)

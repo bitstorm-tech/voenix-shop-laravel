@@ -1,0 +1,16 @@
+{% extends "mail.base" %}
+
+{% block content %}
+    <h1>Neue Bestellung per SFTP übermittelt</h1>
+    <p>{{ greeting }}</p>
+    <p>Eine neue Bestellung wurde per SFTP auf Ihren Server hochgeladen.</p>
+    <p>
+        Bestellnummer: <strong>#{{ order_id }}</strong><br>
+        Dateiname: <strong>{{ file_name }}</strong><br>
+        SFTP-Server: <strong>{{ destination_label }}</strong><br>
+        Bestelldatum: <strong>{{ order_date }}</strong><br>
+        Anzahl Artikel: <strong>{{ item_count }}</strong>
+    </p>
+
+    <p>Bei Rückfragen zur Bestellung wenden Sie sich bitte an den {{ app_name }}.</p>
+{% endblock %}

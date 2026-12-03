@@ -4,13 +4,16 @@ use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::models::PaymentStatus;
+use crate::models::{PaymentStatus, RemoteState, ShippingCarrier};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum ActorType {
     System,
     Customer,
+    Admin,
+    Supplier,
+    Channel,
 }
 
 /// What made the shop ask Mollie about a payment.
@@ -56,6 +59,23 @@ pub enum OrderEventKind {
     },
     Paid(PaidBy),
     Cancelled,
+    /// A supplier or admin user, or the partner's channel, reported one job's package sent.
+    JobShipped {
+        actor: ActorType,
+        actor_id: Option<i64>,
+        job_id: i64,
+        carrier: Option<ShippingCarrier>,
+    },
+    SpodRemoteStateChanged {
+        job_id: i64,
+        state: RemoteState,
+    },
+    /// An admin's decision on a quarantined SPOD job: `CREATED` or `NOT_CREATED`.
+    SpodJobReleased {
+        admin_id: i64,
+        job_id: i64,
+        decision: &'static str,
+    },
 }
 
 /// One entry of an order's append-only history. Status columns are overwritten, so who or what
@@ -85,6 +105,7 @@ impl PaymentCause {
 
 impl OrderEvent {
     pub async fn record(order_id: i64, event: OrderEventKind) -> laravel::Result<OrderEvent> {
+        let mut actor_id = None;
         let (kind, actor_type, cause, details) = match event {
             OrderEventKind::Placed => ("ORDER_PLACED", ActorType::Customer, None, None),
             OrderEventKind::PaymentStarted { payment_id } => (
@@ -144,6 +165,39 @@ impl OrderEvent {
                 Some("PAYMENT_START_REFUSED"),
                 None,
             ),
+            OrderEventKind::JobShipped {
+                actor,
+                actor_id: by,
+                job_id,
+                carrier,
+            } => {
+                actor_id = by;
+                (
+                    "JOB_SHIPPED",
+                    actor,
+                    None,
+                    Some(json!({ "job_id": job_id, "carrier": carrier })),
+                )
+            }
+            OrderEventKind::SpodRemoteStateChanged { job_id, state } => (
+                "SPOD_REMOTE_STATE_CHANGED",
+                ActorType::Channel,
+                None,
+                Some(json!({ "job_id": job_id, "state": state })),
+            ),
+            OrderEventKind::SpodJobReleased {
+                admin_id,
+                job_id,
+                decision,
+            } => {
+                actor_id = Some(admin_id);
+                (
+                    "SPOD_JOB_RELEASED",
+                    ActorType::Admin,
+                    None,
+                    Some(json!({ "job_id": job_id, "decision": decision })),
+                )
+            }
         };
 
         create!(OrderEvent {
@@ -151,6 +205,7 @@ impl OrderEvent {
             occurred_at: laravel::now(),
             kind,
             actor_type,
+            actor_id,
             cause: cause.map(str::to_owned),
             details,
         })

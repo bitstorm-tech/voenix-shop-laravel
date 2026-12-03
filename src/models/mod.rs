@@ -14,7 +14,12 @@ mod order_item;
 mod payment;
 mod price;
 mod print_image;
+mod production_delivery;
 mod production_destination;
+mod production_job;
+mod production_job_item;
+mod production_request;
+mod production_spod_order;
 mod promotion;
 mod promotion_redemption;
 mod promotion_reservation;
@@ -50,10 +55,17 @@ pub use order_item::{OrderItem, OrderItemFactory};
 pub use payment::{Payment, PaymentAdjustments, PaymentFactory, PaymentStatus};
 pub use price::{CalculationMode, DiscountType, Price, PriceFactory, PricePolicy, PurchaseActiveRow, SalesActiveRow};
 pub use print_image::{PrintImage, PrintImageFactory};
+pub use production_delivery::ProductionDelivery;
 pub use production_destination::{
     ProductionChannel, ProductionDestination, ProductionDestinationFactory, ProductionDestinationPolicy,
     SpodEnvironment,
 };
+pub use production_job::{
+    ArtifactProblem, ProductionJob, ProductionJobFactory, ProductionJobPolicy, ShippingCarrier, sha256_hex,
+};
+pub use production_job_item::{PackingLine, ProductionJobItem};
+pub use production_request::{ProductionRequest, ProductionRequestFactory};
+pub use production_spod_order::{CreateState, ProductionSpodDesign, ProductionSpodOrder, RemoteState};
 pub use promotion::{Promotion, PromotionFactory, PromotionPolicy, PromotionRejection};
 pub use promotion_redemption::{PromotionRedemption, PromotionRedemptionFactory};
 pub use promotion_reservation::PromotionReservation;

@@ -8,6 +8,7 @@ pub mod mollie;
 pub mod orders;
 pub mod payments;
 pub mod pricing;
+pub mod production;
 pub mod spod;
 pub mod storefront;
 pub mod sweego;

@@ -2,7 +2,7 @@ use laravel::mail::Mailable;
 use laravel::time::Dates;
 use serde::Serialize;
 
-use crate::models::{Order, OrderAddress, OrderItem};
+use crate::models::{Order, OrderAddress, OrderItem, PackingLine};
 
 #[derive(Mailable)]
 #[mail(subject = "Bitte bestätige deine E-Mail-Adresse")]
@@ -89,7 +89,7 @@ impl OrderConfirmation {
     pub fn new(order: &Order, items: &[OrderItem]) -> laravel::Result<Self> {
         Ok(Self {
             order_id: order.id,
-            order_date: order.created_at.in_tz("Europe/Berlin")?.format("%d.%m.%Y").to_string(),
+            order_date: german_date(order)?,
             first_name: order.shipping_address.first_name.clone(),
             items: items
                 .iter()
@@ -112,6 +112,111 @@ impl OrderConfirmation {
             url: laravel::url::to(&format!("/order/{}", order.access_token)),
         })
     }
+}
+
+/// Tells a producer that an order's PDF landed on their SFTP server.
+#[derive(Mailable)]
+#[mail(subject = "Neue Bestellung #{order_id} – {file_name}")]
+pub struct ProducerPdfNotification {
+    pub greeting: String,
+    pub order_id: i64,
+    pub file_name: String,
+    pub destination_label: String,
+    pub order_date: String,
+    pub item_count: i64,
+}
+
+impl ProducerPdfNotification {
+    pub fn new(
+        order: &Order,
+        file_name: &str,
+        destination_label: &str,
+        producer_name: Option<&str>,
+        item_count: i64,
+    ) -> laravel::Result<Self> {
+        Ok(Self {
+            greeting: producer_name.map_or_else(
+                || "Sehr geehrte Damen und Herren,".to_owned(),
+                |name| format!("Hallo {name},"),
+            ),
+            order_id: order.id,
+            file_name: file_name.to_owned(),
+            destination_label: destination_label.to_owned(),
+            order_date: german_date(order)?,
+            item_count,
+        })
+    }
+}
+
+/// One package of an order left a supplier. It never says the order is complete, since another
+/// package may follow, and carries no price. The tracking link is the shop's own.
+#[derive(Mailable)]
+#[mail(subject = "Dein Paket ist unterwegs – Bestellung ORD-{order_id}")]
+pub struct ShippingNotification {
+    pub order_id: i64,
+    pub first_name: String,
+    pub items: Vec<PackingLine>,
+    pub carrier_name: Option<String>,
+    pub tracking_number: Option<String>,
+    pub tracking_url: Option<String>,
+    /// The permanent link to this one order, a bearer credential.
+    pub url: String,
+}
+
+/// Why an operator has to look at a print-on-demand job.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpodAlertReason {
+    Cancelled,
+    NeedsAction,
+    OutcomeUnknown,
+    SubmissionBlocked,
+}
+
+/// The work item the shop sends its operations mailbox about one print-on-demand job. Its copy
+/// follows from the bounded reason alone; no partner text ever reaches it.
+#[derive(Mailable)]
+#[mail(subject = "Aktion nötig: Produktionsauftrag #{job_id} (Bestellung ORD-{order_id})")]
+pub struct SpodOpsAlert {
+    pub job_id: i64,
+    pub order_id: i64,
+    pub headline: String,
+    pub instruction: String,
+    pub external_reference: String,
+}
+
+impl SpodOpsAlert {
+    pub fn new(job_id: i64, order_id: i64, reason: SpodAlertReason, external_reference: Option<&str>) -> Self {
+        let (headline, instruction) = match reason {
+            SpodAlertReason::Cancelled => (
+                "SPOD hat den Auftrag storniert. Der Auftrag wird nicht produziert.",
+                "Bitte im SPOD-Backoffice prüfen und die Bestellung im Shop erstatten oder neu anlegen.",
+            ),
+            SpodAlertReason::NeedsAction => (
+                "SPOD meldet, dass der Auftrag eine Rückmeldung braucht.",
+                "Bitte im SPOD-Backoffice nachsehen, was dort offen ist.",
+            ),
+            SpodAlertReason::OutcomeUnknown => (
+                "Zweimal in Folge blieb offen, ob bei SPOD ein Auftrag angelegt wurde. Der Auftrag wurde deshalb angehalten.",
+                "Bitte im SPOD-Backoffice nachsehen, ob ein Auftrag mit dieser Bestellnummer existiert, bevor der Auftrag wieder freigegeben wird.",
+            ),
+            SpodAlertReason::SubmissionBlocked => (
+                "Der Auftrag kann bei SPOD nicht angelegt werden und kommt von allein nicht weiter.",
+                "Bitte den Fehlercode des Auftrags in der Logistik prüfen: entweder die Stammdaten korrigieren oder die Bestellung erstatten.",
+            ),
+        };
+
+        Self {
+            job_id,
+            order_id,
+            headline: headline.to_owned(),
+            instruction: instruction.to_owned(),
+            external_reference: external_reference.unwrap_or("noch keine").to_owned(),
+        }
+    }
+}
+
+fn german_date(order: &Order) -> laravel::Result<String> {
+    Ok(order.created_at.in_tz("Europe/Berlin")?.format("%d.%m.%Y").to_string())
 }
 
 /// Non-negative cents as German money: `123450` is `1.234,50 €`.

@@ -43,14 +43,25 @@ pub enum SpodError {
     Refused,
 }
 
-impl fmt::Display for SpodError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
+impl SpodError {
+    /// Whether the call may have taken effect anyway: nothing usable came back.
+    pub fn is_ambiguous(self) -> bool {
+        matches!(self, Self::ProviderUnavailable | Self::ProviderAnswerUnreadable)
+    }
+
+    pub fn code(self) -> &'static str {
+        match self {
             Self::RateLimited => "RATE_LIMITED",
             Self::ProviderUnavailable => "PROVIDER_UNAVAILABLE",
             Self::ProviderAnswerUnreadable => "PROVIDER_ANSWER_UNREADABLE",
             Self::Refused => "REFUSED",
-        })
+        }
+    }
+}
+
+impl fmt::Display for SpodError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.code())
     }
 }
 
@@ -140,6 +151,77 @@ impl SpodApi {
         Ok(answer.hotspots.into_iter().map(|hotspot| hotspot.name).collect())
     }
 
+    /// Creates the order in state `NEW`, never `CONFIRMED`: that is what makes an ambiguous creation
+    /// repeatable. Answers the partner's order id.
+    pub async fn create_order(&self, order: &OrderRequest) -> SpodResult<String> {
+        #[derive(Deserialize)]
+        struct Created {
+            #[serde(deserialize_with = "lenient_id")]
+            id: String,
+        }
+        let mut body = serde_json::to_value(order).map_err(|_| SpodError::Refused)?;
+        body["orderItems"] = Value::Array(Vec::new());
+        body["state"] = Value::from("NEW");
+        body["shipping"]["preferredType"] = Value::from("STANDARD");
+        let created: Created = self
+            .call("creating an order", CLIENT.post(self.url("/orders")).json(&body))
+            .await?;
+
+        Ok(created.id)
+    }
+
+    /// `NEW` while inert, `CONFIRMED` once confirmed.
+    pub async fn order_state(&self, order_id: &str) -> SpodResult<String> {
+        #[derive(Deserialize)]
+        struct Order {
+            state: String,
+        }
+        let request = CLIENT
+            .get(self.url("/orders/{order}"))
+            .url_parameters([("order", order_id)]);
+        let order: Order = self.call("reading an order", request).await?;
+
+        Ok(order.state)
+    }
+
+    /// Turns the inert `NEW` order into a real one: the moment production is ordered.
+    pub async fn confirm_order(&self, order_id: &str) -> SpodResult<()> {
+        let request = CLIENT
+            .post(self.url("/orders/{order}/confirm"))
+            .url_parameters([("order", order_id)]);
+        self.send("confirming an order", request).await.map(drop)
+    }
+
+    /// The account's webhook subscriptions. A subscription's URL carries this shop's secret, so it
+    /// is compared and never logged or answered.
+    pub async fn subscriptions(&self) -> SpodResult<Vec<Subscription>> {
+        self.call("listing subscriptions", CLIENT.get(self.url("/subscriptions")))
+            .await
+    }
+
+    pub async fn subscribe(&self, event_type: &str, url: &str) -> SpodResult<()> {
+        let request = CLIENT
+            .post(self.url("/subscriptions"))
+            .json(serde_json::json!({ "eventType": event_type, "url": url }));
+        self.send("creating a subscription", request).await.map(drop)
+    }
+
+    pub async fn unsubscribe(&self, subscription_id: &str) -> SpodResult<()> {
+        let request = CLIENT
+            .delete(self.url("/subscriptions/{subscription}"))
+            .url_parameters([("subscription", subscription_id)]);
+        self.send("deleting a subscription", request).await.map(drop)
+    }
+
+    /// Makes the partner send one webhook event for an order without changing it. The endpoints
+    /// exist on staging only; the caller checks the environment.
+    pub async fn simulate(&self, order_id: &str, event: SimulatedEvent) -> SpodResult<()> {
+        let request = CLIENT
+            .post(self.url("/orders/{order}/simulate/{event}"))
+            .url_parameters([("order", order_id), ("event", event.path_segment())]);
+        self.send("simulating an event", request).await.map(drop)
+    }
+
     fn url(&self, path: &str) -> String {
         let base = match self.environment {
             SpodEnvironment::Production => "https://rest.spod.com",
@@ -149,8 +231,20 @@ impl SpodApi {
         format!("{base}{path}")
     }
 
-    /// One paced call. A refusal's body is never read, and nothing the partner wrote is logged.
     async fn call<T: DeserializeOwned>(&self, what: &str, request: PendingRequest) -> SpodResult<T> {
+        let response = self.send(what, request).await?;
+
+        response.json().map_err(|_| {
+            tracing::error!(
+                destination = self.destination_id,
+                "SPOD {what} produced an answer that could not be read"
+            );
+            SpodError::ProviderAnswerUnreadable
+        })
+    }
+
+    /// One paced call. A refusal's body is never read, and nothing the partner wrote is logged.
+    async fn send(&self, what: &str, request: PendingRequest) -> SpodResult<Response> {
         pace().await;
         let response = request
             .header(ACCESS_TOKEN_HEADER, &self.token)
@@ -167,13 +261,100 @@ impl SpodApi {
             return Err(refusal_of(&response));
         }
 
-        response.json().map_err(|_| {
-            tracing::error!(
-                destination = self.destination_id,
-                "SPOD {what} produced an answer that could not be read"
-            );
-            SpodError::ProviderAnswerUnreadable
-        })
+        Ok(response)
+    }
+}
+
+/// The one order shape this shop sends; the client adds the partner's fixed fields.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OrderRequest {
+    pub external_order_reference: String,
+    pub email: String,
+    pub phone: String,
+    pub shipping: OrderShipping,
+    pub one_time_items: Vec<OneTimeItem>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct OrderShipping {
+    pub address: OrderAddress,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OrderAddress {
+    pub first_name: String,
+    pub last_name: String,
+    pub street: String,
+    pub city: String,
+    pub country: String,
+    pub zip_code: String,
+}
+
+/// One printable product: one per product type, design, placement and price, with a quantity line
+/// per size and colour. The partner refuses an order without the customer's price per piece.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OneTimeItem {
+    pub product_type_id: i64,
+    pub quantity_items: Vec<QuantityItem>,
+    pub configurations: Vec<Configuration>,
+    pub customer_price_per_item: Price,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QuantityItem {
+    pub quantity: i32,
+    pub size_id: i64,
+    pub appearance_id: i64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Configuration {
+    pub image: ConfigurationImage,
+    pub view: String,
+    pub hotspot: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConfigurationImage {
+    pub design_id: String,
+}
+
+/// An amount in euros as a decimal number: `14.99`, not cents.
+#[derive(Debug, Serialize)]
+pub struct Price {
+    pub amount: f64,
+    pub currency: &'static str,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Subscription {
+    #[serde(deserialize_with = "lenient_id")]
+    pub id: String,
+    pub event_type: String,
+    #[serde(default)]
+    pub url: Option<String>,
+}
+
+/// The staging simulations of the events this shop acts on; `Order.needs-action` has none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "kebab-case")]
+pub enum SimulatedEvent {
+    ShipmentSent,
+    OrderCancelled,
+}
+
+impl SimulatedEvent {
+    fn path_segment(self) -> &'static str {
+        match self {
+            Self::ShipmentSent => "shipment-sent",
+            Self::OrderCancelled => "order-cancelled",
+        }
     }
 }
 

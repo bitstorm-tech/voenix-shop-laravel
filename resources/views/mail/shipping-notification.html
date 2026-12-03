@@ -1,0 +1,31 @@
+{% extends "mail.base" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Dein Paket ist unterwegs</h1>
+    <p>Hallo {{ first_name }}, ein Paket deiner Bestellung ORD-{{ order_id }} ist unterwegs.</p>
+    <p>Deine Bestellung kann in mehreren Paketen ankommen. Für jedes weitere Paket erhältst du eine eigene E-Mail.</p>
+
+    <p><strong>Inhalt dieses Pakets</strong></p>
+    <table role="presentation" style="width:100%;border-collapse:collapse">
+        {% for item in items %}
+            <tr>
+                <td>{{ item.article_name }}<br><small>{{ item.variant_name }}</small></td>
+                <td style="text-align:right">{{ item.quantity }}x</td>
+            </tr>
+        {% endfor %}
+    </table>
+
+    {% if carrier_name or tracking_number %}
+        <p>
+            {% if carrier_name %}Versanddienstleister: <strong>{{ carrier_name }}</strong><br>{% endif %}
+            {% if tracking_number %}Sendungsnummer: <strong>{{ tracking_number }}</strong>{% endif %}
+        </p>
+        {% if tracking_url %}{{ mail.button("Sendung verfolgen", tracking_url) }}{% endif %}
+    {% endif %}
+
+    {{ mail.button("Bestellung ansehen", url) }}
+
+    <p>Bewahre diese E-Mail auf: Der Link bleibt dauerhaft gültig und zeigt dir jederzeit den aktuellen Stand dieser Bestellung, auch ohne Konto. Wer den Link hat, kann diese eine Bestellung ansehen — gib ihn deshalb nicht weiter.</p>
+    <p>Bei Fragen zu deiner Bestellung erreichst du uns jederzeit per E-Mail.</p>
+{% endblock %}

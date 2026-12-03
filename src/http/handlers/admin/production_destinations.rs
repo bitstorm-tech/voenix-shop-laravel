@@ -6,10 +6,14 @@ use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::validation::{Sometimes, invalid};
+use serde::Serialize;
 
+use crate::http::handlers::admin::spod_webhook_subscriptions;
 use crate::models::{
     ProductionChannel, ProductionDestination, ProductionDestinationPolicy, SpodEnvironment, Supplier, User,
 };
+use crate::support::production::webhook::{self, SubscriptionStatus};
+use crate::support::spod::client::SpodApi;
 use crate::support::spod::sync;
 
 #[laravel::input(fills = ProductionDestination)]
@@ -73,15 +77,27 @@ pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
         spod_syncs.insert(destination.id, sync::state(destination.id).await?);
     }
 
+    let spod_destinations: Vec<ProductionDestination> = destinations
+        .iter()
+        .filter(|destination| destination.channel == ProductionChannel::Spod)
+        .cloned()
+        .collect();
+
     head::merge(Head::new().title("Production Destinations"));
 
     Ok(inertia::render(
         "Admin/ProductionDestinations/Index",
-        props! { destinations, suppliers, spod_syncs },
+        props! {
+            destinations,
+            suppliers,
+            spod_syncs,
+            spod_webhooks => inertia::defer(async move || webhook_reports(spod_destinations).await),
+        },
     ))
 }
 
 pub async fn store(Valid(input): Valid<ProductionDestinationInput>) -> laravel::Result<Redirect> {
+    refuse_spod_without_webhook(input.channel)?;
     if input.secret.is_missing() {
         match input.channel {
             ProductionChannel::Sftp => invalid!(secret => "The password is required."),
@@ -106,6 +122,7 @@ pub async fn update(
     if input.supplier_id != destination.supplier_id {
         invalid!(supplier_id => "The supplier cannot be changed after creation.");
     }
+    refuse_spod_without_webhook(input.channel)?;
 
     or_spod_taken(update!(destination { ..input }).await)?;
 
@@ -127,6 +144,45 @@ pub async fn destroy(user: Authenticated<User>, destination: ProductionDestinati
     inertia::flash("toast", toast)?;
 
     Ok(redirect!(index))
+}
+
+/// A SPOD job is shipped by the partner's webhook alone, so a SPOD destination without one would
+/// produce orders nobody ever marks shipped.
+fn refuse_spod_without_webhook(channel: ProductionChannel) -> laravel::Result<()> {
+    if channel == ProductionChannel::Spod && webhook::url().is_none() {
+        invalid!(channel => "SPOD needs PRODUCTION_SPOD_WEBHOOK_SECRET (at least 32 characters) to be configured.");
+    }
+
+    Ok(())
+}
+
+/// The partner's subscriptions of every SPOD destination, by destination id.
+async fn webhook_reports(destinations: Vec<ProductionDestination>) -> laravel::Result<HashMap<i64, WebhookReport>> {
+    let mut reports = HashMap::new();
+    for destination in destinations {
+        let Some(environment) = destination.environment else {
+            continue;
+        };
+        let report = match webhook::subscriptions(&SpodApi::of(&destination, environment)).await {
+            Ok(subscriptions) => WebhookReport {
+                subscriptions,
+                problem: None,
+            },
+            Err(problem) => WebhookReport {
+                subscriptions: Vec::new(),
+                problem: Some(spod_webhook_subscriptions::problem_message(problem)),
+            },
+        };
+        reports.insert(destination.id, report);
+    }
+
+    Ok(reports)
+}
+
+#[derive(Serialize)]
+struct WebhookReport {
+    subscriptions: Vec<SubscriptionStatus>,
+    problem: Option<String>,
 }
 
 fn or_spod_taken<T>(result: laravel::Result<T>) -> laravel::Result<T> {

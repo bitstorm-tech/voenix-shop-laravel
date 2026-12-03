@@ -3,7 +3,7 @@ mod inspire;
 use laravel::prelude::*;
 use laravel::schedule::{self, Schedule};
 
-use crate::support::payments;
+use crate::support::{payments, production};
 
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule) {
@@ -14,4 +14,10 @@ fn schedule(schedule: &mut Schedule) {
         .every_five_minutes()
         .name("reconcile-payments")
         .without_overlapping_for(30.minutes());
+    // One scan at a time across every instance: a second one could order a job twice at SPOD.
+    schedule
+        .call(production::run)
+        .every_minute()
+        .name("production")
+        .without_overlapping_for(2.hours());
 }

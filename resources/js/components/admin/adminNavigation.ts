@@ -86,8 +86,18 @@ export const adminNavigationItems: AdminNavItem[] = [
             },
             {
                 type: 'link',
+                title: 'Logistics',
+                to: '/admin/production-jobs',
+            },
+            {
+                type: 'link',
                 title: 'Production Destinations',
                 to: '/admin/production-destinations',
+            },
+            {
+                type: 'link',
+                title: 'SPOD Simulation',
+                to: '/admin/spod-simulations',
             },
             {
                 type: 'link',

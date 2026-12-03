@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { computed, shallowRef, watchEffect } from 'vue';
-import { router, usePoll } from '@inertiajs/vue3';
+import { Deferred, router, usePoll } from '@inertiajs/vue3';
 import { Pencil, Plus, RefreshCw } from 'lucide-vue-next';
 import AdminProductionDestinationDialog from '@/components/admin/logistics/AdminProductionDestinationDialog.vue';
 import AdminSpodSyncPanel from '@/components/admin/logistics/AdminSpodSyncPanel.vue';
+import AdminSpodWebhooks from '@/components/admin/logistics/AdminSpodWebhooks.vue';
 import AdminPageHeader from '@/components/admin/shared/AdminPageHeader.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AdminLayout from '@/layouts/AdminLayout.vue';
+import type { SpodWebhookReport } from '@/types/production';
 import type { ProductionDestination, SpodSyncState } from '@/types/productionDestination';
 import type { Supplier } from '@/types/supplier';
 
@@ -20,6 +22,8 @@ const props = defineProps<{
     suppliers: Supplier[];
     /** Keyed by the id of each SPOD destination. */
     spod_syncs: Record<number, SpodSyncState>;
+    /** The partner's webhook subscriptions per SPOD destination; asked after the page renders. */
+    spod_webhooks?: Record<number, SpodWebhookReport>;
 }>();
 
 const isDialogOpen = shallowRef(false);
@@ -144,6 +148,19 @@ function accountNote(destination: ProductionDestination): string {
                                             <Pencil class="size-4" />
                                         </Button>
                                     </div>
+                                </TableCell>
+                            </TableRow>
+                            <TableRow v-if="destination.channel === 'SPOD'">
+                                <TableCell colspan="7" class="py-2">
+                                    <Deferred data="spod_webhooks">
+                                        <template #fallback>
+                                            <AdminSpodWebhooks :destination-id="destination.id" :report="undefined" />
+                                        </template>
+                                        <AdminSpodWebhooks
+                                            :destination-id="destination.id"
+                                            :report="spod_webhooks?.[destination.id]"
+                                        />
+                                    </Deferred>
                                 </TableCell>
                             </TableRow>
                             <TableRow v-if="spod_syncs[destination.id]?.progress || spod_syncs[destination.id]?.report">

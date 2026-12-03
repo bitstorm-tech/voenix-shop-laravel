@@ -24,6 +24,10 @@ pub fn configure() -> ApplicationBuilder {
             ("SESSION_DRIVER", "memory"),
             ("SMS_SENDER", "log"),
             ("SPOD_REQUEST_INTERVAL_MS", "0"),
+            (
+                "PRODUCTION_SPOD_WEBHOOK_SECRET",
+                "spod-webhook-secret-for-tests-0123456789",
+            ),
             ("WORKFLOW_STORE", "memory"),
         ])
         .refresh_database()

@@ -3,10 +3,11 @@
 
 use laravel::time::Timestamp;
 use serde::Serialize;
-use serde_json::Value;
 
 use crate::models::{CartOwner, Order, OrderItem, OrderStatus, Payment, PaymentStatus};
 use crate::support::catalog::ArticleType;
+use crate::support::production;
+use crate::support::production::shipping::{CustomerShipment, ShippingStatus};
 
 /// The same representation for every read. All amounts are cents and
 /// `total = subtotal + shipping_cost - discount_amount`. `payment_status` is `None` for an order
@@ -17,9 +18,9 @@ pub struct OrderView {
     pub created_at: Timestamp,
     pub status: OrderStatus,
     pub payment_status: Option<PaymentStatus>,
-    // shortcut: production is not ported, so there is no shipping progress yet; fill both from the production jobs once it is.
-    pub shipping_status: Option<String>,
-    pub shipments: Vec<Value>,
+    /// `None` until the order is paid and its production requested.
+    pub shipping_status: Option<ShippingStatus>,
+    pub shipments: Vec<CustomerShipment>,
     pub subtotal: i64,
     pub shipping_cost: i64,
     pub discount_amount: i64,
@@ -77,6 +78,7 @@ pub async fn view(order: Order) -> laravel::Result<OrderView> {
 async fn views(orders: Vec<Order>) -> laravel::Result<Vec<OrderView>> {
     let ids: Vec<i64> = orders.iter().map(|order| order.id).collect();
     let mut payments = Payment::current_of(&ids).await?;
+    let mut shipping = production::shipping::of_orders(&ids).await?;
     let mut items = OrderItem::query()
         .filter(OrderItem::order_id.is_in(&ids))
         .order_by(OrderItem::position)
@@ -86,6 +88,9 @@ async fn views(orders: Vec<Order>) -> laravel::Result<Vec<OrderView>> {
     Ok(orders
         .into_iter()
         .map(|order| {
+            let (shipping_status, shipments) = shipping
+                .remove(&order.id)
+                .map_or((None, Vec::new()), |(status, shipments)| (Some(status), shipments));
             let lines = items
                 .extract_if(.., |item| item.order_id == order.id)
                 .map(|item| OrderLine {
@@ -106,8 +111,8 @@ async fn views(orders: Vec<Order>) -> laravel::Result<Vec<OrderView>> {
                 created_at: order.created_at,
                 status: order.status,
                 payment_status: payments.remove(&order.id).map(|payment| payment.status),
-                shipping_status: None,
-                shipments: Vec::new(),
+                shipping_status,
+                shipments,
                 subtotal: order.subtotal_cents,
                 shipping_cost: order.shipping_cost_cents,
                 discount_amount: order.discount_cents,

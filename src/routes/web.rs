@@ -1,5 +1,5 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
-use laravel::http::middleware::Throttle;
+use laravel::http::middleware::{CacheHeaders, Throttle};
 use laravel::prelude::*;
 use laravel::routing::resource;
 
@@ -10,12 +10,14 @@ use crate::http::handlers::admin::{
     mug_variant_example_images, mugs, price_calculations, production_destinations, promotions, prompt_categories,
     prompt_category_positions, prompt_example_images, prompt_positions, prompt_slot_variants, prompt_slots,
     prompt_subcategories, prompt_subcategory_positions, prompts, spod_article_positions, spod_articles,
-    spod_catalog_syncs, supplier_logins, suppliers, vat,
+    spod_catalog_syncs, spod_job_releases, spod_simulations, spod_webhook_subscriptions, supplier_logins, suppliers,
+    vat,
 };
 use crate::http::handlers::{
     cart_items, cart_order_items, cart_promotions, carts, checkouts, editor, email_changes, email_confirmations,
     generated_images, home, magic_coin_request, new_passwords, order_confirmations, order_links, order_payments,
-    orders, password_reset_links, passwords, print_images, products, profile, registration, session, wizard,
+    orders, password_reset_links, passwords, print_images, production_job_documents, production_job_shipments,
+    production_jobs, products, profile, registration, session, wizard,
 };
 use crate::http::middleware::throttle_all_generations;
 
@@ -86,6 +88,22 @@ pub fn routes(route: &mut Router) {
             .middleware(Throttle::per_hour(10).bucket("magic-coin-request"));
     });
 
+    // A job names a customer and an address; no cache may keep it.
+    route
+        .middleware(Authenticate)
+        .middleware(CacheHeaders::new().no_store())
+        .group(|route| {
+            route.get("/supplier/production-jobs", production_jobs::index);
+            route.get(
+                "/production-jobs/{production_job}/document",
+                production_job_documents::show,
+            );
+            route.post(
+                "/production-jobs/{production_job}/shipment",
+                production_job_shipments::store,
+            );
+        });
+
     route.prefix("/admin").middleware(Authenticate).group(|route| {
         resource!(countries);
         resource!(suppliers);
@@ -99,6 +117,19 @@ pub fn routes(route: &mut Router) {
             "/production-destinations/{production_destination}/spod-catalog-sync",
             spod_catalog_syncs::store,
         );
+        route.post(
+            "/production-destinations/{production_destination}/spod-webhook-subscription",
+            spod_webhook_subscriptions::store,
+        );
+        route
+            .get("/production-jobs", crate::http::handlers::admin::production_jobs::index)
+            .middleware(CacheHeaders::new().no_store());
+        route.post(
+            "/production-jobs/{production_job}/spod-release",
+            spod_job_releases::store,
+        );
+        route.get("/spod-simulations", spod_simulations::index);
+        route.post("/spod-simulations", spod_simulations::store);
         resource!(prompt_categories);
         route.put(
             "/prompt-categories/{prompt_category}/position",

@@ -12,14 +12,20 @@ name = "app"
 [dependencies]
 base64 = "0.22"
 constant_time_eq = "0.4"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+krilla = { version = "0.8", default-features = false, features = ["raster-images", "simple-text"] }
 laravel-rust = { version = "0.1", features = ["database-postgres", "redis", "sqs"] }
 mimalloc = "0.1"
 phonenumber = "0.3.10"
 png = "0.18"
+russh = { version = "0.65", default-features = false, features = ["ring", "rsa"] }
+russh-sftp = "4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.11"
+skrifa = "0.42"
 thiserror = "2"
-tokio = { version = "1", features = ["fs", "io-util", "macros"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "time"] }
 tracing = "0.1"
 
 # Line tables keep panic and backtrace locations while making builds faster and binaries smaller.

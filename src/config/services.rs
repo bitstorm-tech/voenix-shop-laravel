@@ -11,6 +11,19 @@ pub struct Spod {
     /// The pause between two calls to the Spreadconnect API, which allows 60 per minute and account.
     #[env("SPOD_REQUEST_INTERVAL_MS", default = 1050)]
     pub request_interval_ms: u64,
+    /// The secret path segment of the production webhook the partner calls; at least 32
+    /// characters, otherwise no SPOD destination can be saved and no SPOD job is submitted.
+    #[env("PRODUCTION_SPOD_WEBHOOK_SECRET")]
+    pub webhook_secret: Option<String>,
+    /// The public origin the partner reaches this shop at, when it is not `APP_URL`.
+    #[env("PRODUCTION_SPOD_WEBHOOK_BASE_URL")]
+    pub webhook_base_url: Option<String>,
+}
+
+impl Spod {
+    pub fn webhook_secret(&self) -> Option<&str> {
+        self.webhook_secret.as_deref().filter(|secret| secret.len() >= 32)
+    }
 }
 
 #[derive(Debug, Clone, Section)]

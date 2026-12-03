@@ -41,7 +41,19 @@ pub struct CatalogVariant {
     pub gross_price_cents: Option<i64>,
     pub sales_vat_percent: Option<i32>,
     pub production: ProductionSpec,
+    /// Today's supplier, the one production routes the line to; `None` while none is assigned.
+    pub supplier_id: Option<i64>,
+    /// The partner's ids a SPOD order line is made of; `None` for a mug.
+    pub spod_product: Option<SpodProduct>,
     is_active: bool,
+}
+
+/// What the print-on-demand partner calls one size of one colour of one product.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SpodProduct {
+    pub product_type_id: i64,
+    pub appearance_id: i64,
+    pub size_id: i64,
 }
 
 /// What production lays a print out from, as an order snapshots it: a mug's print and document
@@ -116,6 +128,8 @@ pub async fn find(variants: &[VariantRef]) -> laravel::Result<HashMap<VariantRef
                 document_format_margin_bottom_mm: mug.document_format_margin_bottom_mm,
                 spod_hotspot: None,
             },
+            supplier_id: mug.supplier_id,
+            spod_product: None,
             is_active: mug.active && variant.active,
         };
         (VariantRef::new(ArticleType::Mug, variant.id), resolved)
@@ -135,6 +149,12 @@ pub async fn find(variants: &[VariantRef]) -> laravel::Result<HashMap<VariantRef
                 spod_hotspot: article.hotspot.clone(),
                 ..ProductionSpec::default()
             },
+            supplier_id: Some(article.supplier_id),
+            spod_product: Some(SpodProduct {
+                product_type_id: variant.product_type_id,
+                appearance_id: variant.spod_appearance.spreadconnect_appearance_id,
+                size_id: variant.size_id,
+            }),
             is_active: article.active && variant.active,
         };
         (VariantRef::new(ArticleType::Spod, variant.id), resolved)

@@ -8,6 +8,7 @@ use laravel::validation::invalid;
 
 use crate::http::handlers::admin::countries;
 use crate::http::handlers::home;
+use crate::http::handlers::production_jobs;
 use crate::models::User;
 
 #[laravel::input]
@@ -51,6 +52,8 @@ pub async fn store(auth: Auth<User>, Valid(credentials): Valid<Credentials>) -> 
 
     Ok(if user.is_admin {
         Redirect::intended(countries::index, ())
+    } else if user.supplier_id.is_some() {
+        Redirect::intended(production_jobs::index, ())
     } else {
         Redirect::intended(home::show, ())
     })

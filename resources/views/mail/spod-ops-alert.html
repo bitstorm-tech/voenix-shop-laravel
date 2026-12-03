@@ -1,0 +1,14 @@
+{% extends "mail.base" %}
+
+{% block content %}
+    <h1>Ein Print-on-Demand-Auftrag braucht eine Entscheidung</h1>
+    <p>{{ headline }}</p>
+    <p>{{ instruction }}</p>
+    <p>
+        <strong>Produktionsauftrag:</strong> #{{ job_id }}<br>
+        <strong>Bestellnummer:</strong> ORD-{{ order_id }}<br>
+        <strong>SPOD-Auftragsnummer:</strong> {{ external_reference }}
+    </p>
+
+    <p>Diese Nachricht kommt vom {{ app_name }} und richtet sich an den Betrieb, nicht an Kundinnen und Kunden.</p>
+{% endblock %}
