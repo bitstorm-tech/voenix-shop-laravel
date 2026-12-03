@@ -2,6 +2,8 @@ pub mod admin;
 pub mod countries;
 pub mod email_changes;
 pub mod email_confirmations;
+pub mod generated_images;
+pub mod magic_coin_request;
 pub mod new_passwords;
 pub mod password_reset_links;
 pub mod passwords;

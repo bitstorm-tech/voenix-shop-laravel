@@ -159,7 +159,7 @@ Im Projekt **Deploy App** → **Add service** → **GitHub** und das Formular so
 
 ### Umgebungsvariablen
 
-Am schnellsten als `.env`-Block einfügen. `APP_KEY`, `DATABASE_URL`, `SWEEGO_API_KEY` und `SENTRY_DSN` als Secret markieren.
+Am schnellsten als `.env`-Block einfügen. `APP_KEY`, `DATABASE_URL`, `SWEEGO_API_KEY`, `GENERATOR_API_KEY` und `SENTRY_DSN` als Secret markieren.
 
 ```ini
 APP_NAME="Voenix Shop"
@@ -186,6 +186,8 @@ MAIL_MAILER=sweego
 MAIL_FROM_ADDRESS=<absender>@<eure-domain>
 MAIL_FROM_NAME="Voenix Shop"
 SWEEGO_API_KEY=...
+GENERATOR_API_KEY=...
+OPERATIONS_ALERT_EMAIL=<betrieb>@<eure-domain>
 SMS_SENDER=log
 INERTIA_SSR=false
 # SENTRY_DSN=...
@@ -194,6 +196,8 @@ INERTIA_SSR=false
 - `APP_URL` muss genau die Adresse sein, unter der der Shop erreichbar ist: In Produktion beantwortet die App nur Anfragen für diesen Host (andere bekommen `400`).
 - `PORT=8000` sagt Sliplane, wohin es routet; `SERVER_PORT` sagt es der App. Beide müssen übereinstimmen.
 - Mails (Bestätigungs-Links, Passwort-Reset, Lieferanten-Einladungen) gehen über Sweego und werden vom Queue-Worker verschickt. Die Absenderadresse muss in Sweego als Domain verifiziert sein. Mit `MAIL_MAILER=log` werden Mails nur geloggt – dann kann sich niemand registrieren, weil der Bestätigungslink nie ankommt.
+- `GENERATOR_API_KEY` ist der fal.ai-Key für die Bildgenerierung und die Hintergrundentfernung im Admin. `GENERATOR_DUMMY_MODE=true` gibt stattdessen jedes Bild unverändert zurück (nur lokal). `GENERATOR_GLOBAL_MAX_PER_HOUR` (Default 200) begrenzt die Generierungen aller Besucher zusammen.
+- `OPERATIONS_ALERT_EMAIL` (kommagetrennt) bekommt eine Mail bei jeder neuen Magic-Coins-Anfrage. Bleibt die Variable leer, erscheint die Anfrage nur im Admin.
 - Änderungen an Variablen wirken erst nach **Save and redeploy**.
 
 **Deploy** starten. Der erste Build dauert wegen des Rust-Release-Builds einige Minuten; Fortschritt im Dashboard oder mit `sliplane logs <service> --follow`.

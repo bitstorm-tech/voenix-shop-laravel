@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, shallowRef } from 'vue';
 import AdminPromptSlotVariantPicker from '@/components/admin/prompts/AdminPromptSlotVariantPicker.vue';
+import AdminImageEditDialog from '@/components/admin/shared/AdminImageEditDialog.vue';
 import FormField from '@/components/admin/shared/FormField.vue';
 import { Button } from '@/components/ui/button';
 import { CheckboxCard } from '@/components/ui/checkbox-card';
@@ -56,6 +57,8 @@ const ACCEPTED_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 const imageError = shallowRef<string | null>(null);
 const imagePreviewFailed = shallowRef(false);
 const isUploadingImage = shallowRef(false);
+const imageEditOpen = shallowRef(false);
+const imageEditSource = shallowRef<File | string | null>(null);
 let uploadEpoch = 0;
 
 const filteredSubcategories = computed(() => {
@@ -107,13 +110,29 @@ function exampleImageProblem(file: File): string | null {
     return file.size > MAX_IMAGE_SIZE_BYTES ? 'Example image must be at most 10 MB.' : null;
 }
 
-/** A chosen or pasted file is uploaded at once; the prompt names it when it is saved. */
-async function onExampleImageChosen(files: File[]) {
+/** A chosen or pasted file goes through the edit dialog first; its "Apply" uploads the result. */
+function onExampleImageChosen(files: File[]) {
     const file = files[0];
     if (!file) {
         return;
     }
 
+    imageError.value = exampleImageProblem(file);
+    if (imageError.value === null) {
+        imageEditSource.value = file;
+        imageEditOpen.value = true;
+    }
+}
+
+function editExampleImage() {
+    if (props.form.example_image_filename) {
+        imageEditSource.value = promptExampleImageUrl(props.form.example_image_filename);
+        imageEditOpen.value = true;
+    }
+}
+
+/** The edited image is uploaded at once; the prompt names it when it is saved. */
+async function uploadEditedImage(file: File) {
     imageError.value = exampleImageProblem(file);
     if (imageError.value !== null) {
         return;
@@ -140,8 +159,8 @@ async function onExampleImageChosen(files: File[]) {
 }
 
 useClipboardImagePaste(
-    (file) => void onExampleImageChosen([file]),
-    () => !props.disabled && !isUploadingImage.value,
+    (file) => onExampleImageChosen([file]),
+    () => !props.disabled && !isUploadingImage.value && !imageEditOpen.value,
 );
 
 function removeExampleImage() {
@@ -235,6 +254,17 @@ onBeforeUnmount(() => {
                             variant="outline"
                             size="sm"
                             :disabled="props.disabled || isUploadingImage"
+                            data-testid="prompt-example-image-edit"
+                            @click="editExampleImage"
+                        >
+                            Edit
+                        </Button>
+                        <Button
+                            v-if="props.form.example_image_filename"
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            :disabled="props.disabled || isUploadingImage"
                             data-testid="prompt-example-image-remove"
                             @click="removeExampleImage"
                         >
@@ -245,6 +275,11 @@ onBeforeUnmount(() => {
                 <p v-if="exampleImageError" class="text-sm text-destructive" data-form-error>
                     {{ exampleImageError }}
                 </p>
+                <AdminImageEditDialog
+                    v-model:open="imageEditOpen"
+                    :source="imageEditSource"
+                    @apply="uploadEditedImage"
+                />
             </div>
 
             <div class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5 md:grid-cols-2">

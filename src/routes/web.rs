@@ -5,15 +5,18 @@ use laravel::routing::resource;
 
 use crate::http::handlers::admin::{
     article_categories, article_category_positions, article_subcategories, article_subcategory_example_images,
-    article_subcategory_positions, countries, mug_positions, mug_variant_example_images, mugs, price_calculations,
-    production_destinations, promotions, prompt_categories, prompt_category_positions, prompt_example_images,
-    prompt_positions, prompt_slot_variants, prompt_slots, prompt_subcategories, prompt_subcategory_positions, prompts,
-    spod_article_positions, spod_articles, spod_catalog_syncs, supplier_logins, suppliers, vat,
+    article_subcategory_positions, background_removals, countries, magic_coin_grants, magic_coin_request_approvals,
+    magic_coin_request_blocks, magic_coin_request_rejections, magic_coin_requests, mug_positions,
+    mug_variant_example_images, mugs, price_calculations, production_destinations, promotions, prompt_categories,
+    prompt_category_positions, prompt_example_images, prompt_positions, prompt_slot_variants, prompt_slots,
+    prompt_subcategories, prompt_subcategory_positions, prompts, spod_article_positions, spod_articles,
+    spod_catalog_syncs, supplier_logins, suppliers, vat,
 };
 use crate::http::handlers::{
-    email_changes, email_confirmations, new_passwords, password_reset_links, passwords, profile, registration, session,
-    welcome,
+    email_changes, email_confirmations, generated_images, magic_coin_request, new_passwords, password_reset_links,
+    passwords, profile, registration, session, welcome,
 };
+use crate::http::middleware::throttle_all_generations;
 
 pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
@@ -38,6 +41,11 @@ pub fn routes(route: &mut Router) {
         route.post("/reset-password", new_passwords::store);
     });
 
+    route
+        .post("/generated-images", generated_images::store)
+        .middleware(Throttle::per_hour(20).bucket("generated-images"))
+        .middleware(throttle_all_generations);
+
     route.get("/confirm-email/{user}", email_confirmations::show);
     route.get("/confirm-change-email/{user}", email_changes::show);
 
@@ -47,6 +55,10 @@ pub fn routes(route: &mut Router) {
         route.put("/profile", profile::update);
         route.post("/profile/email", email_changes::store);
         route.put("/profile/password", passwords::update);
+        route.get("/magic-coin-request", magic_coin_request::show);
+        route
+            .post("/magic-coin-request", magic_coin_request::store)
+            .middleware(Throttle::per_hour(10).bucket("magic-coin-request"));
     });
 
     route.prefix("/admin").middleware(Authenticate).group(|route| {
@@ -96,6 +108,21 @@ pub fn routes(route: &mut Router) {
         route.post("/mug-variant-example-images", mug_variant_example_images::store);
         resource!(spod_articles);
         route.put("/spod-articles/{spod_article}/position", spod_article_positions::update);
+        route.get("/magic-coin-requests", magic_coin_requests::index);
+        route.post(
+            "/magic-coin-requests/{magic_coin_request}/approval",
+            magic_coin_request_approvals::store,
+        );
+        route.post(
+            "/magic-coin-requests/{magic_coin_request}/rejection",
+            magic_coin_request_rejections::store,
+        );
+        route.post("/magic-coin-grants", magic_coin_grants::store);
+        route.delete(
+            "/magic-coin-request-blocks/{magic_coin_request_block}",
+            magic_coin_request_blocks::destroy,
+        );
+        route.post("/background-removals", background_removals::store);
     });
 
     route.fallback(async || laravel::abort(404));

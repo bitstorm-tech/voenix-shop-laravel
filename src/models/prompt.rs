@@ -60,6 +60,36 @@ impl Prompt {
     pub fn example_image_path(filename: &str) -> String {
         format!("{}/{filename}", Self::EXAMPLE_IMAGE_FOLDER)
     }
+
+    /// The text an image is generated from: the prompt's own text, then the text of each slot
+    /// variant in slot order, every part trimmed, blank ones dropped, separated by a blank line.
+    /// `None` when the prompt is unknown, inactive, archived, or has no text of its own.
+    pub async fn composed_text(id: i64) -> laravel::Result<Option<String>> {
+        let prompt = Self::first_where(Self::id.eq(id) & Self::active.eq(true) & Self::archived.eq(false)).await?;
+        let Some(prompt) = prompt.filter(|prompt| !prompt.prompt_text.trim().is_empty()) else {
+            return Ok(None);
+        };
+        let mut variants = (*prompt.prompt_slot_variants())
+            .clone()
+            .with(PromptSlotVariant::prompt_slot)
+            .get()
+            .await?;
+        variants.sort_by(|a, b| {
+            (a.prompt_slot.position, a.prompt_slot_id, &a.name, a.id).cmp(&(
+                b.prompt_slot.position,
+                b.prompt_slot_id,
+                &b.name,
+                b.id,
+            ))
+        });
+
+        let parts = std::iter::once(prompt.prompt_text.as_str())
+            .chain(variants.iter().map(|variant| variant.prompt.as_str()))
+            .map(str::trim)
+            .filter(|part| !part.is_empty());
+
+        Ok(Some(parts.collect::<Vec<_>>().join("\n\n")))
+    }
 }
 
 pub struct PromptPolicy;

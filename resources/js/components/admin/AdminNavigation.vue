@@ -5,6 +5,7 @@ import { isRouteActive } from '@/lib/routeMatching';
 import { cn } from '@/lib/utils';
 import {
     getAdminNavLinkActivePatterns,
+    type AdminMenuCounts,
     type AdminNavGroupItem,
     type AdminNavItem,
     type AdminNavLinkItem,
@@ -20,7 +21,8 @@ const emit = defineEmits<{
     navigate: [];
 }>();
 
-const page = usePage();
+const page = usePage<{ admin_menu_counts?: AdminMenuCounts | null }>();
+const menuCounts = computed(() => page.props.admin_menu_counts ?? null);
 const navigationId = useId();
 
 const entries = computed(() => props.items);
@@ -79,6 +81,14 @@ function handleNavigate() {
                 </span>
 
                 <span class="truncate">{{ item.title }}</span>
+
+                <span
+                    v-if="item.badge && menuCounts"
+                    class="ml-auto rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-foreground tabular-nums"
+                    data-nav-badge
+                >
+                    {{ menuCounts[item.badge] }}
+                </span>
             </Link>
 
             <section v-else class="space-y-1" role="group" :aria-labelledby="getNavGroupHeadingId(item)" data-nav-group>

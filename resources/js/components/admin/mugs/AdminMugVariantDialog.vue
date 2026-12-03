@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, shallowRef, watch } from 'vue';
 import { useHttp } from '@inertiajs/vue3';
+import AdminImageEditDialog from '@/components/admin/shared/AdminImageEditDialog.vue';
 import FormField from '@/components/admin/shared/FormField.vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -50,6 +51,8 @@ const form = reactive<MugVariantFormValue>({
 const fieldErrors = reactive<FieldErrors>({});
 const upload = useHttp<{ file: File | null }, { filename: string }>({ file: null });
 const imageError = shallowRef<string | null>(null);
+const imageEditOpen = shallowRef(false);
+const imageEditSource = shallowRef<File | string | null>(null);
 
 // Invalidates in-flight uploads when the form is reset, so a slow response
 // cannot land in a dialog that has since been reopened for another variant.
@@ -88,13 +91,29 @@ function exampleImageProblem(file: File): string | null {
     return file.size > MAX_IMAGE_SIZE_BYTES ? 'Example image must be at most 10 MB.' : null;
 }
 
-/** A chosen or pasted file is uploaded at once, so the variant can name it. */
-async function onExampleImageChosen(files: File[]) {
+/** A chosen or pasted file goes through the edit dialog first; its "Apply" uploads the result. */
+function onExampleImageChosen(files: File[]) {
     const file = files[0];
     if (!file) {
         return;
     }
 
+    imageError.value = exampleImageProblem(file);
+    if (imageError.value === null) {
+        imageEditSource.value = file;
+        imageEditOpen.value = true;
+    }
+}
+
+function editExampleImage() {
+    if (form.example_image_filename) {
+        imageEditSource.value = mugVariantExampleImageUrl(form.example_image_filename);
+        imageEditOpen.value = true;
+    }
+}
+
+/** The edited image is uploaded at once, so the variant can name it. */
+async function uploadEditedImage(file: File) {
     imageError.value = exampleImageProblem(file);
     if (imageError.value !== null) {
         return;
@@ -117,8 +136,8 @@ async function onExampleImageChosen(files: File[]) {
 }
 
 useClipboardImagePaste(
-    (file) => void onExampleImageChosen([file]),
-    () => open.value && !upload.processing,
+    (file) => onExampleImageChosen([file]),
+    () => open.value && !upload.processing && !imageEditOpen.value,
 );
 
 function removeExampleImage() {
@@ -300,6 +319,17 @@ watch(
                                 variant="outline"
                                 size="sm"
                                 :disabled="upload.processing"
+                                data-testid="variant-example-image-edit"
+                                @click="editExampleImage"
+                            >
+                                Edit
+                            </Button>
+                            <Button
+                                v-if="form.example_image_filename"
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                :disabled="upload.processing"
                                 data-testid="variant-example-image-remove"
                                 @click="removeExampleImage"
                             >
@@ -308,6 +338,11 @@ watch(
                         </div>
                     </div>
                     <p v-if="imageError" class="text-sm text-destructive">{{ imageError }}</p>
+                    <AdminImageEditDialog
+                        v-model:open="imageEditOpen"
+                        :source="imageEditSource"
+                        @apply="uploadEditedImage"
+                    />
                 </div>
 
                 <div class="grid gap-4 md:grid-cols-2">

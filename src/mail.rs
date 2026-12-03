@@ -37,3 +37,19 @@ pub struct EmailChangeNotice {
 #[derive(Mailable)]
 #[mail(subject = "Dein Passwort wurde geändert")]
 pub struct PasswordChanged;
+
+/// Goes to the operations mailbox, not to a customer.
+#[derive(Mailable)]
+#[mail(subject = "Neue Magic-Coins-Anfrage")]
+pub struct MagicCoinRequestAlert {
+    pub request_id: i64,
+    pub user_email: String,
+    pub url: String,
+}
+
+/// Never names the number of coins, because the storefront never shows a balance.
+#[derive(Mailable)]
+#[mail(subject = "Du hast neue Magic Coins erhalten")]
+pub struct MagicCoinsGranted {
+    pub url: String,
+}

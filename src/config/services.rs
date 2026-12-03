@@ -18,3 +18,34 @@ pub struct Sweego {
     #[env("SWEEGO_API_KEY")]
     pub api_key: Option<String>,
 }
+
+#[derive(Debug, Clone, Section)]
+pub struct Generator {
+    /// Answers every image unchanged instead of calling fal.ai; coins are still spent.
+    #[env("GENERATOR_DUMMY_MODE", default = false)]
+    pub dummy_mode: bool,
+    #[env("GENERATOR_API_KEY")]
+    pub api_key: Option<String>,
+    /// How many generations all visitors together may start per hour; each one costs money.
+    #[env("GENERATOR_GLOBAL_MAX_PER_HOUR", default = 200)]
+    pub global_max_per_hour: u32,
+}
+
+#[derive(Debug, Clone, Section)]
+pub struct Operations {
+    /// The comma-separated addresses that hear about new Magic Coin requests.
+    #[env("OPERATIONS_ALERT_EMAIL")]
+    pub alert_email: Option<String>,
+}
+
+impl Operations {
+    pub fn alert_emails(&self) -> Vec<String> {
+        self.alert_email
+            .iter()
+            .flat_map(|list| list.split(','))
+            .map(str::trim)
+            .filter(|address| !address.is_empty())
+            .map(str::to_owned)
+            .collect()
+    }
+}

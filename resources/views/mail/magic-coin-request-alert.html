@@ -1,0 +1,15 @@
+{% extends "mail.base" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Neue Magic-Coins-Anfrage</h1>
+    <p>Ein angemeldeter Account hat weitere Magic Coins angefordert. Bitte prüfe die Anfrage im Admin-Dashboard.</p>
+    <p>
+        <strong>Anfrage:</strong> #{{ request_id }}<br>
+        <strong>Account:</strong> {{ user_email }}
+    </p>
+
+    {{ mail.button("Anfrage im Admin öffnen", url) }}
+
+    <p>Diese Nachricht kommt vom {{ app_name }} und richtet sich an den Betrieb, nicht an Kundinnen und Kunden.</p>
+{% endblock %}

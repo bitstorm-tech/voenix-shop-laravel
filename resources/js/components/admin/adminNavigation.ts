@@ -1,5 +1,5 @@
 import type { Component } from 'vue';
-import { Bot, Database, FileText } from 'lucide-vue-next';
+import { Bot, Coins, Database, FileText } from 'lucide-vue-next';
 
 export interface AdminNavLinkItem {
     type: 'link';
@@ -7,6 +7,12 @@ export interface AdminNavLinkItem {
     to: string;
     icon?: Component;
     activePatterns?: string[];
+    /** Which count of the shared `admin_menu_counts` prop the link shows as a badge. */
+    badge?: keyof AdminMenuCounts;
+}
+
+export interface AdminMenuCounts {
+    pending_magic_coin_requests: number;
 }
 
 export interface AdminNavGroupItem {
@@ -99,6 +105,13 @@ export const adminNavigationItems: AdminNavItem[] = [
                 to: '/admin/promotions',
             },
         ],
+    },
+    {
+        type: 'link',
+        title: 'Magic Coins',
+        to: '/admin/magic-coin-requests',
+        icon: Coins,
+        badge: 'pending_magic_coin_requests',
     },
 ];
 

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, shallowRef, watch } from 'vue';
 import { useForm, useHttp } from '@inertiajs/vue3';
-import { ImagePlus, Trash2 } from 'lucide-vue-next';
+import { ImagePlus, Pencil, Trash2 } from 'lucide-vue-next';
+import AdminImageEditDialog from '@/components/admin/shared/AdminImageEditDialog.vue';
 import ConfirmDeleteDialog from '@/components/admin/shared/ConfirmDeleteDialog.vue';
 import FormField from '@/components/admin/shared/FormField.vue';
 import { Alert } from '@/components/ui/alert';
@@ -50,6 +51,8 @@ const upload = useHttp<{ file: File | null }, { filename: string }>({ file: null
 const selectedExampleImage = shallowRef<File | null>(null);
 const selectedExampleImagePreviewUrl = shallowRef<string | null>(null);
 const exampleImageError = shallowRef<string | null>(null);
+const imageEditOpen = shallowRef(false);
+const imageEditSource = shallowRef<File | string | null>(null);
 
 const isEditMode = computed(() => props.subcategory !== null);
 const title = computed(() => (isEditMode.value ? 'Edit Article Subcategory' : 'New Article Subcategory'));
@@ -142,8 +145,8 @@ function validateExampleImage(file: File) {
     return null;
 }
 
-/** A chosen or pasted file is only previewed; it is uploaded when the subcategory is saved. */
-function onExampleImageChosen(files: File[]) {
+/** A chosen or edited file is only previewed; it is uploaded when the subcategory is saved. */
+function onExampleImageChange(files: File[]) {
     const file = files[0] ?? null;
     if (file === null) {
         return;
@@ -160,9 +163,26 @@ function onExampleImageChosen(files: File[]) {
     selectedExampleImagePreviewUrl.value = URL.createObjectURL(file);
 }
 
+/** A chosen or pasted file goes through the edit dialog first; an invalid one is reported as before. */
+function onExampleImageChosen(files: File[]) {
+    const file = files[0];
+    if (file && validateExampleImage(file) === null) {
+        imageEditSource.value = file;
+        imageEditOpen.value = true;
+    } else {
+        onExampleImageChange(files);
+    }
+}
+
+/** Edits the image the preview shows: a chosen one not saved yet, or the stored one. */
+function editExampleImage() {
+    imageEditSource.value = selectedExampleImage.value ?? currentExampleImageUrl.value;
+    imageEditOpen.value = imageEditSource.value !== null;
+}
+
 useClipboardImagePaste(
     (file) => onExampleImageChosen([file]),
-    () => open.value && !busy.value,
+    () => open.value && !busy.value && !imageEditOpen.value,
 );
 
 function removeImage() {
@@ -344,6 +364,18 @@ onBeforeUnmount(clearSelectedExampleImage);
                                 variant="outline"
                                 size="sm"
                                 :disabled="busy"
+                                data-testid="subcategory-example-image-edit"
+                                @click="editExampleImage"
+                            >
+                                <Pencil class="size-4" />
+                                Edit
+                            </Button>
+                            <Button
+                                v-if="exampleImagePreviewUrl"
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                :disabled="busy"
                                 data-testid="subcategory-example-image-remove"
                                 @click="removeImage"
                             >
@@ -352,6 +384,11 @@ onBeforeUnmount(clearSelectedExampleImage);
                             </Button>
                         </div>
                     </div>
+                    <AdminImageEditDialog
+                        v-model:open="imageEditOpen"
+                        :source="imageEditSource"
+                        @apply="onExampleImageChange([$event])"
+                    />
                 </FormField>
 
                 <DialogFooter class="gap-2 border-t border-border pt-5">

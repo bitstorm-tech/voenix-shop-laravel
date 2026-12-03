@@ -1,6 +1,9 @@
 mod article_category;
 mod article_subcategory;
 mod country;
+mod magic_coin_balance;
+mod magic_coin_request;
+mod magic_coin_request_block;
 mod mug;
 mod mug_variant;
 mod price;
@@ -24,6 +27,11 @@ mod vat;
 pub use article_category::{ArticleCategory, ArticleCategoryFactory, ArticleCategoryPolicy};
 pub use article_subcategory::{ArticleSubcategory, ArticleSubcategoryFactory};
 pub use country::{Country, CountryFactory, CountryPolicy};
+pub use magic_coin_balance::{MagicCoinBalance, MagicCoinBalanceFactory, MagicCoinOwner};
+pub use magic_coin_request::{
+    MagicCoinRequest, MagicCoinRequestFactory, MagicCoinRequestPolicy, MagicCoinRequestState, MagicCoinRequestStatus,
+};
+pub use magic_coin_request_block::{MagicCoinRequestBlock, MagicCoinRequestBlockFactory};
 pub use mug::{Mug, MugFactory, MugPolicy, PrintAspectRatio};
 pub use mug_variant::{MugVariant, MugVariantFactory};
 pub use price::{CalculationMode, DiscountType, Price, PriceFactory, PricePolicy, PurchaseActiveRow, SalesActiveRow};

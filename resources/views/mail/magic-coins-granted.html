@@ -1,0 +1,11 @@
+{% extends "mail.base" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Du hast neue Magic Coins erhalten</h1>
+    <p>Gute Nachrichten: Wir haben deinem Konto neue Magic Coins gutgeschrieben. Du kannst jetzt im {{ app_name }} wieder neue KI-Designs erstellen.</p>
+
+    {{ mail.button("Jetzt weiter gestalten", url) }}
+
+    <p>Diese E-Mail wurde automatisch versendet, weil deinem Konto bei {{ app_name }} neue Magic Coins gutgeschrieben wurden.</p>
+{% endblock %}
