@@ -1,0 +1,1279 @@
+{
+    "common": {
+        "showPassword": "Show password"
+    },
+    "header": {
+        "products": "Products",
+        "allCategory": "All {category}",
+        "submenuEyebrow": "Collection",
+        "subcategoryCount": "{count} subcategories",
+        "subcategoryImageAlt": "Preview for {subcategory}",
+        "promoTitle": "New: real AI styles",
+        "promoDescription": "Watercolor, pop-art, oil painting and many more. Explore the available looks for your photo.",
+        "promoCta": "Discover all styles",
+        "login": "Log In",
+        "toggleTheme": "Toggle color mode",
+        "noImage": "No image",
+        "selectLanguage": "Select language"
+    },
+    "mobileMenu": {
+        "openMenu": "Open menu",
+        "closeMenu": "Close",
+        "navigation": "Products",
+        "account": "Account",
+        "orders": "Orders",
+        "profile": "Profile",
+        "logout": "Log out",
+        "languages": {
+            "de": "German",
+            "en": "English"
+        },
+        "theme": "Color mode",
+        "themes": {
+            "light": "Light",
+            "dark": "Dark",
+            "system": "System"
+        }
+    },
+    "magicCoins": {
+        "dialog": {
+            "title": "Your Magic Coins are used up",
+            "guestDescription": "Your Magic Coins are used up. Sign in or create a free account to keep creating AI designs.",
+            "requestDescription": "Your Magic Coins are used up. Click the button below if you need more Magic Coins.",
+            "pendingTitle": "Your request has been received",
+            "pendingDescription": "We will review your request as soon as possible and send you an email once new Magic Coins are available.",
+            "blockedDescription": "Additional Magic Coins cannot be requested for this account right now.",
+            "availableTitle": "New Magic Coins available",
+            "availableDescription": "You have Magic Coins available again and can keep creating AI designs right away.",
+            "loading": "Loading status...",
+            "requestButton": "Request more Magic Coins",
+            "loginButton": "Sign in",
+            "registerButton": "Create account",
+            "closeButton": "Close",
+            "loadError": "Could not load your request status. You can still try requesting more Magic Coins.",
+            "submitError": "Your request could not be sent right now. Please try again shortly.",
+            "rateLimited": "You have sent too many requests in a short time. Please try again later."
+        }
+    },
+    "auth": {
+        "login": {
+            "title": "Sign In",
+            "subtitle": "Sign in to your account",
+            "email": "Email",
+            "emailPlaceholder": "your{'@'}email.com",
+            "password": "Password",
+            "submit": "Sign In",
+            "submitting": "Signing in...",
+            "forgotPasswordLink": "Forgot password?",
+            "noAccount": "Don't have an account?",
+            "registerLink": "Register",
+            "errors": {
+                "invalid": "Invalid email or password",
+                "generic": "An error occurred during login",
+                "emailNotConfirmed": "Your email address has not been confirmed yet.",
+                "lockedOut": "Too many failed attempts. Please wait a moment before trying again."
+            }
+        },
+        "resendConfirmation": {
+            "action": "Resend confirmation email",
+            "success": "Confirmation email has been sent. Please check your inbox.",
+            "error": "Confirmation email could not be sent. Please try again."
+        },
+        "forgotPassword": {
+            "title": "Reset Password",
+            "subtitle": "We'll send you a link to choose a new password.",
+            "email": "Email",
+            "emailPlaceholder": "your{'@'}email.com",
+            "submit": "Send reset link",
+            "submitting": "Sending...",
+            "backToLogin": "Back to login",
+            "errors": {
+                "generic": "Could not send password reset link. Please try again."
+            },
+            "success": {
+                "title": "Check your inbox",
+                "message": "If an account exists for this email address, we'll send you a link to reset your password.",
+                "loginLink": "Back to login"
+            }
+        },
+        "resetPassword": {
+            "title": "Choose a New Password",
+            "subtitle": "Set a new password for your account.",
+            "newPassword": "New Password",
+            "confirmPassword": "Confirm New Password",
+            "submit": "Save password",
+            "submitting": "Saving...",
+            "errors": {
+                "passwordMismatch": "Passwords do not match",
+                "invalidLink": "This link is invalid or has expired — request a new one.",
+                "generic": "Could not reset password. Please request a new link."
+            },
+            "success": {
+                "title": "Password changed",
+                "message": "Your password has been reset. You can now sign in.",
+                "loginLink": "Sign in now"
+            },
+            "invalid": {
+                "title": "Invalid link",
+                "message": "This reset link is incomplete or expired. Please request a new link.",
+                "requestLink": "Request new link"
+            }
+        },
+        "setPassword": {
+            "title": "Set your password",
+            "subtitle": "Choose a password for your supplier login.",
+            "newPassword": "Password",
+            "confirmPassword": "Confirm password",
+            "submit": "Set password",
+            "submitting": "Saving...",
+            "errors": {
+                "passwordMismatch": "Passwords do not match",
+                "invalidLink": "This invitation link is invalid or has expired — request a new one with “Forgot password”.",
+                "generic": "Could not set the password. Please request a new link."
+            },
+            "success": {
+                "title": "Password set",
+                "message": "Your password has been set. You can now sign in.",
+                "loginLink": "Sign in now"
+            },
+            "invalid": {
+                "title": "Invalid link",
+                "message": "This invitation link is incomplete or expired. Request a new link with “Forgot password”.",
+                "requestLink": "Request new link"
+            }
+        },
+        "register": {
+            "title": "Create Account",
+            "subtitle": "Register to start designing your custom products",
+            "email": "Email",
+            "emailPlaceholder": "your{'@'}email.com",
+            "password": "Password",
+            "confirmPassword": "Confirm Password",
+            "submit": "Register",
+            "submitting": "Registering...",
+            "hasAccount": "Already have an account?",
+            "loginLink": "Log in",
+            "errors": {
+                "passwordMismatch": "Passwords do not match",
+                "generic": "Registration failed. Please try again.",
+                "emailTaken": "An account with this email address already exists.",
+                "mailDeliveryFailed": "Your account was created, but the confirmation email could not be sent."
+            },
+            "success": {
+                "title": "Check your inbox",
+                "message": "We've sent you an email with a confirmation link. Please click the link to activate your account.",
+                "loginLink": "Go to login"
+            }
+        },
+        "confirmEmail": {
+            "loading": "Confirming your email...",
+            "success": {
+                "title": "Email confirmed!",
+                "message": "Your account has been activated. You can now sign in.",
+                "loginLink": "Sign in now"
+            },
+            "error": {
+                "title": "Confirmation failed",
+                "message": "Your email address could not be confirmed. Please try again later.",
+                "invalidLink": "This link is invalid or has expired — sign in to request a new confirmation email.",
+                "loginLink": "Go to login"
+            }
+        },
+        "confirmChangeEmail": {
+            "loading": "Confirming email change...",
+            "success": {
+                "title": "Email address changed!",
+                "message": "Your email address has been updated. Please sign in with your new email.",
+                "loginLink": "Sign in now"
+            },
+            "error": {
+                "title": "Change failed",
+                "message": "Your email change could not be confirmed. Please try again later.",
+                "invalidLink": "This link is invalid or has expired — request the change again.",
+                "loginLink": "Go to login"
+            }
+        }
+    },
+    "profile": {
+        "title": "My Profile",
+        "shippingAddress": {
+            "title": "Shipping Address"
+        },
+        "billingAddress": {
+            "title": "Billing Address",
+            "separateBilling": "Use a different billing address"
+        },
+        "saveAddresses": "Save Addresses",
+        "savingAddresses": "Saving...",
+        "addressesSaved": "Addresses saved.",
+        "countriesUnavailable": "Countries could not be loaded. Address saving is paused until the list is available.",
+        "errors": {
+            "saveAddresses": "Addresses could not be saved. Please try again."
+        },
+        "changeEmail": {
+            "title": "Change Email",
+            "currentEmail": "Current Email",
+            "newEmail": "New Email Address",
+            "newEmailPlaceholder": "new{'@'}email.com",
+            "currentPassword": "Current Password",
+            "submit": "Change Email",
+            "submitting": "Sending...",
+            "success": "A confirmation link has been sent to your new email address.",
+            "errors": {
+                "generic": "Email address could not be changed. Please try again.",
+                "wrongPassword": "The current password is not correct.",
+                "emailTaken": "An account with this email address already exists.",
+                "mailDeliveryFailed": "The confirmation email could not be sent. Please try again."
+            }
+        },
+        "changePassword": {
+            "title": "Change Password",
+            "currentPassword": "Current Password",
+            "newPassword": "New Password",
+            "confirmPassword": "Confirm New Password",
+            "submit": "Change Password",
+            "submitting": "Changing...",
+            "success": "Password changed successfully.",
+            "errors": {
+                "passwordMismatch": "Passwords do not match",
+                "generic": "Password could not be changed. Please try again.",
+                "wrongPassword": "The current password is not correct."
+            }
+        },
+        "memberSince": "Member since"
+    },
+    "orders": {
+        "title": "My Orders",
+        "subtitle": "Review your previous orders, payment status, and item summary in one place.",
+        "profileAction": "Go to profile",
+        "loadError": "Your orders could not be loaded. Please try again.",
+        "retry": "Try again",
+        "emptyTitle": "No orders yet",
+        "emptyDescription": "As soon as you place an order, your order history will show up here.",
+        "emptyAction": "Discover products",
+        "orderNumber": "Order Number",
+        "orderDate": "Order Date",
+        "items": "Items",
+        "details": "Order details",
+        "showDetails": "Show details",
+        "hideDetails": "Hide details",
+        "statusLabel": "Order Status",
+        "total": "Total",
+        "subtotal": "Subtotal",
+        "discount": "Discount",
+        "shipping": "Shipping",
+        "shippingFree": "Free",
+        "shippingSummary": "Shipping: {shipping}",
+        "shipmentsTitle": "Shipment tracking",
+        "shippedOn": "Shipped on {date}",
+        "carrier": "Carrier",
+        "trackingNumber": "Tracking number",
+        "trackShipment": "Track shipment",
+        "downloadInvoice": "Download invoice",
+        "quantity": "Quantity",
+        "unitPrice": "Unit price",
+        "itemTotal": "Item total",
+        "reorderItem": "Buy again",
+        "redesignItem": "Design again",
+        "reorderSuccess": "Item has been added to your cart.",
+        "reorderError": "Item could not be added to your cart.",
+        "reorderImageUnavailable": "The image for this order is no longer available. Please design the product again.",
+        "reorderFreshUpload": "Upload a new image",
+        "reorderDismiss": "Dismiss",
+        "redesignImageUnavailable": "The image for this order is no longer available. Please start a new design.",
+        "redesignError": "Design could not be opened again.",
+        "noGeneratedImage": "No generated image is stored for this item.",
+        "link": {
+            "title": "Order #{orderId}",
+            "subtitle": "This link shows exactly this one order, without signing in. Keep it and open it again whenever you like.",
+            "invalidTitle": "This link is not valid",
+            "invalidDescription": "There is no order behind this link. Please open the link directly from your order confirmation again — it may have been cut short while copying.",
+            "loadError": "The order could not be loaded right now. Please reload the page later.",
+            "homeAction": "Go to home page"
+        },
+        "displayStatus": {
+            "PENDING": "In progress",
+            "PAID": "Paid",
+            "PARTIALLY_SHIPPED": "Partially shipped",
+            "SHIPPED": "Shipped",
+            "CANCELLED": "Cancelled",
+            "PAYMENT_FAILED": "Payment failed",
+            "PAYMENT_EXPIRED": "Payment expired",
+            "PAYMENT_CANCELED": "Payment cancelled"
+        }
+    },
+    "footer": {
+        "brand": {
+            "name": "Voenix.Shop",
+            "description": "Create custom products with AI-powered designs",
+            "contact": "Contact us:"
+        },
+        "quickAccess": {
+            "title": "Quick Access",
+            "about": "About Us",
+            "faq": "FAQ"
+        },
+        "legal": {
+            "title": "Legal",
+            "privacy": "Privacy Policy",
+            "terms": "Terms & Conditions",
+            "shipping": "Shipping Information",
+            "returns": "Returns & Refunds",
+            "payment": "Payment",
+            "imprint": "Imprint"
+        },
+        "trust": {
+            "title": "Trust & Security",
+            "paymentMethods": "Accepted Payment Methods",
+            "shipping": "We ship with"
+        },
+        "copyright": "© {year} Voenix.Shop. All rights reserved."
+    },
+    "footerPages": {
+        "about": {
+            "title": "About Us",
+            "description": "From Bavaria. With Love. For your special moments.",
+            "content": {
+                "eyebrow": "About Us",
+                "headline": "From Bavaria. With Love.",
+                "subheadline": "For your special moments.",
+                "paragraphs": [
+                    "We are voenix.shop — a small, smart team from Holzkirchen near Munich bringing AI magic into your everyday life. Our online configurator was built entirely by our team in Bavaria and makes it effortless to turn a favourite photo into a genuine piece of art.",
+                    "Every single one of our products — from mugs to apparel — is printed to high quality standards in Germany: precise, durable, and crafted with attention to detail. No cheap prints, no compromises — real quality you can see and feel.",
+                    "Orders are shipped from Germany with DHL — fast, secure, and reliable. That way your personalised favourite piece arrives on time, well packaged, and ready for memorable moments."
+                ],
+                "claim": "voenix.shop – Moments made magical.",
+                "highlights": [
+                    {
+                        "id": "bavaria",
+                        "title": "Built in Bavaria",
+                        "description": "Our online configurator is developed in Holzkirchen near Munich with a focus on effortless design and expressive AI styles."
+                    },
+                    {
+                        "id": "quality",
+                        "title": "Printed in Germany",
+                        "description": "Precise, long-lasting printing with real attention to detail — quality you can see and feel."
+                    },
+                    {
+                        "id": "shipping",
+                        "title": "Shipped with DHL",
+                        "description": "Fast, insured parcel delivery from Germany — carefully packed and delivered reliably."
+                    }
+                ],
+                "ctaTitle": "Ready to create your own one-of-a-kind piece?",
+                "ctaDescription": "Browse our products or write to us directly for questions and corporate inquiries.",
+                "ctaProducts": "Browse products",
+                "ctaContact": "Send email",
+                "email": "write-us@voenix.shop"
+            }
+        },
+        "faq": {
+            "title": "FAQ",
+            "description": "Here we have collected answers to the most important questions about our configurator, orders, payment, and shipping.",
+            "content": {
+                "eyebrow": "Customer Service & FAQ",
+                "introPrefix": "Can't find your question? Feel free to write to",
+                "introSuffix": "and we will get back to you as soon as possible.",
+                "email": "write-us@voenix.shop",
+                "items": [
+                    {
+                        "id": "configurator",
+                        "question": "How does the online configurator work?",
+                        "paragraphs": [
+                            "Simply follow the steps in our online configurator:",
+                            "1. Choose your desired product (e.g., mug or apparel) and your preferred variant.",
+                            "2. Pick an AI style — or use your uploaded photo directly without AI transformation.",
+                            "3. Upload your photo and crop it to the section you want to use.",
+                            "4. Start the AI generation and choose your favourite design — you can generate additional variants if needed.",
+                            "5. In the editor, you can fine-tune your design, optionally add text, and add your product to the cart."
+                        ],
+                        "linkLabel": ""
+                    },
+                    {
+                        "id": "cart",
+                        "question": "How long does my selection stay in the cart?",
+                        "paragraphs": [
+                            "Items you add to your cart stay saved for your shopping session. As a guest, your cart is linked to your current browser session.",
+                            "If you want to continue later on another device or view your orders at any time, feel free to create an account and sign in."
+                        ],
+                        "linkLabel": ""
+                    },
+                    {
+                        "id": "promoCode",
+                        "question": "How do I use my promo code?",
+                        "paragraphs": [
+                            "In the cart order summary, you will find the \"Promo code\" field. Enter your code there and click \"Apply\" — your order total adjusts automatically.",
+                            "As a rule, our promo codes can be used once per customer."
+                        ],
+                        "linkLabel": ""
+                    },
+                    {
+                        "id": "returns",
+                        "question": "How can I return an item?",
+                        "paragraphs": [
+                            "The personalised products we offer are goods made to customer specifications or clearly tailored to personal needs (Sec. 312g para. 2 no. 1 German Civil Code / BGB). There is no statutory right of withdrawal for these items.",
+                            "Your statutory warranty rights (for example in the event of a production defect or transit damage) remain unaffected."
+                        ],
+                        "linkLabel": "More information on returns & withdrawal"
+                    },
+                    {
+                        "id": "visit",
+                        "question": "Can I visit you in person?",
+                        "paragraphs": [
+                            "Unfortunately not. We are an online-only business and currently do not operate any physical retail locations. You can get our MOMENTS MADE MAGICAL products exclusively at voenix.shop."
+                        ],
+                        "linkLabel": ""
+                    },
+                    {
+                        "id": "shippingCountries",
+                        "question": "Which countries do you ship to?",
+                        "paragraphs": [
+                            "We deliver within Germany and to selected EU countries. You can always find all currently available destinations, shipping costs, and any free-shipping thresholds on our shipping page.",
+                            "Do you live in another country? Feel free to contact us at write-us@voenix.shop for an individual shipping quote."
+                        ],
+                        "linkLabel": "View shipping information"
+                    },
+                    {
+                        "id": "deliveryTimes",
+                        "question": "How long are the delivery times?",
+                        "paragraphs": [
+                            "Unless stated otherwise for your chosen item, delivery within Germany typically takes up to 7 business days after payment is received. Deliveries to other EU countries may take longer depending on the shipping carrier's (DHL) workload.",
+                            "Once we have handed your parcel over to the shipping carrier, you will receive a tracking number from us so you can follow your shipment online."
+                        ],
+                        "linkLabel": ""
+                    },
+                    {
+                        "id": "splitDelivery",
+                        "question": "What if items have different delivery times?",
+                        "paragraphs": [
+                            "Delivery times across our items usually vary only slightly, so we aim to send your entire order as quickly as possible in a single shipment.",
+                            "If an item in your order still has an unexpectedly long lead time or is fulfilled separately, we will ship the available items right away and send the remaining items in a second delivery at no additional cost to you."
+                        ],
+                        "linkLabel": ""
+                    },
+                    {
+                        "id": "shippingMethod",
+                        "question": "How are orders shipped?",
+                        "paragraphs": [
+                            "We ship domestically and to EU destinations via DHL parcel delivery (insured up to €500, including shipment tracking)."
+                        ],
+                        "linkLabel": ""
+                    },
+                    {
+                        "id": "payment",
+                        "question": "How can I pay?",
+                        "paragraphs": [
+                            "We offer the following payment methods: Visa, Mastercard, Apple Pay, Google Pay, PayPal, and Klarna (availability depends on country and device).",
+                            "For fast, convenient, and secure payment processing, we partner with the payment service provider Mollie B.V."
+                        ],
+                        "linkLabel": "View all payment conditions"
+                    }
+                ],
+                "ctaTitle": "Did we answer your questions?",
+                "ctaDescription": "If anything is still unclear, our customer service team will be happy to assist you personally.",
+                "ctaHome": "Thanks! Back to home",
+                "ctaEmail": "Still need help — send email"
+            }
+        },
+        "privacy": {
+            "title": "Privacy Policy",
+            "loading": "Loading the privacy policy …",
+            "loadError": "The privacy policy could not be loaded right now. Please try again later or write to write-us@voenix.shop."
+        },
+        "terms": {
+            "title": "Terms & Conditions",
+            "description": "Version dated 25 November 2026. These terms are available in German only; the German text is binding."
+        },
+        "shipping": {
+            "title": "Shipping Information",
+            "description": "This page will soon explain delivery times, shipping methods, and shipping costs.",
+            "content": {
+                "eyebrow": "Shipping Terms",
+                "title": "Clear, fair, and delivered quickly.",
+                "lead": "We ship within Germany and to selected EU countries.",
+                "intro": "See the overview below for all current shipping destinations, shipping costs, and free-shipping thresholds.",
+                "sectionOverview": "Shipping costs by destination",
+                "countryColumn": "Destination",
+                "priceLabel": "Shipping cost",
+                "thresholdLabel": "Free shipping from",
+                "supportedCountriesLabel": "Available destinations",
+                "overviewLabel": "Shipping partners",
+                "overviewValue": "DHL Standard and DHL International Shipping",
+                "loadingCountries": "Loading shipping destinations...",
+                "loadError": "Shipping costs could not be loaded right now.",
+                "retry": "Try again",
+                "noCountries": "No shipping destinations are currently configured.",
+                "alwaysFree": "Always free",
+                "freeFromAmount": "Free from {amount}",
+                "noFreeThreshold": "—",
+                "requestTitle": "Other EU countries on request",
+                "requestText": "For additional EU countries, we can review shipping individually for orders above €150 plus DHL costs.",
+                "requestHint": "Send us a short message and we will prepare a matching shipping quote.",
+                "returnsTitle": "Returns & cancellations",
+                "returnsText": "Please see our returns page for cancellation rights and return details.",
+                "returnsAction": "View returns information",
+                "emailLabel": "Shipping contact",
+                "emailValue": "write-us@voenix.shop",
+                "legalTitle": "Important pricing notes",
+                "legalParagraphs": [
+                    "The prices stated on the product pages include the applicable statutory VAT and other price components.",
+                    "In addition to the stated prices, we charge shipping costs for delivery. Shipping costs include the applicable VAT.",
+                    "The final shipping costs are shown clearly again in the cart and on the checkout page based on your billing and delivery address details."
+                ]
+            }
+        },
+        "returns": {
+            "title": "Returns & Right of Withdrawal",
+            "description": "Withdrawal policy, exclusion for personalised products, and model withdrawal form. This legal notice is available in German only; the German text is binding."
+        },
+        "payment": {
+            "title": "Payment Conditions",
+            "description": "Information about our accepted payment methods and secure payment processing.",
+            "content": {
+                "eyebrow": "Payment Conditions",
+                "lead": "Pay quickly, conveniently, and securely.",
+                "intro": "We offer the following payment methods for your order at voenix.shop. Exact availability may vary depending on your country and device.",
+                "methodsTitle": "Accepted Payment Methods",
+                "methods": [
+                    {
+                        "id": "visa",
+                        "name": "Visa",
+                        "description": "Convenient payment with your Visa credit or debit card."
+                    },
+                    {
+                        "id": "mastercard",
+                        "name": "Mastercard",
+                        "description": "Convenient payment with your Mastercard credit or debit card."
+                    },
+                    {
+                        "id": "apple-pay",
+                        "name": "Apple Pay",
+                        "description": "Fast and secure checkout directly on Apple devices."
+                    },
+                    {
+                        "id": "google-pay",
+                        "name": "Google Pay",
+                        "description": "Fast and secure checkout using your Google account."
+                    },
+                    {
+                        "id": "paypal",
+                        "name": "PayPal",
+                        "description": "Pay directly and securely with your PayPal account."
+                    },
+                    {
+                        "id": "klarna",
+                        "name": "Klarna",
+                        "description": "Flexible payment with Klarna (e.g. Pay Later)."
+                    }
+                ],
+                "providerTitle": "Our Payment Partner",
+                "providerIntro": "To provide fast, convenient, and above all secure payment processing, we work with the following payment service provider:",
+                "providerName": "Mollie B.V.",
+                "providerAddressLines": ["Keizersgracht 126", "1015 CW Amsterdam", "Netherlands"],
+                "providerRegisterLabel": "Commercial Register (KvK)",
+                "providerRegisterValue": "30204462",
+                "providerVatLabel": "VAT ID",
+                "providerVatValue": "NL815839091B01",
+                "providerSupervision": "Mollie B.V. is registered as a licensed payment institution with the Dutch Central Bank (De Nederlandsche Bank, DNB).",
+                "notesTitle": "Please Note",
+                "notesParagraphs": [
+                    "When you use our checkout payment function, processing is handled by Mollie B.V. and — depending on the payment method selected — by downstream payment providers (such as PayPal or Klarna). For certain payment methods such as Klarna Pay Later, the payment claim is assigned to the respective provider.",
+                    "Please note that the terms and privacy policies of payment providers may vary by country."
+                ],
+                "linksTitle": "Further Information",
+                "links": [
+                    {
+                        "label": "Mollie Privacy Statement",
+                        "href": "https://www.mollie.com/en/privacy"
+                    },
+                    {
+                        "label": "Klarna Terms & Conditions",
+                        "href": "https://www.klarna.com/international/terms-and-conditions/"
+                    },
+                    {
+                        "label": "Klarna Privacy Notice",
+                        "href": "https://www.klarna.com/international/privacy-policy/"
+                    }
+                ]
+            }
+        },
+        "imprint": {
+            "title": "Imprint",
+            "description": "Legally required provider details and contact information for voenix.shop."
+        }
+    },
+    "hero": {
+        "headlineTop": "Your Photo.",
+        "headlineBottom": "Reimagined.",
+        "subtitle": "Our AI transforms your photo into unique art — printed on premium products.",
+        "cta": "Upload Photo",
+        "subCta": "No account needed · Try for free",
+        "styles": {
+            "watercolor": "Watercolor",
+            "cartoon": "Cartoon",
+            "astronaut": "Astronaut",
+            "popart": "Pop Art",
+            "oilpainting": "Oil Painting"
+        }
+    },
+    "royalDog": {
+        "hero": {
+            "eyebrow": "The royal portrait",
+            "title": "Your dog belongs on a throne.",
+            "subtitle": "Upload one photo. Our court painter turns it into a royal portrait, crown and robe included, printed on a premium mug.",
+            "primaryCta": "Crown your dog",
+            "anchorHow": "How the coronation works",
+            "meta": {
+                "noAccount": "No account needed",
+                "preview": "Free portrait preview",
+                "shipping": "Shipping in 3–5 days"
+            },
+            "stages": {
+                "before": {
+                    "label": "Your dog"
+                },
+                "after": {
+                    "label": "Majesty",
+                    "tag": "Crowned"
+                }
+            },
+            "comparison": {
+                "hint": "Slide to watch the coronation",
+                "ariaLabel": "Comparison slider between dog photo and royal portrait"
+            },
+            "placeholder": {
+                "title": "The royal portrait",
+                "note": "First coronations in progress"
+            }
+        },
+        "how": {
+            "kicker": "The coronation",
+            "title": "Three steps to the throne",
+            "steps": {
+                "upload": {
+                    "title": "One photo is enough",
+                    "text": "A phone snapshot works. The face should be visible, we handle the rest."
+                },
+                "paint": {
+                    "title": "The court painter takes over",
+                    "text": "Crown, robe, throne room light. The portrait is ready in about a minute, and the preview is free."
+                },
+                "mug": {
+                    "title": "Onto the mug, off to the castle",
+                    "text": "Printed on a premium ceramic mug and delivered in 3–5 days."
+                }
+            }
+        },
+        "gallery": {
+            "kicker": "The gallery",
+            "title": "Freshly crowned",
+            "alt": "A dog as a royal portrait"
+        },
+        "cta": {
+            "title": "Every dog is royalty. Yours deserves the proof.",
+            "subtitle": "Free preview, no account needed. The crown is waiting.",
+            "primaryCta": "Crown your dog"
+        }
+    },
+    "landing": {
+        "hero": {
+            "title": "Turn your photo into art — printed on premium products.",
+            "subtitle": "Your photos, your design. Upload images, pick a style — we turn them into visuals for mugs, t-shirts, posters and more.",
+            "primaryCta": "Upload photo",
+            "anchorHow": "How it works",
+            "meta": {
+                "noAccount": "No account needed",
+                "preview": "Free preview",
+                "shipping": "Shipping in 3–5 days"
+            },
+            "stages": {
+                "photo": {
+                    "label": "Your photo"
+                },
+                "design": {
+                    "label": "Your design",
+                    "tag": "New"
+                }
+            },
+            "comparison": {
+                "hint": "Slide across and watch your photo turn into art",
+                "ariaLabel": "Comparison slider between photo and design"
+            }
+        },
+        "how": {
+            "kicker": "How it works",
+            "title": "From photo to finished product in 3 steps",
+            "steps": {
+                "upload": {
+                    "title": "Upload photo",
+                    "text": "Pet, landscape, portrait — any photo works. Right in the browser, no account needed."
+                },
+                "style": {
+                    "title": "Pick a style",
+                    "text": "Watercolor, pop art, oil painting and many more styles. The AI transforms your image in seconds."
+                },
+                "checkout": {
+                    "title": "Order product",
+                    "text": "Pick a mug, t-shirt or poster. We print and ship from Germany via DHL."
+                }
+            }
+        },
+        "products": {
+            "previous": "Show previous products",
+            "next": "Show more products",
+            "page": "Show products page {page} of {total}",
+            "loading": "Products are loading.",
+            "empty": "No products are available right now.",
+            "noImage": "Example image coming soon",
+            "error": "Products could not be loaded.",
+            "retry": "Try again",
+            "openSubcategory": "View {title}"
+        },
+        "trust": {
+            "craft": {
+                "title": "Made in Germany",
+                "text": "Print & shipping"
+            },
+            "shipping": {
+                "title": "3–5 days",
+                "text": "DHL shipping"
+            },
+            "payment": {
+                "title": "Secure payment",
+                "text": "via Mollie"
+            }
+        },
+        "styles": {
+            "kicker": "Styles",
+            "title": "Styles for every taste",
+            "subtitle": "Choose the look for your photo and start directly with your favorite.",
+            "previous": "Show previous styles",
+            "next": "Show more styles",
+            "page": "Show styles page {page} of {total}",
+            "loading": "Styles are loading.",
+            "empty": "No styles are available right now.",
+            "noImage": "Example image coming soon",
+            "error": "Styles could not be loaded.",
+            "retry": "Try again",
+            "openStyle": "Choose {title} style"
+        },
+        "cta": {
+            "title": "Try it now — for free.",
+            "subtitle": "Upload a photo, pick a style, see the preview. Only pay when you order.",
+            "primaryCta": "Upload photo"
+        }
+    },
+    "cta": {
+        "headline": "Ready for your masterpiece?",
+        "subtitle": "Try it for free",
+        "button": "Get Started"
+    },
+    "price": {
+        "discountBadge": "−{percent}%",
+        "previousPrice": "Previous price",
+        "youSave": "You save {amount}"
+    },
+    "productCard": {
+        "selected": "Selected",
+        "color": "Color",
+        "sizes": "Sizes",
+        "fewerColors": "Less",
+        "showAllColors": "Show all {count} colors",
+        "showFewerColors": "Show fewer colors",
+        "previousImage": "Previous image",
+        "nextImage": "Next image",
+        "imageOf": "Image {current} of {total}"
+    },
+    "productOverview": {
+        "breadcrumb": {
+            "home": "Home",
+            "products": "Products"
+        },
+        "title": "Products for your artwork",
+        "filters": {
+            "all": "All products"
+        },
+        "results": {
+            "all": "{count} products available",
+            "filtered": "{count} products in {category}",
+            "filteredSubcategory": "{count} products in {category} / {subcategory}"
+        },
+        "select": "Select",
+        "unavailable": "Not available",
+        "empty": "No products found",
+        "emptyDescription": "There are no products in this selection right now.",
+        "error": {
+            "title": "Could not load products",
+            "description": "Please try again.",
+            "retry": "Retry"
+        }
+    },
+    "sizeChart": {
+        "image": "Size chart",
+        "size": "Size"
+    },
+    "pwaUpdate": {
+        "title": "Update available",
+        "description": "A new version is ready.",
+        "updateButton": "Update now",
+        "dismiss": "Later"
+    },
+    "pwaInstall": {
+        "installButton": "Install app",
+        "ios": {
+            "step1": "Tap the Share button",
+            "step2": "Select \"Add to Home Screen\"",
+            "step3": "Tap \"Add\""
+        },
+        "browser": {
+            "step1": "Open the browser menu",
+            "step2": "Choose \"Install app\" or \"Add to Home screen\""
+        }
+    },
+    "cart": {
+        "title": "Shopping Cart",
+        "itemCount": "{count} item | {count} items",
+        "empty": "Your cart is empty",
+        "emptyDescription": "Looks like you haven't added anything to your cart yet.",
+        "emptyAction": "Discover products",
+        "variant": "Variant",
+        "subtotal": "Subtotal",
+        "shipping": "Shipping",
+        "shippingFree": "Free",
+        "shippingByCountry": "Calculated at checkout",
+        "shippingCountryHint": "Shipping costs depend on the destination country – see {link}.",
+        "shippingInfoLink": "shipping information",
+        "discount": "Discount",
+        "total": "Total",
+        "totalExclShipping": "Total (excl. shipping)",
+        "checkout": "Proceed to Checkout",
+        "continueShopping": "Continue Shopping",
+        "clearCart": "Clear Cart",
+        "removeItem": "Remove {item}",
+        "decreaseQuantity": "Decrease quantity of {item}",
+        "increaseQuantity": "Increase quantity of {item}",
+        "unknownArticle": "Article no longer available",
+        "unavailable": "No longer orderable",
+        "unavailableHint": "An item in your cart is no longer orderable. Please remove it to check out.",
+        "loadError": "Your cart could not be loaded. Please try again.",
+        "mutationFailed": "The cart could not be changed.",
+        "reload": "Reload cart",
+        "summaryTitle": "Order Summary",
+        "aiDesign": "AI design",
+        "securePayment": "Secure payment with card, PayPal, Apple Pay, Google Pay, Klarna & Pay by Bank",
+        "promotion": {
+            "title": "Promotion Code",
+            "codeLabel": "Enter a Promotion Code",
+            "codePlaceholder": "e.g. SAVE10",
+            "apply": "Apply",
+            "applied": "Applied code",
+            "remove": "Remove Promotion Code",
+            "shippingDiscountHint": "Promotion codes apply to subtotal plus shipping at checkout.",
+            "login": "Log in",
+            "register": "Register",
+            "errors": {
+                "invalidCode": "This Promotion Code is invalid.",
+                "inactive": "This Promotion Code is inactive.",
+                "notStarted": "This Promotion Code is not active yet.",
+                "expired": "This Promotion Code has expired.",
+                "totalExhausted": "This Promotion Code has reached its usage limit.",
+                "perUserExhausted": "You have already used this Promotion Code the maximum number of times.",
+                "loginRequired": "Log in or register to use this customer-limited Promotion Code.",
+                "applicationFailed": "The Promotion Code could not be applied. Please try again.",
+                "removeFailed": "The Promotion Code could not be removed. Please try again."
+            }
+        },
+        "preview": {
+            "printAlt": "Print design of the personalized product"
+        }
+    },
+    "checkout": {
+        "title": "Checkout",
+        "shippingAddress": "Shipping Address",
+        "billingAddress": "Billing Address",
+        "sameAsShipping": "Same as shipping address",
+        "rememberAddress": "Remember",
+        "payment": "Payment",
+        "paymentHint": "After placing your order, you will be redirected to our secure payment provider to complete the payment.",
+        "paymentNotRequiredHint": "No payment is required for this order. It will be confirmed immediately.",
+        "orderSummary": "Order Summary",
+        "submit": "Order with obligation to pay",
+        "submitFree": "Place Order",
+        "submitting": "Processing...",
+        "backToCart": "Back to Cart",
+        "address": {
+            "firstName": "First Name",
+            "lastName": "Last Name",
+            "street": "Street",
+            "houseNumber": "House Number",
+            "city": "City",
+            "postalCode": "Postal Code",
+            "country": "Country",
+            "countryPlaceholder": "Select a country",
+            "countryCodePlaceholder": "DE",
+            "countryCodeHint": "Two-letter country code, e.g. DE.",
+            "retryCountries": "Try again",
+            "email": "Email",
+            "phone": "Phone (optional)",
+            "phoneRequired": "Phone",
+            "phoneRequiredHint": "Orders containing items from our print partner need a phone number for delivery."
+        },
+        "errors": {
+            "requiredFields": "Please fill in all required fields.",
+            "phoneRequiredForSpod": "Please enter a phone number. Orders containing items from our print partner need one for delivery.",
+            "invalidEmail": "Please enter a valid email address.",
+            "termsNotAccepted": "Please accept the Terms and Conditions.",
+            "rememberAddressFailed": "Your order has been placed, but the address could not be saved to your profile.",
+            "countriesUnavailable": "Countries could not be loaded. Please try again.",
+            "shippingCountryUnavailable": "We do not ship to this country.",
+            "invalidBillingCountry": "Please enter a two-letter country code for the billing address.",
+            "generic": "Checkout could not be started. Please try again.",
+            "cartEmpty": "Your cart is empty.",
+            "itemUnavailable": "An item in your cart is no longer available. Please remove it and try again.",
+            "imageUnavailable": "An image in your cart is no longer available. Please design the product again.",
+            "totalTooLarge": "Your cart total is too large. Please order fewer items at once.",
+            "paymentNotStarted": "The payment could not be started. Your cart is still there, so please try again.",
+            "orderAlreadyPaid": "This order has already been paid.",
+            "orderNotPayable": "This order can no longer be paid.",
+            "promotion": {
+                "invalidCode": "This Promotion Code is no longer valid.",
+                "inactive": "This Promotion Code is no longer active.",
+                "notStarted": "This Promotion Code is not active yet.",
+                "expired": "This Promotion Code has expired.",
+                "totalExhausted": "This Promotion Code has reached its usage limit.",
+                "perUserExhausted": "You have already used this Promotion Code the maximum number of times.",
+                "loginRequired": "Log in or register to use this customer-limited Promotion Code."
+            }
+        },
+        "termsLabel": "I accept the {link}",
+        "termsLinkText": "Terms and Conditions",
+        "confirmation": {
+            "titlePaid": "Payment Successful!",
+            "titleConfirmed": "Order Confirmed!",
+            "titlePending": "Order Received",
+            "descriptionPaid": "Thank you for your order. You will receive a confirmation email shortly.",
+            "descriptionConfirmed": "Your order has been confirmed. You will receive a confirmation email shortly.",
+            "descriptionPending": "Your order has been received. We are waiting for payment confirmation.",
+            "orderId": "Order Number",
+            "waiting": "Waiting for payment confirmation...",
+            "continueShopping": "Continue Shopping",
+            "error": "Could not load order status.",
+            "titleCancelled": "Order Cancelled",
+            "descriptionCancelled": "This order was cancelled. No payment is outstanding.",
+            "titlePaymentFailed": "Payment Failed",
+            "descriptionPaymentFailed": "The payment could not be completed. Your order is still open — please try again.",
+            "titlePaymentCanceled": "Payment Cancelled",
+            "descriptionPaymentCanceled": "You cancelled the payment. Your order is still open — you can start the payment again at any time.",
+            "titlePaymentExpired": "Payment Expired",
+            "descriptionPaymentExpired": "The payment session has expired. Please start the payment again to complete your order.",
+            "waitingStopped": "We have not received a payment confirmation yet. Check again, or start the payment once more.",
+            "refresh": "Check status again",
+            "retryPayment": "Pay for this order",
+            "retryPaymentAgain": "Pay again",
+            "retryPaymentFailed": "The payment could not be started. Please try again.",
+            "missingOrderId": "This link has no order number, so there is nothing to show here.",
+            "goToOrders": "Go to your orders"
+        }
+    },
+    "editor": {
+        "title": "Editor",
+        "imageAlt": "Your design",
+        "closePanel": "Close panel",
+        "tools": {
+            "product": "Product",
+            "text": "Text",
+            "crop": "Crop",
+            "frames": "Frames",
+            "cliparts": "Cliparts",
+            "variants": "Variants"
+        },
+        "states": {
+            "guard": {
+                "title": "Choose a product first",
+                "body": "The editor opens for a selected product and color. Pick a product to start designing."
+            },
+            "missing": {
+                "title": "Design not available",
+                "body": "This design is only kept in this browser session and is no longer available."
+            },
+            "invalid": {
+                "title": "Product context unavailable",
+                "body": "The product or color for your design is no longer valid."
+            },
+            "loading": {
+                "title": "Loading product context",
+                "body": "The editor is checking the selected product and color."
+            },
+            "chooseProduct": "Choose product"
+        },
+        "context": {
+            "label": "Product context",
+            "printArea": "Print area {width} x {height} mm",
+            "printAreaUnknown": "Print area unavailable",
+            "printAreaSquare": "Square print area",
+            "outsideColor": "Outside color",
+            "insideColor": "Inside color"
+        },
+        "upload": {
+            "title": "Upload an image for this product",
+            "body": "This design is already set up for the selected product and color. Add one image to begin editing. You can also paste it from the clipboard.",
+            "action": "Upload image",
+            "errorFileType": "Please upload an image file (JPG, PNG, or WebP).",
+            "errorFileSize": "File is too large. Maximum size is 10 MB."
+        },
+        "addToCart": {
+            "label": "Add to cart",
+            "error": "Error adding to cart",
+            "uploadError": "The print image could not be uploaded. Please try again."
+        },
+        "cropTool": {
+            "hint": "Drag to reposition, scroll to zoom",
+            "reset": "Reset"
+        },
+        "productVariant": {
+            "hint": "Switch the color or size - your design stays as it is.",
+            "color": "Color",
+            "size": "Size",
+            "sizeChart": "Size chart",
+            "sizeChartHint": "All measurements in centimetres.",
+            "sizeChartNoMeasurementsHint": "No measurements are available for this article."
+        },
+        "frames": {
+            "hint": "A frame blends your image into the product with a soft or irregular edge.",
+            "none": "No frame",
+            "intensity": "Intensity",
+            "options": {
+                "soft": "Soft",
+                "oval": "Oval",
+                "torn": "Torn",
+                "stamp": "Stamp",
+                "scallop": "Scallop"
+            }
+        },
+        "cliparts": {
+            "hint": "Tap a clipart to place it on your design.",
+            "selectedHint": "Drag the clipart to move it and drag its corners to resize it.",
+            "remove": "Remove",
+            "categories": {
+                "love": "Love",
+                "party": "Celebrate",
+                "nature": "Nature",
+                "animals": "Animals",
+                "symbols": "Symbols",
+                "seasons": "Holidays"
+            },
+            "options": {
+                "heart": "Heart",
+                "hearts": "Hearts",
+                "heartArrow": "Heart with arrow",
+                "kiss": "Kiss",
+                "diamond": "Diamond",
+                "balloons": "Balloons",
+                "cake": "Cake",
+                "gift": "Gift",
+                "partyHat": "Party hat",
+                "confetti": "Confetti",
+                "crown": "Crown",
+                "fireworks": "Fireworks",
+                "trophy": "Trophy",
+                "sun": "Sun",
+                "moon": "Moon",
+                "cloud": "Cloud",
+                "rainbow": "Rainbow",
+                "flower": "Flower",
+                "tulip": "Tulip",
+                "leaf": "Leaf",
+                "pineTree": "Fir tree",
+                "palmTree": "Palm tree",
+                "mountain": "Mountains",
+                "paw": "Paw",
+                "cat": "Cat",
+                "dog": "Dog",
+                "butterfly": "Butterfly",
+                "fish": "Fish",
+                "bee": "Bee",
+                "star": "Star",
+                "sparkles": "Sparkles",
+                "lightning": "Lightning",
+                "smiley": "Smiley",
+                "speechBubble": "Speech bubble",
+                "peace": "Peace",
+                "musicNote": "Music notes",
+                "anchor": "Anchor",
+                "coffee": "Coffee",
+                "soccerBall": "Football",
+                "snowflake": "Snowflake",
+                "christmasTree": "Christmas tree",
+                "pumpkin": "Pumpkin",
+                "easterEgg": "Easter egg",
+                "heartLine": "Heart outline",
+                "infinityHeart": "Infinity",
+                "heartbeat": "Heartbeat",
+                "loveLetter": "Love letter",
+                "rings": "Wedding rings",
+                "cheers": "Cheers",
+                "beer": "Beer",
+                "partyPopper": "Party popper",
+                "discoBall": "Disco ball",
+                "laurelWreath": "Laurel wreath",
+                "oliveBranch": "Olive branch",
+                "mountainBadge": "Mountain badge",
+                "wave": "Wave",
+                "retroSunset": "Retro sunset",
+                "forest": "Forest",
+                "catSilhouette": "Cat silhouette",
+                "fox": "Fox",
+                "whaleTail": "Whale tail",
+                "owl": "Owl",
+                "pawTrail": "Paw trail",
+                "compass": "Compass",
+                "arrows": "Crossed arrows",
+                "yinYang": "Yin and yang",
+                "gamepad": "Game controller",
+                "camera": "Camera",
+                "ghost": "Ghost",
+                "bat": "Bat",
+                "bunny": "Easter bunny",
+                "gingerbread": "Gingerbread man",
+                "candle": "Candle"
+            }
+        },
+        "variants": {
+            "alt": "Image variant {number}"
+        },
+        "textTool": {
+            "addText": "Add Text",
+            "deleteText": "Delete",
+            "defaultText": "Your Text",
+            "textPlaceholder": "Text",
+            "fontFamily": "Font",
+            "fontSize": "Size",
+            "color": "Color",
+            "customColor": "Custom",
+            "tapToEdit": "Tap a text to edit it",
+            "rotation": "Rotation"
+        }
+    },
+    "configurator": {
+        "loadingSelectedStyle": "Loading selected style...",
+        "nav": {
+            "back": "Back",
+            "next": "Next",
+            "finish": "Edit in editor",
+            "openEditorError": "Could not open your design",
+            "stepOf": "Step {current} of {total}"
+        },
+        "steps": {
+            "selectArticle": {
+                "label": "Select Product",
+                "title": "Select Your Product",
+                "allCategories": "All",
+                "colors": "Colors",
+                "error": "Failed to load products",
+                "retry": "Try again",
+                "empty": "No products in this category",
+                "preSelectedTitle": "Your Selected Product",
+                "sizes": "Sizes",
+                "sizeChart": "Size chart",
+                "sizeChartHint": "All measurements in centimetres.",
+                "sizeChartNoMeasurementsHint": "No measurements are available for this article.",
+                "changeArticle": "Change product"
+            },
+            "selectStyle": {
+                "label": "Select Style",
+                "title": "Select Your Style",
+                "allCategories": "All",
+                "allSubcategories": "All styles",
+                "selected": "Selected",
+                "error": "Failed to load styles",
+                "retry": "Try again",
+                "empty": "No styles in this category",
+                "skip": "Continue without a style",
+                "skipHint": "Your original photo goes straight to the editor."
+            },
+            "uploadImage": {
+                "label": "Upload Image",
+                "title": "Upload & Crop Image",
+                "dropzoneTitle": "Drop or paste your image here, or click to browse",
+                "dropzoneHint": "JPG, PNG, or WebP",
+                "constraints": "Maximum file size: 10 MB",
+                "previewAlt": "Uploaded image preview",
+                "change": "Change",
+                "remove": "Remove",
+                "editCrop": "Edit Crop",
+                "errorFileType": "Please upload an image file (JPG, PNG, or WebP)",
+                "errorFileSize": "File is too large. Maximum size is 10 MB.",
+                "cropDialog": {
+                    "title": "Crop Image",
+                    "description": "Drag to reposition. Use corner handles to resize.",
+                    "rotateLeft": "Rotate left",
+                    "rotateRight": "Rotate right",
+                    "cancel": "Cancel",
+                    "apply": "Apply Crop"
+                }
+            },
+            "generate": {
+                "label": "Create Magic",
+                "title": "Create Magic",
+                "generateButton": "Create Magic",
+                "retryButton": "Try again",
+                "generateAnother": "Generate another",
+                "refillMagicCoins": "Request more Magic Coins",
+                "insufficientMagicCoins": "Your Magic Coins are used up.",
+                "historyLabel": "Your variations",
+                "variationAlt": "Variation {number}",
+                "errorMessage": "Something went wrong while creating your design.",
+                "imageTooLarge": "Your image is too large. Please choose a smaller file and try again.",
+                "imageRejected": "This image cannot be used. It must be a JPEG, PNG, or WebP file of at most 10 MB.",
+                "rateLimited": "You have created a lot of designs in a short time. Please try again later.",
+                "rateLimitedSeconds": "You have created a lot of designs in a short time. Please try again in {count} second. | You have created a lot of designs in a short time. Please try again in {count} seconds.",
+                "rateLimitedMinutes": "You have created a lot of designs in a short time. Please try again in {count} minute. | You have created a lot of designs in a short time. Please try again in {count} minutes.",
+                "resultTitle": "Your Design",
+                "generatingMessages": {
+                    "analyzing": "Analyzing your image...",
+                    "creating": "Creating your design...",
+                    "styling": "Applying artistic style...",
+                    "refining": "Refining the details...",
+                    "almostThere": "Almost there..."
+                }
+            }
+        }
+    },
+    "pageTitles": {
+        "home": "Home",
+        "royal-dog": "Royal Dog",
+        "about": "About",
+        "faq": "FAQ",
+        "contact": "Contact",
+        "support": "Support",
+        "privacy": "Privacy Policy",
+        "terms": "Terms & Conditions",
+        "shipping": "Shipping Information",
+        "returns": "Returns & Refunds",
+        "payment": "Payment",
+        "imprint": "Imprint",
+        "products": "Products",
+        "wizard": "Design",
+        "editor": "Editor",
+        "cart": "Cart",
+        "checkout": "Checkout",
+        "order-confirmation": "Order Confirmation",
+        "order-link": "Order",
+        "profile": "Profile",
+        "orders": "Orders",
+        "login": "Login",
+        "forgot-password": "Forgot Password",
+        "reset-password": "Reset Password",
+        "set-password": "Set Password",
+        "register": "Register",
+        "confirm-email": "Confirm Email",
+        "confirm-change-email": "Confirm Email Change",
+        "not-found": "Page Not Found"
+    },
+    "notFound": {
+        "title": "Page Not Found",
+        "text": "The page you're looking for doesn't exist or has been moved.",
+        "back": "Go Back",
+        "home": "Go Home"
+    }
+}

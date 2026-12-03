@@ -1,40 +1,52 @@
-use laravel::auth::Auth;
 use laravel::hash::Password;
 use laravel::head::{self, Head};
 use laravel::inertia::{self, Page};
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::prelude::*;
+use laravel::validation::invalid;
 
-use crate::http::handlers::welcome;
+use crate::http::handlers::email_confirmations;
 use crate::models::User;
 
 #[laravel::input]
 #[validate(anyone)]
 pub struct Registration {
-    #[validate(required, max_length(255))]
-    pub name: String,
     #[transform(lowercase)]
-    #[validate(required, email, max_length(255), unique(User::email))]
+    #[validate(required, email, max_length(255))]
     pub email: String,
-    #[validate(required, password, confirmed)]
+    #[validate(required, password, confirmed.message("auth.register.errors.passwordMismatch"))]
     pub password: Password,
 }
 
 pub async fn create() -> Page {
-    head::merge(Head::new().title("Create Account"));
+    head::merge(Head::new().title("Registrieren"));
 
     inertia::render("Auth/Register", ())
 }
 
-pub async fn store(auth: Auth<User>, Valid(form): Valid<Registration>) -> laravel::Result<Redirect> {
-    let user = create!(User {
-        name: &form.name,
-        email: &form.email,
-        password: &form.password,
-    })
-    .await?;
+/// The new account signs in only once its address is confirmed.
+pub async fn store(Valid(form): Valid<Registration>) -> laravel::Result<Redirect> {
+    let user = match User::first_where(User::email.eq(&form.email)).await? {
+        Some(user) if user.has_verified_email() => invalid!(email => "auth.register.errors.emailTaken"),
+        // Taking over an unconfirmed address keeps a stranger's sign-up from locking out its owner...
+        Some(mut user) => {
+            update!(user {
+                password: &form.password,
+                is_customer: true
+            })
+            .await?;
+            user
+        }
+        None => {
+            create!(User {
+                email: &form.email,
+                password: &form.password,
+            })
+            .await?
+        }
+    };
 
-    auth.login(&user).await?;
+    email_confirmations::send(&user).await?;
 
-    Ok(redirect!(welcome::show))
+    Ok(Redirect::back().with("status", "auth.register.success"))
 }

@@ -19,7 +19,7 @@ const props = defineProps<{
 
 const open = defineModel<boolean>('open', { required: true });
 
-type TextField = Exclude<keyof Supplier, 'id' | 'country_id' | 'country'>;
+type TextField = Exclude<keyof Supplier, 'id' | 'country_id' | 'country' | 'logins'>;
 
 interface Field {
     key: TextField;

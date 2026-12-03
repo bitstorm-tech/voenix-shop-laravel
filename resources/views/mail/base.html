@@ -1,0 +1,11 @@
+{#- The frame of every shop email: the framework's layout in German, with the button's URL as fine print. -#}
+{% extends "laravel::mail.message" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block subcopy %}
+    {% if url is defined %}
+        {% call mail.subcopy() %}Falls der Button nicht funktioniert, kopiere diesen Link in deinen Browser: <a href="{{ url }}">{{ url }}</a>{% endcall %}
+    {% endif %}
+{% endblock %}
+
+{% block footer %}{% call mail.footer() %}&copy; {{ app_name }}{% endcall %}{% endblock %}

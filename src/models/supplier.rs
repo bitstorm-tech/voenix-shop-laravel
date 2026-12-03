@@ -1,5 +1,5 @@
 use laravel::auth::policy;
-use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
+use laravel::model::{BelongsTo, Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 
 use crate::models::{Country, User};
@@ -27,6 +27,9 @@ pub struct Supplier {
 
     #[belongs_to]
     pub country: BelongsTo<Option<Country>>,
+    /// The users who sign in to the supplier portal for this supplier.
+    #[has_many]
+    pub logins: HasMany<User>,
 }
 
 pub struct SupplierPolicy;

@@ -17,4 +17,12 @@ export interface Supplier {
     email: string | null;
     website: string | null;
     country: Country | null;
+    logins: SupplierLogin[];
+}
+
+/** A user who signs in to the supplier portal for the supplier. */
+export interface SupplierLogin {
+    id: number;
+    email: string;
+    created_at: string;
 }

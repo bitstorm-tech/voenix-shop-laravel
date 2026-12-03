@@ -44,5 +44,5 @@ pub use spod_image::{SpodImage, SpodImageRole};
 pub use spod_size_measurement::SpodSizeMeasurement;
 pub use spod_variant::{SpodVariant, SpodVariantFactory};
 pub use supplier::{Supplier, SupplierFactory, SupplierPolicy};
-pub use user::{User, UserFactory};
+pub use user::{PostalAddress, User, UserFactory};
 pub use vat::{Vat, VatFactory, VatPolicy};

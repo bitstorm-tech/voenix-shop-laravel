@@ -159,7 +159,7 @@ Im Projekt **Deploy App** → **Add service** → **GitHub** und das Formular so
 
 ### Umgebungsvariablen
 
-Am schnellsten als `.env`-Block einfügen. `APP_KEY`, `DATABASE_URL` und `SENTRY_DSN` als Secret markieren.
+Am schnellsten als `.env`-Block einfügen. `APP_KEY`, `DATABASE_URL`, `SWEEGO_API_KEY` und `SENTRY_DSN` als Secret markieren.
 
 ```ini
 APP_NAME="Voenix Shop"
@@ -182,7 +182,10 @@ CACHE_STORE=database
 QUEUE_CONNECTION=database
 FILESYSTEM_DISK=local
 
-MAIL_MAILER=log
+MAIL_MAILER=sweego
+MAIL_FROM_ADDRESS=<absender>@<eure-domain>
+MAIL_FROM_NAME="Voenix Shop"
+SWEEGO_API_KEY=...
 SMS_SENDER=log
 INERTIA_SSR=false
 # SENTRY_DSN=...
@@ -190,7 +193,7 @@ INERTIA_SSR=false
 
 - `APP_URL` muss genau die Adresse sein, unter der der Shop erreichbar ist: In Produktion beantwortet die App nur Anfragen für diesen Host (andere bekommen `400`).
 - `PORT=8000` sagt Sliplane, wohin es routet; `SERVER_PORT` sagt es der App. Beide müssen übereinstimmen.
-- `MAIL_MAILER=log` heißt: Mails (z. B. Passwort-Reset) werden nur geloggt. Für echten Versand `MAIL_MAILER=resend` und `RESEND_API_KEY` setzen.
+- Mails (Bestätigungs-Links, Passwort-Reset, Lieferanten-Einladungen) gehen über Sweego und werden vom Queue-Worker verschickt. Die Absenderadresse muss in Sweego als Domain verifiziert sein. Mit `MAIL_MAILER=log` werden Mails nur geloggt – dann kann sich niemand registrieren, weil der Bestätigungslink nie ankommt.
 - Änderungen an Variablen wirken erst nach **Save and redeploy**.
 
 **Deploy** starten. Der erste Build dauert wegen des Rust-Release-Builds einige Minuten; Fortschritt im Dashboard oder mit `sliplane logs <service> --follow`.
@@ -212,11 +215,11 @@ Der Default-Seeder in `database/seeders/mod.rs` legt die Stammdaten an (Länder,
     ./voenix-shop db:seed --force
     ```
 
-2. Sofort danach als `admin@example.com` einloggen und Passwort und E-Mail ändern – oder den Test-User und das Admin-Konto vorher im Seeder durch echte Daten ersetzen.
+2. Sofort danach als `admin@example.com` einloggen und unter `/profile` Passwort und E-Mail ändern – oder den Test-User und das Admin-Konto vorher im Seeder durch echte Daten ersetzen.
 
 ### Queue-Worker
 
-Ohne Worker bleibt ein gestarteter SPOD-Katalog-Sync in der Queue liegen. Einen zweiten Service aus demselben Repo auf demselben Server anlegen:
+Ohne Worker bleiben Mails und ein gestarteter SPOD-Katalog-Sync in der Queue liegen. Einen zweiten Service aus demselben Repo auf demselben Server anlegen:
 
 | Feld | Wert |
 | --- | --- |

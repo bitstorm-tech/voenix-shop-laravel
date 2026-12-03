@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Pencil } from 'lucide-vue-next';
+import { KeyRound, Pencil } from 'lucide-vue-next';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -11,6 +11,7 @@ defineProps<{
 
 const emit = defineEmits<{
     (event: 'edit', supplier: Supplier): void;
+    (event: 'manage-logins', supplier: Supplier): void;
 }>();
 
 function contactPerson(supplier: Supplier) {
@@ -47,7 +48,17 @@ function contactPerson(supplier: Supplier) {
                         <TableCell class="whitespace-nowrap text-muted-foreground">{{
                             supplier.email ?? '—'
                         }}</TableCell>
-                        <TableCell class="whitespace-nowrap text-right">
+                        <TableCell class="space-x-2 whitespace-nowrap text-right">
+                            <Button
+                                variant="outline"
+                                size="icon-sm"
+                                :aria-label="`Manage logins of ${supplier.name}`"
+                                :title="`Manage logins of ${supplier.name}`"
+                                @click="emit('manage-logins', supplier)"
+                            >
+                                <KeyRound class="size-4" />
+                                <span class="sr-only">Logins</span>
+                            </Button>
                             <Button
                                 variant="outline"
                                 size="icon-sm"

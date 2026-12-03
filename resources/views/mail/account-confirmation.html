@@ -1,0 +1,12 @@
+{% extends "mail.base" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>E-Mail-Adresse bestätigen</h1>
+    <p>Vielen Dank für deine Registrierung bei {{ app_name }}! Bitte bestätige deine E-Mail-Adresse, um dein Konto zu aktivieren.</p>
+
+    {{ mail.button("E-Mail bestätigen", url) }}
+
+    <p>Dieser Link ist 24 Stunden gültig. Danach musst du eine neue Bestätigungs-E-Mail anfordern.</p>
+    <p>Falls du dich nicht bei {{ app_name }} registriert hast, kannst du diese E-Mail ignorieren.</p>
+{% endblock %}

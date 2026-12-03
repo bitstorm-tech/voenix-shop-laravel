@@ -8,6 +8,7 @@ fn credentials(user: &User, password: &str) -> serde_json::Value {
 #[laravel::test]
 async fn guests_are_sent_to_the_login_page(app: Application) {
     app.get("/admin/countries").await.assert_redirect_to("/login");
+    app.get("/profile").await.assert_redirect_to("/login");
 
     app.get("/login").await.assert_inertia().component("Auth/Login");
 }
@@ -49,22 +50,46 @@ async fn a_customer_logs_in_to_the_shop(app: Application) -> laravel::Result<()>
 }
 
 #[laravel::test]
-async fn failed_logins_are_rejected_and_then_throttled(app: Application) -> laravel::Result<()> {
-    let admin = User::factory().admin().create().await?;
+async fn an_unknown_address_and_a_wrong_password_fail_alike(app: Application) -> laravel::Result<()> {
+    let customer = User::factory().create().await?;
 
-    for _ in 0..5 {
+    app.post("/login")
+        .form(credentials(&customer, "wrong"))
+        .await
+        .assert_invalid_messages(&[("email", "auth.login.errors.invalid")])
+        .assert_guest();
+
+    app.post("/login")
+        .form(json!({ "email": "nobody@example.com", "password": "password" }))
+        .await
+        .assert_invalid_messages(&[("email", "auth.login.errors.invalid")])
+        .assert_guest();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn wrong_passwords_lock_the_account_until_it_regains_an_attempt(app: Application) -> laravel::Result<()> {
+    let customer = User::factory().create().await?;
+
+    for _ in 0..15 {
         app.post("/login")
-            .form(credentials(&admin, "wrong"))
+            .form(credentials(&customer, "wrong"))
             .await
-            .assert_invalid(&["email"])
-            .assert_guest();
+            .assert_invalid_messages(&[("email", "auth.login.errors.invalid")]);
     }
 
     app.post("/login")
-        .form(credentials(&admin, "password"))
+        .form(credentials(&customer, "password"))
         .await
-        .assert_too_many_requests()
+        .assert_invalid_messages(&[("email", "auth.login.errors.lockedOut")])
         .assert_guest();
+
+    app.travel(1.minutes());
+    app.post("/login")
+        .form(credentials(&customer, "password"))
+        .await
+        .assert_authenticated_as(&customer);
 
     Ok(())
 }

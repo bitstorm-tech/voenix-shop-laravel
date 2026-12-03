@@ -12,17 +12,9 @@ type Subcategories = &'static [(&'static str, Option<&'static str>)];
 pub async fn database() -> laravel::Result<()> {
     // User::factory().count(10).create().await?;
 
-    create!(User::factory() {
-        name: "Test User",
-        email: "test@example.com",
-    })
-    .await?;
+    create!(User::factory() { email: "test@example.com" }).await?;
 
-    create!(User::factory().admin() {
-        name: "Admin",
-        email: "admin@example.com",
-    })
-    .await?;
+    create!(User::factory().admin() { email: "admin@example.com" }).await?;
 
     // Master data as on the production system (2026-12-02).
     let mut germany = None;

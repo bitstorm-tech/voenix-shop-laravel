@@ -12,3 +12,9 @@ pub struct Spod {
     #[env("SPOD_REQUEST_INTERVAL_MS", default = 1050)]
     pub request_interval_ms: u64,
 }
+
+#[derive(Debug, Clone, Section)]
+pub struct Sweego {
+    #[env("SWEEGO_API_KEY")]
+    pub api_key: Option<String>,
+}

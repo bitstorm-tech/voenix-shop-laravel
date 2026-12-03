@@ -22,5 +22,6 @@ pub mod prompts;
 pub mod spod_article_positions;
 pub mod spod_articles;
 pub mod spod_catalog_syncs;
+pub mod supplier_logins;
 pub mod suppliers;
 pub mod vat;

@@ -16,6 +16,10 @@ export default defineConfig({
         singleQuote: true,
         ignorePatterns: ['**/*.md', 'resources/views/**'],
     },
+    // vue-i18n's default message compiler uses new Function(), which a CSP without 'unsafe-eval' blocks.
+    define: {
+        __INTLIFY_JIT_COMPILATION__: true,
+    },
     plugins: lazyPlugins(() => [
         laravel({
             input: 'resources/js/app.ts',

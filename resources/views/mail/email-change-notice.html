@@ -1,0 +1,7 @@
+{% extends "mail.base" %}
+
+{% block content %}
+    <h1>E-Mail-Änderung angefordert</h1>
+    <p>Es wurde eine Änderung deiner E-Mail-Adresse zu <strong>{{ new_email }}</strong> angefordert. Wenn die neue Adresse bestätigt wird, wird diese E-Mail-Adresse nicht mehr mit deinem Konto verknüpft sein.</p>
+    <p>Falls du diese Änderung nicht selbst angefordert hast, ändere bitte umgehend dein Passwort.</p>
+{% endblock %}

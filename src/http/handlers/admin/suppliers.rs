@@ -45,6 +45,7 @@ pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
 
     let suppliers = Supplier::query()
         .with(Supplier::country)
+        .with(Supplier::logins)
         .order_by(Supplier::name)
         .order_by(Supplier::id)
         .get()
@@ -81,7 +82,7 @@ pub async fn destroy(user: Authenticated<User>, supplier: Supplier) -> laravel::
     let toast = format!("{} was deleted.", supplier.name);
     match supplier.delete().await {
         Err(error) if db::is_foreign_key_violation(&error) => {
-            invalid!(supplier => "This supplier is still used by mugs or production destinations and cannot be deleted.")
+            invalid!(supplier => "This supplier is still used by mugs, production destinations or supplier logins and cannot be deleted.")
         }
         result => result?,
     };

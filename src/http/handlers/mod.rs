@@ -1,5 +1,11 @@
 pub mod admin;
 pub mod countries;
+pub mod email_changes;
+pub mod email_confirmations;
+pub mod new_passwords;
+pub mod password_reset_links;
+pub mod passwords;
+pub mod profile;
 pub mod registration;
 pub mod session;
 pub mod welcome;

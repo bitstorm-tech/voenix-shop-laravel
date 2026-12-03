@@ -1,10 +1,14 @@
 import '../css/app.css';
 import { createInertiaApp, router } from '@inertiajs/vue3';
+import i18n from './i18n';
 
 void createInertiaApp({
     serverHead: true,
     progress: {
         color: '#F53003',
+    },
+    withApp: (app) => {
+        app.use(i18n);
     },
 });
 

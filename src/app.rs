@@ -1,15 +1,28 @@
+use laravel::config::mail::MailerConfig;
 use laravel::foundation::ApplicationBuilder;
 use laravel::http::middleware::TrimStrings;
 use laravel::{Application, inertia, model};
 
+use crate::config::services::Sweego;
 use crate::http::middleware::{HandleInertiaRequests, example_middleware};
 use crate::models::User;
 use crate::routes;
+use crate::support::sweego::SweegoTransport;
 
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
         .with_migrations(laravel::db::migrations!("database/migrations"))
         .with_schema(laravel::db::schema!("database/schema"))
+        .with_config(|config, _| {
+            config.mail.add_mailer("sweego", MailerConfig::custom("sweego"));
+        })
+        .with_services(|app| {
+            app.mail().extend("sweego", async |app, _mailer| {
+                let api_key = app.config().section::<Sweego>().api_key.clone().unwrap_or_default();
+
+                Ok(SweegoTransport { api_key })
+            });
+        })
         .with_auth(|auth, _| {
             auth.session::<model::Users<User>>();
         })
