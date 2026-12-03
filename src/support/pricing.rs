@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::ops::{Add, Sub};
 
+use laravel::model::{create, update};
 use laravel::numeric::Decimal;
 use laravel::validation::{InvalidInput, invalid};
 use serde::Serialize;
@@ -11,7 +12,7 @@ use crate::models::{CalculationMode, DiscountType, Price, PricePolicy, PurchaseA
 /// at most two decimals; a discount is the pair of type and value, or neither.
 #[laravel::input(fills = Price)]
 #[validate(authorize(PricePolicy::manage))]
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct PriceInput {
     #[validate(required, exists(Vat::id))]
     pub purchase_vat_id: i64,
@@ -112,6 +113,89 @@ pub async fn default_price() -> laravel::Result<Option<CalculatedPrice>> {
         .await?;
 
     Ok(vat.map(|vat| calculate(PriceInput::zero(vat.id), vat.percent, vat.percent)))
+}
+
+/// Writes a supplier's net purchase price into the price `price_id`, or into a new all-zero price on
+/// the default VAT rate. A sales side that is not a fixed total keeps its regular total by becoming
+/// the margin that reaches it. Answers the price id and whether the row changed, or `None` when no
+/// VAT rate exists to create a price on.
+pub async fn sync_purchase_price(
+    price_id: Option<i64>,
+    purchase_net_cents: i32,
+) -> laravel::Result<Option<(i64, bool)>> {
+    let Some(price_id) = price_id else {
+        let Some(vat) = Vat::query()
+            .order_by(Vat::is_default.desc())
+            .order_by(Vat::id)
+            .first()
+            .await?
+        else {
+            return Ok(None);
+        };
+        let input = PriceInput {
+            purchase_price_input_cents: purchase_net_cents,
+            ..PriceInput::zero(vat.id)
+        };
+        return Ok(Some((create!(Price { ..&input }).await?.id, true)));
+    };
+
+    let mut stored = Price::query()
+        .filter(Price::id.eq(price_id))
+        .lock_for_update()
+        .first()
+        .await?
+        .ok_or_else(|| laravel::Error::msg(format!("the price row {price_id} disappeared")))?;
+    let purchase_vat = Vat::find_or_fail(stored.purchase_vat_id).await?;
+    let sales_vat = Vat::find_or_fail(stored.sales_vat_id).await?;
+    let current = PriceInput::from(stored.clone());
+    let input = with_purchase_price(
+        current.clone(),
+        purchase_net_cents,
+        purchase_vat.percent,
+        sales_vat.percent,
+    );
+    if input == current {
+        return Ok(Some((price_id, false)));
+    }
+    update!(stored { ..&input }).await?;
+
+    Ok(Some((price_id, true)))
+}
+
+fn with_purchase_price(
+    stored: PriceInput,
+    purchase_net_cents: i32,
+    purchase_vat_percent: i32,
+    sales_vat_percent: i32,
+) -> PriceInput {
+    let purchase_price_input_cents = match stored.purchase_calculation_mode {
+        CalculationMode::Net => purchase_net_cents,
+        CalculationMode::Gross => {
+            let amount = PriceAmount::from_input(
+                purchase_net_cents.into(),
+                CalculationMode::Net,
+                purchase_vat_percent.into(),
+            );
+            amount.gross as i32
+        }
+    };
+    let input = PriceInput {
+        purchase_price_input_cents,
+        ..stored.clone()
+    };
+    if stored.sales_active_row == SalesActiveRow::Total {
+        return input;
+    }
+    let mode = stored.sales_calculation_mode;
+    let regular_total = calculate(stored, purchase_vat_percent, sales_vat_percent).regular_sales_total;
+    let purchase_total = calculate(input.clone(), purchase_vat_percent, sales_vat_percent).purchase_total;
+
+    PriceInput {
+        sales_active_row: SalesActiveRow::Margin,
+        sales_margin_input_cents: (regular_total.in_mode(mode) - purchase_total.in_mode(mode)) as i32,
+        sales_margin_percent: Decimal::from(0),
+        ..input
+    }
 }
 
 /// The stored prices among `ids`, calculated with the current VAT rates, keyed by price id.

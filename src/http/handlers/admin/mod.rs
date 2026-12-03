@@ -19,5 +19,8 @@ pub mod prompt_slots;
 pub mod prompt_subcategories;
 pub mod prompt_subcategory_positions;
 pub mod prompts;
+pub mod spod_article_positions;
+pub mod spod_articles;
+pub mod spod_catalog_syncs;
 pub mod suppliers;
 pub mod vat;

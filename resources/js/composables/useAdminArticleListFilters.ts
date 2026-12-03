@@ -1,27 +1,34 @@
 import { computed } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
 import type { ArticleCategory, ArticleSubcategory } from '@/types/articleCategory';
-import type { MugListItem } from '@/types/mug';
 
 export const WITHOUT_CATEGORY = 'none';
 export const WITHOUT_SUBCATEGORY = 'none';
 
-export const MUG_STATUS_FILTERS = ['all', 'active', 'inactive'] as const;
-export type MugStatusFilter = (typeof MUG_STATUS_FILTERS)[number];
-export type MugCategoryFilter = number | typeof WITHOUT_CATEGORY | null;
-export type MugSubcategoryFilter = number | typeof WITHOUT_SUBCATEGORY | null;
+export const ARTICLE_STATUS_FILTERS = ['all', 'active', 'inactive'] as const;
+export type ArticleStatusFilter = (typeof ARTICLE_STATUS_FILTERS)[number];
+export type ArticleCategoryFilter = number | typeof WITHOUT_CATEGORY | null;
+export type ArticleSubcategoryFilter = number | typeof WITHOUT_SUBCATEGORY | null;
 
 type FilterKey = 'category' | 'subcategory' | 'status' | 'name';
 
-export interface AdminMugListFilterCriteria {
-    categoryId: MugCategoryFilter;
-    subcategoryId: MugSubcategoryFilter;
-    status: MugStatusFilter;
+export interface AdminArticleListFilterCriteria {
+    categoryId: ArticleCategoryFilter;
+    subcategoryId: ArticleSubcategoryFilter;
+    status: ArticleStatusFilter;
     name: string;
 }
 
-export interface UseAdminMugListFiltersOptions {
-    mugs: () => readonly MugListItem[];
+/** What the filters read of a row: mugs and SPOD articles share these columns. */
+export interface FilterableArticle {
+    name: string;
+    active: boolean;
+    article_category_id: number | null;
+    article_subcategory_id: number | null;
+}
+
+export interface UseAdminArticleListFiltersOptions<T extends FilterableArticle> {
+    articles: () => readonly T[];
     categories: () => readonly ArticleCategory[];
     subcategories: () => readonly ArticleSubcategory[];
 }
@@ -36,7 +43,7 @@ function parseEntityId(value: string | null): number | null {
 }
 
 /** The filters live in the page URL, so a reload or a shared link shows the same selection. */
-export function useAdminMugListFilters(options: UseAdminMugListFiltersOptions) {
+export function useAdminArticleListFilters<T extends FilterableArticle>(options: UseAdminArticleListFiltersOptions<T>) {
     const page = usePage();
     const query = computed(() => new URL(page.url, window.location.origin).searchParams);
 
@@ -45,7 +52,7 @@ export function useAdminMugListFilters(options: UseAdminMugListFiltersOptions) {
         return value === null || value === '' ? null : value;
     }
 
-    const categoryId = computed<MugCategoryFilter>(() => {
+    const categoryId = computed<ArticleCategoryFilter>(() => {
         const raw = queryValue('category');
         if (raw === WITHOUT_CATEGORY) {
             return WITHOUT_CATEGORY;
@@ -63,7 +70,7 @@ export function useAdminMugListFilters(options: UseAdminMugListFiltersOptions) {
         return options.subcategories().filter((subcategory) => subcategory.article_category_id === categoryId.value);
     });
 
-    const subcategoryId = computed<MugSubcategoryFilter>(() => {
+    const subcategoryId = computed<ArticleSubcategoryFilter>(() => {
         if (typeof categoryId.value !== 'number') {
             return null;
         }
@@ -77,9 +84,9 @@ export function useAdminMugListFilters(options: UseAdminMugListFiltersOptions) {
         return id !== null && subcategoryOptions.value.some((subcategory) => subcategory.id === id) ? id : null;
     });
 
-    const status = computed<MugStatusFilter>(() => {
+    const status = computed<ArticleStatusFilter>(() => {
         const raw = queryValue('status');
-        return MUG_STATUS_FILTERS.includes(raw as MugStatusFilter) ? (raw as MugStatusFilter) : 'all';
+        return ARTICLE_STATUS_FILTERS.includes(raw as ArticleStatusFilter) ? (raw as ArticleStatusFilter) : 'all';
     });
 
     const name = computed(() => {
@@ -87,7 +94,7 @@ export function useAdminMugListFilters(options: UseAdminMugListFiltersOptions) {
         return raw !== null && raw.trim() !== '' ? raw : '';
     });
 
-    const criteria = computed<AdminMugListFilterCriteria>(() => ({
+    const criteria = computed<AdminArticleListFilterCriteria>(() => ({
         categoryId: categoryId.value,
         subcategoryId: subcategoryId.value,
         status: status.value,
@@ -98,26 +105,26 @@ export function useAdminMugListFilters(options: UseAdminMugListFiltersOptions) {
         () => categoryId.value !== null || subcategoryId.value !== null || status.value !== 'all' || name.value !== '',
     );
 
-    const filteredMugs = computed(() => {
+    const filteredArticles = computed(() => {
         const nameQuery = name.value.trim().toLowerCase();
 
-        return options.mugs().filter((mug) => {
-            if (categoryId.value === WITHOUT_CATEGORY && mug.article_category_id !== null) {
+        return options.articles().filter((article) => {
+            if (categoryId.value === WITHOUT_CATEGORY && article.article_category_id !== null) {
                 return false;
             }
-            if (typeof categoryId.value === 'number' && mug.article_category_id !== categoryId.value) {
+            if (typeof categoryId.value === 'number' && article.article_category_id !== categoryId.value) {
                 return false;
             }
-            if (subcategoryId.value === WITHOUT_SUBCATEGORY && mug.article_subcategory_id !== null) {
+            if (subcategoryId.value === WITHOUT_SUBCATEGORY && article.article_subcategory_id !== null) {
                 return false;
             }
-            if (typeof subcategoryId.value === 'number' && mug.article_subcategory_id !== subcategoryId.value) {
+            if (typeof subcategoryId.value === 'number' && article.article_subcategory_id !== subcategoryId.value) {
                 return false;
             }
-            if (status.value !== 'all' && (status.value === 'active') !== mug.active) {
+            if (status.value !== 'all' && (status.value === 'active') !== article.active) {
                 return false;
             }
-            if (nameQuery !== '' && !mug.name.toLowerCase().includes(nameQuery)) {
+            if (nameQuery !== '' && !article.name.toLowerCase().includes(nameQuery)) {
                 return false;
             }
             return true;
@@ -142,18 +149,18 @@ export function useAdminMugListFilters(options: UseAdminMugListFiltersOptions) {
         router.replace({ url: `${url.pathname}${url.search}`, preserveState: true, preserveScroll: true });
     }
 
-    function setCategoryId(value: MugCategoryFilter) {
+    function setCategoryId(value: ArticleCategoryFilter) {
         if (value === categoryId.value) {
             return;
         }
         updateQuery({ category: value === null ? null : String(value), subcategory: null });
     }
 
-    function setSubcategoryId(value: MugSubcategoryFilter) {
+    function setSubcategoryId(value: ArticleSubcategoryFilter) {
         updateQuery({ subcategory: value === null ? null : String(value) });
     }
 
-    function setStatus(value: MugStatusFilter) {
+    function setStatus(value: ArticleStatusFilter) {
         updateQuery({ status: value === 'all' ? null : value });
     }
 
@@ -168,7 +175,7 @@ export function useAdminMugListFilters(options: UseAdminMugListFiltersOptions) {
     return {
         criteria,
         subcategoryOptions,
-        filteredMugs,
+        filteredArticles,
         hasActiveFilters,
         queryString,
         setCategoryId,

@@ -236,11 +236,7 @@ async fn a_new_mug_goes_last_with_its_details_variants_and_price(app: Applicatio
         .component("Admin/Mugs/Index")
         .flash("toast", "Classic was created.");
 
-    let created = Mug::query()
-        .filter(Mug::name.eq("Classic"))
-        .first()
-        .await?
-        .unwrap();
+    let created = Mug::query().filter(Mug::name.eq("Classic")).first().await?.unwrap();
     assert_eq!(created.position, 2);
     assert!(created.active);
     assert_eq!(created.article_subcategory_id, Some(subcategory.id));
@@ -483,11 +479,8 @@ async fn an_update_without_a_price_keeps_the_stored_one(app: Application) -> lar
         .await
         .assert_redirect();
 
-    app.assert_database_has(
-        "mugs",
-        json!({ "id": stored.id, "price_id": price.id, "active": true }),
-    )
-    .await;
+    app.assert_database_has("mugs", json!({ "id": stored.id, "price_id": price.id, "active": true }))
+        .await;
     app.assert_database_has("prices", json!({ "id": price.id, "sales_total_input_cents": 1234 }))
         .await;
 
@@ -612,8 +605,7 @@ async fn what_mugs_reference_is_kept(app: Application) -> laravel::Result<()> {
         json!({ "id": subcategory.id, "article_category_id": category.id }),
     )
     .await;
-    app.assert_database_has("suppliers", json!({ "id": supplier.id }))
-        .await;
+    app.assert_database_has("suppliers", json!({ "id": supplier.id })).await;
 
     Ok(())
 }

@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use laravel::db;
 use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
@@ -8,6 +10,7 @@ use laravel::validation::{Sometimes, invalid};
 use crate::models::{
     ProductionChannel, ProductionDestination, ProductionDestinationPolicy, SpodEnvironment, Supplier, User,
 };
+use crate::support::spod::sync;
 
 #[laravel::input(fills = ProductionDestination)]
 #[validate(authorize(ProductionDestinationPolicy::manage))]
@@ -62,11 +65,19 @@ pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
         .get()
         .await?;
 
+    let mut spod_syncs = HashMap::new();
+    for destination in destinations
+        .iter()
+        .filter(|destination| destination.channel == ProductionChannel::Spod)
+    {
+        spod_syncs.insert(destination.id, sync::state(destination.id).await?);
+    }
+
     head::merge(Head::new().title("Production Destinations"));
 
     Ok(inertia::render(
         "Admin/ProductionDestinations/Index",
-        props! { destinations, suppliers },
+        props! { destinations, suppliers, spod_syncs },
     ))
 }
 

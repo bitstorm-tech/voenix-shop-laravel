@@ -8,7 +8,7 @@ use crate::http::handlers::admin::{
     article_subcategory_positions, countries, mug_positions, mug_variant_example_images, mugs, price_calculations,
     production_destinations, promotions, prompt_categories, prompt_category_positions, prompt_example_images,
     prompt_positions, prompt_slot_variants, prompt_slots, prompt_subcategories, prompt_subcategory_positions, prompts,
-    suppliers, vat,
+    spod_article_positions, spod_articles, spod_catalog_syncs, suppliers, vat,
 };
 use crate::http::handlers::{registration, session, welcome};
 
@@ -32,6 +32,10 @@ pub fn routes(route: &mut Router) {
         route.post("/price-calculations", price_calculations::store);
         resource!(promotions);
         resource!(production_destinations);
+        route.post(
+            "/production-destinations/{production_destination}/spod-catalog-sync",
+            spod_catalog_syncs::store,
+        );
         resource!(prompt_categories);
         route.put(
             "/prompt-categories/{prompt_category}/position",
@@ -64,6 +68,8 @@ pub fn routes(route: &mut Router) {
         resource!(mugs);
         route.put("/mugs/{mug}/position", mug_positions::update);
         route.post("/mug-variant-example-images", mug_variant_example_images::store);
+        resource!(spod_articles);
+        route.put("/spod-articles/{spod_article}/position", spod_article_positions::update);
     });
 
     route.fallback(async || laravel::abort(404));

@@ -2,12 +2,12 @@
 import { shallowRef } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
 import { Plus } from 'lucide-vue-next';
-import AdminMugsFilterBar from '@/components/admin/mugs/AdminMugsFilterBar.vue';
 import AdminMugsTable from '@/components/admin/mugs/AdminMugsTable.vue';
+import AdminArticlesFilterBar from '@/components/admin/shared/AdminArticlesFilterBar.vue';
 import AdminPageHeader from '@/components/admin/shared/AdminPageHeader.vue';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { useAdminMugListFilters } from '@/composables/useAdminMugListFilters';
+import { useAdminArticleListFilters } from '@/composables/useAdminArticleListFilters';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import type { ArticleCategory, ArticleSubcategory } from '@/types/articleCategory';
 import type { MugListItem } from '@/types/mug';
@@ -25,7 +25,7 @@ const isReordering = shallowRef(false);
 const {
     criteria,
     subcategoryOptions,
-    filteredMugs,
+    filteredArticles: filteredMugs,
     hasActiveFilters,
     queryString,
     setCategoryId,
@@ -33,8 +33,8 @@ const {
     setStatus,
     setName,
     resetFilters,
-} = useAdminMugListFilters({
-    mugs: () => props.mugs,
+} = useAdminArticleListFilters({
+    articles: () => props.mugs,
     categories: () => props.categories,
     subcategories: () => props.subcategories,
 });
@@ -63,7 +63,7 @@ function reorderMugs(sourceId: number, targetId: number) {
         <AdminPageHeader title="Mugs" breakpoint="lg">
             <template #actions>
                 <div class="flex flex-wrap items-center gap-2">
-                    <AdminMugsFilterBar
+                    <AdminArticlesFilterBar
                         :criteria="criteria"
                         :categories="categories"
                         :subcategories="subcategoryOptions"

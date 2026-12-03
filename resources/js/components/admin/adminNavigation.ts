@@ -56,6 +56,13 @@ export const adminNavigationItems: AdminNavItem[] = [
             },
             {
                 type: 'link',
+                title: 'SPOD Articles',
+                to: '/admin/spod-articles',
+                // A sync run creates SPOD articles, so there is no create page.
+                activePatterns: ['/admin/spod-articles', '/admin/spod-articles/:id/edit'],
+            },
+            {
+                type: 'link',
                 title: 'Categories',
                 to: '/admin/article-categories',
             },

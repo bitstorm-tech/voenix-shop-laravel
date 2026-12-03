@@ -27,3 +27,47 @@ export interface ProductionDestination {
     timeout_seconds: number;
     supplier: Supplier;
 }
+
+export interface SpodSyncLine {
+    article_id: number | null;
+    spreadconnect_article_id: string;
+    name: string;
+    hotspot: string | null;
+}
+
+export interface SpodSyncWarning {
+    code: string;
+    spreadconnect_article_id: string | null;
+    detail: string;
+}
+
+export interface SpodSyncLists {
+    created: SpodSyncLine[];
+    updated: SpodSyncLine[];
+    unchanged: SpodSyncLine[];
+    deactivated: SpodSyncLine[];
+    failed: SpodSyncLine[];
+    warnings: SpodSyncWarning[];
+}
+
+export interface SpodSyncProgress extends SpodSyncLists {
+    phase: 'LISTING' | 'ARTICLES' | 'SWEEPING';
+    started_at: string;
+    fetched_articles: number;
+    processed_articles: number;
+    current_article: string | null;
+}
+
+export interface SpodSyncReport extends SpodSyncLists {
+    status: 'COMPLETED' | 'FAILED';
+    failure: string | null;
+    started_at: string;
+    finished_at: string;
+    fetched_articles: number;
+}
+
+/** A running sync's progress, or the last finished one's report; both `null` before the first run. */
+export interface SpodSyncState {
+    progress: SpodSyncProgress | null;
+    report: SpodSyncReport | null;
+}

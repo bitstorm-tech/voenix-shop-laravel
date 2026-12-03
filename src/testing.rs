@@ -23,6 +23,7 @@ pub fn configure() -> ApplicationBuilder {
             ("SEARCH_ENGINE", "database"),
             ("SESSION_DRIVER", "memory"),
             ("SMS_SENDER", "log"),
+            ("SPOD_REQUEST_INTERVAL_MS", "0"),
             ("WORKFLOW_STORE", "memory"),
         ])
         .refresh_database()
