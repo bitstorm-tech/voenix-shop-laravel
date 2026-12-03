@@ -73,6 +73,11 @@ export const adminNavigationItems: AdminNavItem[] = [
             },
             {
                 type: 'link',
+                title: 'Production Destinations',
+                to: '/admin/production-destinations',
+            },
+            {
+                type: 'link',
                 title: 'Countries',
                 to: '/admin/countries',
             },

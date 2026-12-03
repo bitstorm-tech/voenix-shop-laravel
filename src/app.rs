@@ -1,4 +1,5 @@
 use laravel::foundation::ApplicationBuilder;
+use laravel::http::middleware::TrimStrings;
 use laravel::{Application, inertia, model};
 
 use crate::http::middleware::{HandleInertiaRequests, example_middleware};
@@ -24,6 +25,8 @@ pub fn configure() -> ApplicationBuilder {
                 web.append(inertia::middleware(HandleInertiaRequests))
                     .append(example_middleware);
             });
+            // Spaces at either end may be part of a production destination's password or access token...
+            middleware.replace(TrimStrings::except(["secret"]));
         })
 }
 

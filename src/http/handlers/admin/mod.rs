@@ -8,6 +8,7 @@ pub mod mug_positions;
 pub mod mug_variant_example_images;
 pub mod mugs;
 pub mod price_calculations;
+pub mod production_destinations;
 pub mod promotions;
 pub mod prompt_categories;
 pub mod prompt_category_positions;

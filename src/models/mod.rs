@@ -4,6 +4,7 @@ mod country;
 mod mug;
 mod mug_variant;
 mod price;
+mod production_destination;
 mod promotion;
 mod promotion_redemption;
 mod prompt;
@@ -21,6 +22,10 @@ pub use country::{Country, CountryFactory, CountryPolicy};
 pub use mug::{Mug, MugFactory, MugPolicy, PrintAspectRatio};
 pub use mug_variant::{MugVariant, MugVariantFactory};
 pub use price::{CalculationMode, DiscountType, Price, PriceFactory, PricePolicy, PurchaseActiveRow, SalesActiveRow};
+pub use production_destination::{
+    ProductionChannel, ProductionDestination, ProductionDestinationFactory, ProductionDestinationPolicy,
+    SpodEnvironment,
+};
 pub use promotion::{Promotion, PromotionFactory, PromotionPolicy};
 pub use promotion_redemption::{PromotionRedemption, PromotionRedemptionFactory};
 pub use prompt::{Prompt, PromptFactory, PromptPolicy};

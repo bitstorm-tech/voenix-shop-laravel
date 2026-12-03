@@ -81,7 +81,7 @@ pub async fn destroy(user: Authenticated<User>, supplier: Supplier) -> laravel::
     let toast = format!("{} was deleted.", supplier.name);
     match supplier.delete().await {
         Err(error) if db::is_foreign_key_violation(&error) => {
-            invalid!(supplier => "This supplier is still used by mugs and cannot be deleted.")
+            invalid!(supplier => "This supplier is still used by mugs or production destinations and cannot be deleted.")
         }
         result => result?,
     };

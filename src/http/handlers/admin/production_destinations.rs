@@ -1,0 +1,128 @@
+use laravel::db;
+use laravel::head::{self, Head};
+use laravel::inertia::{self, Page, props};
+use laravel::model::{create, update};
+use laravel::prelude::*;
+use laravel::validation::{Sometimes, invalid};
+
+use crate::models::{
+    ProductionChannel, ProductionDestination, ProductionDestinationPolicy, SpodEnvironment, Supplier, User,
+};
+
+#[laravel::input(fills = ProductionDestination)]
+#[validate(authorize(ProductionDestinationPolicy::manage))]
+pub struct ProductionDestinationInput {
+    #[validate(required, exists(Supplier::id), label = "supplier")]
+    pub supplier_id: i64,
+    pub channel: ProductionChannel,
+    #[validate(required, max_length(255))]
+    pub label: String,
+    #[serde(default)]
+    pub enabled: bool,
+    #[validate(max_length(255), email)]
+    pub notification_email: Option<String>,
+    #[validate(max_length(255))]
+    pub notification_name: Option<String>,
+    #[validate(required_if(channel, "SFTP"), prohibited_unless(channel, "SFTP"), max_length(255))]
+    pub host: Option<String>,
+    #[validate(required_if(channel, "SFTP"), prohibited_unless(channel, "SFTP"), between(1, 65535))]
+    pub port: Option<i32>,
+    #[validate(required_if(channel, "SFTP"), prohibited_unless(channel, "SFTP"), max_length(255))]
+    pub username: Option<String>,
+    #[validate(
+        required_if(channel, "SFTP"),
+        prohibited_unless(channel, "SFTP"),
+        max_length(255),
+        label = "host key fingerprint"
+    )]
+    pub host_key_fingerprint: Option<String>,
+    #[validate(required_if(channel, "SFTP"), prohibited_unless(channel, "SFTP"), max_length(1024))]
+    pub remote_path: Option<String>,
+    #[validate(required_if(channel, "SPOD"), prohibited_unless(channel, "SPOD"))]
+    pub environment: Option<SpodEnvironment>,
+    /// Write-only: left out on an update, the stored secret stays.
+    #[validate(max_length(512))]
+    pub secret: Sometimes<String>,
+    #[validate(between(1, 3600), label = "timeout")]
+    pub timeout_seconds: i32,
+}
+
+pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
+    user.authorize(ProductionDestinationPolicy::manage, ()).await?;
+
+    let destinations = ProductionDestination::query()
+        .with(ProductionDestination::supplier)
+        .order_by(ProductionDestination::supplier_id)
+        .order_by(ProductionDestination::id)
+        .get()
+        .await?;
+    let suppliers = Supplier::query()
+        .order_by(Supplier::name)
+        .order_by(Supplier::id)
+        .get()
+        .await?;
+
+    head::merge(Head::new().title("Production Destinations"));
+
+    Ok(inertia::render(
+        "Admin/ProductionDestinations/Index",
+        props! { destinations, suppliers },
+    ))
+}
+
+pub async fn store(Valid(input): Valid<ProductionDestinationInput>) -> laravel::Result<Redirect> {
+    if input.secret.is_missing() {
+        match input.channel {
+            ProductionChannel::Sftp => invalid!(secret => "The password is required."),
+            ProductionChannel::Spod => invalid!(secret => "The access token is required."),
+        }
+    }
+
+    let destination = or_spod_taken(create!(ProductionDestination { ..input }).await)?;
+
+    inertia::flash("toast", format!("{} was created.", destination.label))?;
+
+    Ok(redirect!(index))
+}
+
+pub async fn update(
+    mut destination: ProductionDestination,
+    Valid(input): Valid<ProductionDestinationInput>,
+) -> laravel::Result<Redirect> {
+    if input.channel != destination.channel {
+        invalid!(channel => "The channel cannot be changed after creation.");
+    }
+    if input.supplier_id != destination.supplier_id {
+        invalid!(supplier_id => "The supplier cannot be changed after creation.");
+    }
+
+    or_spod_taken(update!(destination { ..input }).await)?;
+
+    inertia::flash("toast", format!("{} was saved.", destination.label))?;
+
+    Ok(redirect!(index))
+}
+
+pub async fn destroy(user: Authenticated<User>, destination: ProductionDestination) -> laravel::Result<Redirect> {
+    user.authorize(ProductionDestinationPolicy::manage, ()).await?;
+
+    let toast = format!("{} was deleted.", destination.label);
+    match destination.delete().await {
+        Err(error) if db::is_foreign_key_violation(&error) => {
+            invalid!(destination => "This destination is in use and cannot be deleted. Disable it instead.")
+        }
+        result => result?,
+    };
+    inertia::flash("toast", toast)?;
+
+    Ok(redirect!(index))
+}
+
+fn or_spod_taken<T>(result: laravel::Result<T>) -> laravel::Result<T> {
+    match result {
+        Err(error) if db::is_unique_violation(&error) => {
+            invalid!(channel => "This supplier already has an enabled SPOD destination. Disable it first.")
+        }
+        result => result,
+    }
+}
