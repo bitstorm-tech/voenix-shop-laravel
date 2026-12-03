@@ -20,10 +20,8 @@ pub async fn store(auth: Auth<User>, input: ValidRequest<PromotionCode>) -> lara
     let (input, request) = input.into_parts();
     let user_id = auth.id().await?;
     let owner = GuestToken::of(&request).cart_owner(user_id);
-    if Cart::active(&owner).await?.is_none() {
-        return Err(laravel::abort(404));
-    }
-    let promotion = match Promotion::applicable(&input.promotion_code, user_id).await? {
+    let cart = Cart::active(&owner).await?.ok_or_else(|| laravel::abort(404))?;
+    let promotion = match Promotion::applicable(&input.promotion_code, cart.id, user_id).await? {
         Ok(promotion) => promotion,
         Err(rejection) => invalid!(promotion_code => rejection.code()),
     };

@@ -1,0 +1,159 @@
+use laravel::model::{create, model};
+use laravel::prelude::*;
+use laravel::time::Timestamp;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::models::PaymentStatus;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ActorType {
+    System,
+    Customer,
+}
+
+/// What made the shop ask Mollie about a payment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PaymentCause {
+    Webhook,
+    Refresh,
+    Reconciliation,
+}
+
+/// Who paid an order: the shop on a payment Mollie reported, or the customer's free checkout.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PaidBy {
+    Payment(PaymentCause),
+    FreeOrder,
+}
+
+/// The transitions an order's history records, each with the actor and details it was written
+/// with. Details hold bounded values only, never provider text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OrderEventKind {
+    Placed,
+    PaymentStarted {
+        payment_id: i64,
+    },
+    PaymentStatusChanged {
+        cause: PaymentCause,
+        payment_id: i64,
+        from: PaymentStatus,
+        to: PaymentStatus,
+    },
+    PaymentRefunded {
+        cause: PaymentCause,
+        payment_id: i64,
+        amount_cents: i64,
+        total_refunded_cents: i64,
+    },
+    PaymentChargeback {
+        cause: PaymentCause,
+        payment_id: i64,
+        amount_cents: i64,
+        total_charged_back_cents: i64,
+    },
+    Paid(PaidBy),
+    Cancelled,
+}
+
+/// One entry of an order's append-only history. Status columns are overwritten, so who or what
+/// moved an order lives here. Each entry is written in the transaction of the transition it
+/// describes and only when that transition changed something.
+#[model]
+pub struct OrderEvent {
+    pub id: i64,
+    pub order_id: i64,
+    pub occurred_at: Timestamp,
+    pub kind: String,
+    pub actor_type: ActorType,
+    pub actor_id: Option<i64>,
+    pub cause: Option<String>,
+    pub details: Option<Value>,
+}
+
+impl PaymentCause {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Webhook => "WEBHOOK",
+            Self::Refresh => "REFRESH",
+            Self::Reconciliation => "RECONCILIATION",
+        }
+    }
+}
+
+impl OrderEvent {
+    pub async fn record(order_id: i64, event: OrderEventKind) -> laravel::Result<OrderEvent> {
+        let (kind, actor_type, cause, details) = match event {
+            OrderEventKind::Placed => ("ORDER_PLACED", ActorType::Customer, None, None),
+            OrderEventKind::PaymentStarted { payment_id } => (
+                "PAYMENT_STARTED",
+                ActorType::Customer,
+                None,
+                Some(json!({ "payment_id": payment_id })),
+            ),
+            OrderEventKind::PaymentStatusChanged {
+                cause,
+                payment_id,
+                from,
+                to,
+            } => (
+                "PAYMENT_STATUS_CHANGED",
+                ActorType::System,
+                Some(cause.as_str()),
+                Some(json!({ "payment_id": payment_id, "from": from, "to": to })),
+            ),
+            OrderEventKind::PaymentRefunded {
+                cause,
+                payment_id,
+                amount_cents,
+                total_refunded_cents,
+            } => (
+                "PAYMENT_REFUNDED",
+                ActorType::System,
+                Some(cause.as_str()),
+                Some(json!({
+                    "payment_id": payment_id,
+                    "amount_cents": amount_cents,
+                    "total_refunded_cents": total_refunded_cents,
+                })),
+            ),
+            OrderEventKind::PaymentChargeback {
+                cause,
+                payment_id,
+                amount_cents,
+                total_charged_back_cents,
+            } => (
+                "PAYMENT_CHARGEBACK",
+                ActorType::System,
+                Some(cause.as_str()),
+                Some(json!({
+                    "payment_id": payment_id,
+                    "amount_cents": amount_cents,
+                    "total_charged_back_cents": total_charged_back_cents,
+                })),
+            ),
+            OrderEventKind::Paid(PaidBy::Payment(cause)) => {
+                ("ORDER_PAID", ActorType::System, Some(cause.as_str()), None)
+            }
+            OrderEventKind::Paid(PaidBy::FreeOrder) => ("ORDER_PAID", ActorType::Customer, Some("FREE_ORDER"), None),
+            OrderEventKind::Cancelled => (
+                "ORDER_CANCELLED",
+                ActorType::System,
+                Some("PAYMENT_START_REFUSED"),
+                None,
+            ),
+        };
+
+        create!(OrderEvent {
+            order_id,
+            occurred_at: laravel::now(),
+            kind,
+            actor_type,
+            cause: cause.map(str::to_owned),
+            details,
+        })
+        .await
+    }
+}

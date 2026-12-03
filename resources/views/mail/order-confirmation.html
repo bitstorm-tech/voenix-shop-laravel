@@ -1,0 +1,43 @@
+{% extends "mail.base" %}
+{% import "laravel::mail.components" as mail %}
+
+{% block content %}
+    <h1>Bestellbestätigung</h1>
+    <p>Hallo {{ first_name }}, vielen Dank für deine Bestellung! Hier ist deine Zusammenfassung:</p>
+    <p>Sobald deine Zahlung eingegangen ist und deine Bestellung versendet wurde, erhältst du eine Versandbestätigung per E-Mail.</p>
+
+    {{ mail.button("Bestellung ansehen", url) }}
+
+    <p>Bewahre diese E-Mail auf: Der Link bleibt dauerhaft gültig und zeigt dir jederzeit den aktuellen Stand dieser Bestellung, auch ohne Konto. Wer den Link hat, kann diese eine Bestellung ansehen — gib ihn deshalb nicht weiter.</p>
+
+    <p>Bestellnummer: <strong>#{{ order_id }}</strong><br>Bestelldatum: <strong>{{ order_date }}</strong></p>
+
+    <table role="presentation" style="width:100%;border-collapse:collapse">
+        {% for item in items %}
+            <tr>
+                <td>{{ item.article_name }}<br><small>{{ item.variant_name }}</small></td>
+                <td style="text-align:center">{{ item.quantity }}</td>
+                <td style="text-align:right">{{ item.total_price }}</td>
+            </tr>
+        {% endfor %}
+    </table>
+
+    <p>
+        Zwischensumme: {{ subtotal }}<br>
+        Versand: {{ shipping_cost }}<br>
+        {% if discount %}Rabatt: {{ discount }}<br>{% endif %}
+        <strong>Gesamtbetrag: {{ total }}</strong>
+    </p>
+
+    {% for label, address in [["Lieferadresse", shipping_address], ["Rechnungsadresse", billing_address]] %}
+        <p>
+            <strong>{{ label }}</strong><br>
+            {{ address.first_name }} {{ address.last_name }}<br>
+            {{ address.street }} {{ address.house_number }}<br>
+            {{ address.postal_code }} {{ address.city }}<br>
+            {{ address.country }}
+        </p>
+    {% endfor %}
+
+    <p>Bei Fragen zu deiner Bestellung erreichst du uns jederzeit per E-Mail.</p>
+{% endblock %}

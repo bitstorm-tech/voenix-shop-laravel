@@ -201,9 +201,7 @@ const activeThemeIcon = computed(() => themes.find((option) => option.value === 
                                 type="button"
                                 variant="ghost"
                                 class="flex w-full justify-start items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
-                                @click="closeMenu()"
-                                as="a"
-                                href="/orders"
+                                @click="navigateTo('/orders')"
                             >
                                 <Package class="size-4" />
                                 {{ t('mobileMenu.orders') }}

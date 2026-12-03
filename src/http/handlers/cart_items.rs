@@ -66,21 +66,15 @@ pub async fn store(auth: Auth<User>, input: ValidRequest<NewCartItem>) -> larave
             user_id: owner.user_id,
         })
         .await?;
-        let cart = Cart::lock_or_create(&owner).await?;
-        let position = cart.cart_items().max(CartItem::position).await?.unwrap_or(0) + 1;
-        create!(CartItem {
-            cart_id: cart.id,
-            mug_variant_id: (variant.article_type == ArticleType::Mug).then_some(variant.id),
-            spod_variant_id: (variant.article_type == ArticleType::Spod).then_some(variant.id),
+        let line = Line {
+            variant,
             quantity: input.quantity,
             price_cents,
             prompt_id: input.prompt_id,
             prompt_price_cents,
             print_image_id: image.id,
-            position,
-        })
-        .await?;
-        cart.touch().await
+        };
+        add(&owner, line).await
     })
     .await;
     if let Err(error) = added {
@@ -147,6 +141,36 @@ pub async fn destroy(auth: Auth<User>, item: CartItem, request: Request) -> lara
     .await?;
 
     Ok(Redirect::back())
+}
+
+/// A line to append to the owner's cart, priced by the caller.
+pub struct Line {
+    pub variant: VariantRef,
+    pub quantity: i32,
+    pub price_cents: i64,
+    pub prompt_id: Option<i64>,
+    pub prompt_price_cents: i64,
+    pub print_image_id: i64,
+}
+
+/// Appends the line to the owner's active cart, creating the cart when there is none, in the
+/// caller's transaction.
+pub async fn add(owner: &CartOwner, line: Line) -> laravel::Result<()> {
+    let cart = Cart::lock_or_create(owner).await?;
+    let position = cart.cart_items().max(CartItem::position).await?.unwrap_or(0) + 1;
+    create!(CartItem {
+        cart_id: cart.id,
+        mug_variant_id: (line.variant.article_type == ArticleType::Mug).then_some(line.variant.id),
+        spod_variant_id: (line.variant.article_type == ArticleType::Spod).then_some(line.variant.id),
+        quantity: line.quantity,
+        price_cents: line.price_cents,
+        prompt_id: line.prompt_id,
+        prompt_price_cents: line.prompt_price_cents,
+        print_image_id: line.print_image_id,
+        position,
+    })
+    .await?;
+    cart.touch().await
 }
 
 /// The caller's active cart, locked, when it holds `item`; another customer's line is a `404`.

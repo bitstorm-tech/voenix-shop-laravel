@@ -18,8 +18,7 @@ watch(menuValue, (value) => {
     } else if (value === 'profile') {
         router.visit('/profile');
     } else if (value === 'orders') {
-        // shortcut: orders are not ported yet, so this is a full page load to the old path.
-        window.location.href = '/orders';
+        router.visit('/orders');
     } else if (value === 'logout') {
         router.post('/logout');
     }

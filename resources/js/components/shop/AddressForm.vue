@@ -26,6 +26,9 @@ const props = withDefaults(
         countryMode?: 'select' | 'text';
         /** Server-side message for the country field, rendered inline. */
         countryError?: string | null;
+        /** The checkout's contact address; it is edited next to the shipping address. */
+        email?: string;
+        showEmail?: boolean;
         showPhone?: boolean;
         /**
          * Whether the phone number is mandatory. It is for a cart that contains a SPOD article: it is
@@ -39,6 +42,8 @@ const props = withDefaults(
     {
         countryMode: 'select',
         countryError: null,
+        email: '',
+        showEmail: false,
         showPhone: false,
         phoneRequired: false,
         phoneError: null,
@@ -47,6 +52,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
     'update:modelValue': [value: Address];
+    'update:email': [value: string];
 }>();
 
 const { t } = useI18n();
@@ -185,6 +191,19 @@ function updatePhoneNumber(number: string) {
             :error-message="countryError"
             @update:model-value="updateCountry"
         />
+
+        <!-- Email (conditional) -->
+        <div v-if="showEmail" class="flex flex-col gap-2">
+            <Label :for="`${idPrefix}-email`">{{ t('checkout.address.email') }}</Label>
+            <Input
+                :id="`${idPrefix}-email`"
+                type="email"
+                :model-value="email"
+                required
+                autocomplete="email"
+                @update:model-value="emit('update:email', $event as string)"
+            />
+        </div>
 
         <!-- Phone -->
         <div v-if="showPhone" class="flex flex-col gap-2 sm:col-span-2">

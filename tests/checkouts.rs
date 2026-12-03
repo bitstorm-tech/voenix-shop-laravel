@@ -1,0 +1,357 @@
+use app::mail::OrderConfirmation;
+use app::models::{
+    Cart, CartStatus, Country, DiscountType, Mug, MugVariant, Order, OrderEvent, OrderItem, OrderStatus, Payment,
+    PaymentStatus, Price, Promotion, PromotionRedemption, PromotionReservation, User,
+};
+use laravel::http::client::{self, Attachment};
+use laravel::mail;
+use laravel::model::create;
+use laravel::numeric::Decimal;
+use laravel::storage;
+use laravel::testing::TestResponse;
+use laravel::testing::prelude::*;
+use serde_json::Value;
+
+const SECRET: &str = "a-webhook-secret-of-some-length";
+
+fn app_with_mollie() -> Application {
+    app::testing::configure()
+        .with_env("MOLLIE_API_KEY", "test_key")
+        .with_env("MOLLIE_WEBHOOK_SECRET", SECRET)
+        .create()
+}
+
+fn mollie_payment(id: &str, status: &str, value: &str) -> Value {
+    json!({
+        "id": id,
+        "status": status,
+        "amount": { "currency": "EUR", "value": value },
+        "_links": { "checkout": { "href": format!("https://www.mollie.com/checkout/{id}") } },
+    })
+}
+
+async fn germany() -> laravel::Result<Country> {
+    create!(Country::factory() {
+        name: "Deutschland",
+        code: "DE",
+        shipping_cost_cents: 490,
+        free_shipping_threshold_cents: 5000,
+    })
+    .await
+}
+
+async fn mug_on_sale(price_cents: i32) -> laravel::Result<MugVariant> {
+    let price = create!(Price::factory() { sales_total_input_cents: price_cents }).await?;
+    let mug = create!(Mug::factory().complete() { active: true, price_id: price.id }).await?;
+
+    create!(MugVariant::factory() { mug: &mug, name: "White" }).await
+}
+
+/// A guest with one line of `quantity` units in the cart; the response carries the guest cookie.
+async fn guest_cart(app: &Application, variant: &MugVariant, quantity: i32) -> TestResponse {
+    app.post("/cart/items")
+        .attach("image", Attachment::fake_image("design.png", 10, 10))
+        .form([
+            ("article_type", "MUG".to_owned()),
+            ("article_id", variant.mug_id.to_string()),
+            ("variant_id", variant.id.to_string()),
+            ("quantity", quantity.to_string()),
+        ])
+        .await
+}
+
+fn address(country: &str) -> Value {
+    json!({
+        "first_name": "Ada",
+        "last_name": "Lovelace",
+        "street": "Musterweg",
+        "house_number": "12a",
+        "postal_code": "80331",
+        "city": "München",
+        "country": country,
+        "email": "ada@example.com",
+        "phone": "",
+    })
+}
+
+fn checkout_body() -> Value {
+    json!({ "shipping_address": address("de"), "billing_address": null })
+}
+
+async fn only_order() -> laravel::Result<Order> {
+    Order::query().first().await?.ok_or_else(|| laravel::abort(404))
+}
+
+#[laravel::test(app = app_with_mollie)]
+async fn a_guest_pays_the_cart_at_mollie(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("local")?;
+    let mail = mail::fake();
+    germany().await?;
+    let variant = mug_on_sale(1990).await?;
+    let cart = guest_cart(&app, &variant, 1).await;
+    let http = client::fake().prevent_stray_requests().with(
+        "api.mollie.com/v2/payments",
+        mollie_payment("tr_first", "open", "24.80"),
+    );
+
+    let placed = app
+        .post("/checkout")
+        .with_cookies_from(&cart)
+        .json(checkout_body())
+        .await;
+
+    placed.assert_redirect_to("https://www.mollie.com/checkout/tr_first");
+    let order = only_order().await?;
+    assert_eq!(order.status, OrderStatus::Pending);
+    assert_eq!(
+        (
+            order.subtotal_cents,
+            order.shipping_cost_cents,
+            order.discount_cents,
+            order.total_cents
+        ),
+        (1990, 490, 0, 2480)
+    );
+    assert_eq!(order.shipping_address.country, "DE");
+    assert_eq!(order.billing_address, order.shipping_address);
+    assert_eq!(
+        (order.email.as_str(), order.phone.as_deref()),
+        ("ada@example.com", None)
+    );
+    assert_eq!(order.access_token.len(), 43);
+    let items = order.order_items().get().await?;
+    assert_eq!(items.len(), 1);
+    assert_eq!(
+        (
+            items[0].variant_name.as_str(),
+            items[0].price_cents,
+            items[0].print_template_width_mm,
+            items[0].vat_percent
+        ),
+        ("White", 1990, Some(200), 19)
+    );
+    let payment = Payment::query().first().await?.ok_or_else(|| laravel::abort(404))?;
+    assert_eq!(
+        (payment.mollie_payment_id.as_str(), payment.status, payment.amount_cents),
+        ("tr_first", PaymentStatus::Open, 2480)
+    );
+    let kinds: Vec<String> = OrderEvent::query()
+        .order_by(OrderEvent::id)
+        .pluck(OrderEvent::kind)
+        .await?;
+    assert_eq!(kinds, ["ORDER_PLACED", "PAYMENT_STARTED"]);
+    assert_eq!(Cart::find_or_fail(order.cart_id).await?.status, CartStatus::CheckedOut);
+    http.assert_sent(|request| {
+        let body = request.data();
+        request.has_header("authorization", "Bearer test_key")
+            && request.header("idempotency-key").is_some()
+            && body["amount"] == json!({ "currency": "EUR", "value": "24.80" })
+            && body["description"] == format!("Order #{}", order.id)
+            && body["redirectUrl"]
+                .as_str()
+                .is_some_and(|url| url.ends_with(&format!("/order-confirmation?orderId={}", order.id)))
+            && body["webhookUrl"]
+                .as_str()
+                .is_some_and(|url| url.ends_with(&format!("/api/payments/webhook/{SECRET}")))
+            && body["shippingAddress"]["streetAndNumber"] == "Musterweg 12a"
+            && body["shippingAddress"].get("phone").is_none()
+            && body["metadata"]["orderId"] == order.id
+    });
+    mail.assert_queued_where::<OrderConfirmation>(|queued| {
+        queued.has_to("ada@example.com")
+            && queued.subject() == format!("Bestellbestätigung #{}", order.id)
+            && queued.html().is_some_and(|html| {
+                html.contains("24,80 €") && html.contains(&format!("/order/{}", order.access_token))
+            })
+    });
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_mollie)]
+async fn a_free_order_is_paid_without_mollie(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("local")?;
+    let _mail = mail::fake();
+    let _http = client::fake().prevent_stray_requests();
+    germany().await?;
+    let variant = mug_on_sale(1990).await?;
+    let promotion = create!(Promotion::factory() {
+        coupon_code: "GRATIS",
+        discount_type: DiscountType::Percentage,
+        discount_value: Decimal::from(100),
+        usage_limit_total: 1,
+    })
+    .await?;
+    let cart = guest_cart(&app, &variant, 1).await;
+    app.post("/cart/promotion")
+        .with_cookies_from(&cart)
+        .form([("promotion_code", "gratis")])
+        .await
+        .assert_redirect();
+
+    let placed = app
+        .post("/checkout")
+        .with_cookies_from(&cart)
+        .json(checkout_body())
+        .await;
+
+    let order = only_order().await?;
+    placed.assert_redirect_to(format!("/order-confirmation?orderId={}", order.id));
+    assert_eq!(
+        (order.status, order.total_cents, order.discount_cents),
+        (OrderStatus::Paid, 0, 2480)
+    );
+    let redemption = PromotionRedemption::query()
+        .first()
+        .await?
+        .ok_or_else(|| laravel::abort(404))?;
+    assert_eq!((redemption.promotion_id, redemption.order_id), (promotion.id, order.id));
+    assert_eq!(PromotionReservation::query().count().await?, 0);
+    assert_eq!(Cart::find_or_fail(order.cart_id).await?.status, CartStatus::CheckedOut);
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_mollie)]
+async fn a_refused_payment_gives_the_cart_back(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("local")?;
+    let _mail = mail::fake();
+    germany().await?;
+    let variant = mug_on_sale(1990).await?;
+    create!(Promotion::factory() { coupon_code: "TEN", usage_limit_total: 1 }).await?;
+    let cart = guest_cart(&app, &variant, 1).await;
+    app.post("/cart/promotion")
+        .with_cookies_from(&cart)
+        .form([("promotion_code", "TEN")])
+        .await;
+    let _http = client::fake()
+        .prevent_stray_requests()
+        .with("api.mollie.com/*", client::response().status(503));
+
+    app.post("/checkout")
+        .with_cookies_from(&cart)
+        .json(checkout_body())
+        .await
+        .assert_invalid_messages(&[("checkout", "PAYMENT_NOT_STARTED")]);
+
+    let order = only_order().await?;
+    assert_eq!(order.status, OrderStatus::Cancelled);
+    assert_eq!(Cart::find_or_fail(order.cart_id).await?.status, CartStatus::Active);
+    assert_eq!(PromotionReservation::query().count().await?, 0);
+    assert_eq!(Payment::query().count().await?, 0);
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_mollie)]
+async fn a_checkout_that_cannot_succeed_writes_nothing(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("local")?;
+    let _http = client::fake().prevent_stray_requests();
+    germany().await?;
+    let variant = mug_on_sale(1990).await?;
+
+    app.post("/checkout")
+        .json(checkout_body())
+        .await
+        .assert_invalid_messages(&[("checkout", "CART_EMPTY")]);
+    let cart = guest_cart(&app, &variant, 1).await;
+    app.post("/checkout")
+        .with_cookies_from(&cart)
+        .json(json!({ "shipping_address": address("FR") }))
+        .await
+        .assert_invalid(&["shipping_address.country"]);
+    app.post("/checkout")
+        .with_cookies_from(&cart)
+        .json(json!({ "shipping_address": { "first_name": "Ada" } }))
+        .await
+        .assert_invalid(&["shipping_address.last_name", "shipping_address.country"]);
+    let mut without_email = address("DE");
+    without_email["email"] = json!("");
+    app.post("/checkout")
+        .with_cookies_from(&cart)
+        .json(json!({ "shipping_address": without_email }))
+        .await
+        .assert_invalid(&["shipping_address.email"]);
+
+    assert_eq!(Order::query().count().await?, 0);
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_mollie)]
+async fn the_last_coupon_unit_is_held_by_the_first_checkout(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("local")?;
+    let _mail = mail::fake();
+    germany().await?;
+    let variant = mug_on_sale(1990).await?;
+    create!(Promotion::factory() { coupon_code: "ONCE", usage_limit_total: 1 }).await?;
+    let first = guest_cart(&app, &variant, 1).await;
+    let second = guest_cart(&app, &variant, 1).await;
+    for cart in [&first, &second] {
+        app.post("/cart/promotion")
+            .with_cookies_from(cart)
+            .form([("promotion_code", "ONCE")])
+            .await;
+    }
+    let _http = client::fake()
+        .prevent_stray_requests()
+        .with("api.mollie.com/v2/payments", mollie_payment("tr_once", "open", "22.31"));
+
+    app.post("/checkout")
+        .with_cookies_from(&first)
+        .json(checkout_body())
+        .await
+        .assert_redirect();
+    app.post("/checkout")
+        .with_cookies_from(&second)
+        .json(checkout_body())
+        .await
+        .assert_invalid_messages(&[("checkout", "PROMOTION_TOTAL_EXHAUSTED")]);
+
+    assert_eq!(PromotionReservation::query().count().await?, 1);
+    assert_eq!(Order::query().count().await?, 1);
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_mollie)]
+async fn a_customer_keeps_the_address_in_the_profile(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("local")?;
+    let _mail = mail::fake();
+    germany().await?;
+    let customer = User::factory().create().await?;
+    let variant = mug_on_sale(1990).await?;
+    app.post("/cart/items")
+        .acting_as(&customer)
+        .attach("image", Attachment::fake_image("design.png", 10, 10))
+        .form([
+            ("article_type", "MUG".to_owned()),
+            ("article_id", variant.mug_id.to_string()),
+            ("variant_id", variant.id.to_string()),
+            ("quantity", "1".to_owned()),
+        ])
+        .await;
+    let _http = client::fake()
+        .prevent_stray_requests()
+        .with("api.mollie.com/v2/payments", mollie_payment("tr_kept", "open", "24.80"));
+
+    app.post("/checkout")
+        .acting_as(&customer)
+        .json(json!({
+            "shipping_address": address("DE"),
+            "billing_address": null,
+            "remember_shipping_address": true,
+        }))
+        .await
+        .assert_redirect();
+
+    let order = only_order().await?;
+    assert_eq!(order.user_id, Some(customer.id));
+    let customer = User::find_or_fail(customer.id).await?;
+    let kept = customer.shipping_address.map(|address| address.0);
+    assert_eq!(kept.and_then(|address| address.city), Some("München".to_owned()));
+    assert!(customer.billing_address.is_none());
+    assert_eq!(OrderItem::query().count().await?, 1);
+
+    Ok(())
+}

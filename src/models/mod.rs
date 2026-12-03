@@ -8,11 +8,16 @@ mod magic_coin_request;
 mod magic_coin_request_block;
 mod mug;
 mod mug_variant;
+mod order;
+mod order_event;
+mod order_item;
+mod payment;
 mod price;
 mod print_image;
 mod production_destination;
 mod promotion;
 mod promotion_redemption;
+mod promotion_reservation;
 mod prompt;
 mod prompt_category;
 mod prompt_slot;
@@ -39,6 +44,10 @@ pub use magic_coin_request::{
 pub use magic_coin_request_block::{MagicCoinRequestBlock, MagicCoinRequestBlockFactory};
 pub use mug::{Mug, MugFactory, MugPolicy, PrintAspectRatio};
 pub use mug_variant::{MugVariant, MugVariantFactory};
+pub use order::{Order, OrderAddress, OrderFactory, OrderStatus, PaidOutcome};
+pub use order_event::{ActorType, OrderEvent, OrderEventKind, PaidBy, PaymentCause};
+pub use order_item::{OrderItem, OrderItemFactory};
+pub use payment::{Payment, PaymentAdjustments, PaymentFactory, PaymentStatus};
 pub use price::{CalculationMode, DiscountType, Price, PriceFactory, PricePolicy, PurchaseActiveRow, SalesActiveRow};
 pub use print_image::{PrintImage, PrintImageFactory};
 pub use production_destination::{
@@ -47,6 +56,7 @@ pub use production_destination::{
 };
 pub use promotion::{Promotion, PromotionFactory, PromotionPolicy, PromotionRejection};
 pub use promotion_redemption::{PromotionRedemption, PromotionRedemptionFactory};
+pub use promotion_reservation::PromotionReservation;
 pub use prompt::{Prompt, PromptFactory, PromptPolicy};
 pub use prompt_category::{PromptCategory, PromptCategoryFactory, PromptCategoryPolicy};
 pub use prompt_slot::{PromptSlot, PromptSlotFactory, PromptSlotPolicy};

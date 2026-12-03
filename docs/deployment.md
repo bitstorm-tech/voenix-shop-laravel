@@ -29,7 +29,7 @@ Was die App zur Laufzeit braucht (laut `deployment.md` der installierten `larave
 - **`storage/`** – die Beispielbilder von Tassen-Varianten und Prompts landen über die `public`-Disk in `storage/app/public` und werden unter `/storage/...` ausgeliefert. Das muss ein persistentes Volume sein, sonst sind Uploads nach jedem Deploy weg.
 - **PostgreSQL** – Sessions, Cache und Queue laufen über die Datenbank (`SESSION_DRIVER`, `CACHE_STORE`, `QUEUE_CONNECTION=database`), Redis wird nicht gebraucht.
 
-Dazu kommt ein **Queue-Worker**: Der SPOD-Katalog-Sync läuft als Job und speichert Bilder auf der `public`-Disk, deshalb hängt der Worker am selben Volume. Ein Scheduler ist nicht nötig, er enthält nur den Beispiel-Task `inspire`.
+Dazu kommt ein **Queue-Worker**: Der SPOD-Katalog-Sync läuft als Job und speichert Bilder auf der `public`-Disk, deshalb hängt der Worker am selben Volume. Dazu kommt ein **Scheduler**: Er gleicht alle fünf Minuten Mollie-Zahlungen ab, deren Webhook nicht angekommen ist.
 
 ## Voraussetzungen
 
@@ -159,7 +159,7 @@ Im Projekt **Deploy App** → **Add service** → **GitHub** und das Formular so
 
 ### Umgebungsvariablen
 
-Am schnellsten als `.env`-Block einfügen. `APP_KEY`, `DATABASE_URL`, `SWEEGO_API_KEY`, `GENERATOR_API_KEY` und `SENTRY_DSN` als Secret markieren.
+Am schnellsten als `.env`-Block einfügen. `APP_KEY`, `DATABASE_URL`, `SWEEGO_API_KEY`, `GENERATOR_API_KEY`, `MOLLIE_API_KEY`, `MOLLIE_WEBHOOK_SECRET` und `SENTRY_DSN` als Secret markieren.
 
 ```ini
 APP_NAME="Voenix Shop"
@@ -187,6 +187,8 @@ MAIL_FROM_ADDRESS=<absender>@<eure-domain>
 MAIL_FROM_NAME="Voenix Shop"
 SWEEGO_API_KEY=...
 GENERATOR_API_KEY=...
+MOLLIE_API_KEY=live_...
+MOLLIE_WEBHOOK_SECRET=<zufällig, mindestens 16 Zeichen>
 OPERATIONS_ALERT_EMAIL=<betrieb>@<eure-domain>
 SMS_SENDER=log
 INERTIA_SSR=false
@@ -197,6 +199,7 @@ INERTIA_SSR=false
 - `PORT=8000` sagt Sliplane, wohin es routet; `SERVER_PORT` sagt es der App. Beide müssen übereinstimmen.
 - Mails (Bestätigungs-Links, Passwort-Reset, Lieferanten-Einladungen) gehen über Sweego und werden vom Queue-Worker verschickt. Die Absenderadresse muss in Sweego als Domain verifiziert sein. Mit `MAIL_MAILER=log` werden Mails nur geloggt – dann kann sich niemand registrieren, weil der Bestätigungslink nie ankommt.
 - `GENERATOR_API_KEY` ist der fal.ai-Key für die Bildgenerierung und die Hintergrundentfernung im Admin. `GENERATOR_DUMMY_MODE=true` gibt stattdessen jedes Bild unverändert zurück (nur lokal). `GENERATOR_GLOBAL_MAX_PER_HOUR` (Default 200) begrenzt die Generierungen aller Besucher zusammen.
+- `MOLLIE_API_KEY` ist der Mollie-Key (`test_...` zum Ausprobieren). Mollie ruft den Webhook unter `APP_URL/api/payments/webhook/<MOLLIE_WEBHOOK_SECRET>` auf; ist das Secret kürzer als 16 Zeichen, wird jeder Webhook mit `403` abgelehnt und Zahlungen kommen nur über den Abgleich des Schedulers an.
 - `OPERATIONS_ALERT_EMAIL` (kommagetrennt) bekommt eine Mail bei jeder neuen Magic-Coins-Anfrage. Bleibt die Variable leer, erscheint die Anfrage nur im Admin.
 - Änderungen an Variablen wirken erst nach **Save and redeploy**.
 
@@ -234,9 +237,9 @@ Ohne Worker bleiben Mails und ein gestarteter SPOD-Katalog-Sync in der Queue lie
 
 Ein Deploy startet auch den Worker neu, damit er den neuen Code ausführt. Ein laufender Sync (Timeout bis 3 Stunden) wird dabei abgebrochen – Deploys also nicht mitten in einen Sync legen.
 
-### Scheduler – erst wenn nötig
+### Scheduler
 
-Bekommt die App echte Scheduled Tasks, einen weiteren Service wie den Worker anlegen, mit Override CMD `./voenix-shop schedule:work`. Sliplane hat keine Cron-Jobs; `schedule:work` ruft `schedule:run` jede Minute selbst auf. Die Framework-Doku nennt es für lokale Entwicklung, als Dauerprozess im Container erfüllt es denselben Zweck wie der Cron-Eintrag.
+Ohne Scheduler bleiben Zahlungen, deren Mollie-Webhook verloren ging, offen, bis der Kunde seine Bestellbestätigung erneut öffnet. Einen weiteren Service wie den Worker anlegen, mit Override CMD `./voenix-shop schedule:work`. Sliplane hat keine Cron-Jobs; `schedule:work` ruft `schedule:run` jede Minute selbst auf. Die Framework-Doku nennt es für lokale Entwicklung, als Dauerprozess im Container erfüllt es denselben Zweck wie der Cron-Eintrag.
 
 ## Domain, HTTPS und Auto-Deploy
 
@@ -261,6 +264,8 @@ Achtung: Auto-Deploy wartet nicht auf die CI – ein Push mit roten Tests landet
 - [ ] Admin-Passwort geändert, falls der Seeder gelaufen ist.
 - [ ] `APP_DEBUG=false` gesetzt.
 - [ ] Worker läuft: einen SPOD-Katalog-Sync starten, `sliplane logs <worker>` zeigt den Job.
+- [ ] Scheduler läuft: `sliplane logs <scheduler>` zeigt alle fünf Minuten `reconcile-payments`.
+- [ ] Eine Testbestellung mit `MOLLIE_API_KEY=test_...` kommt nach der Zahlung als „Bezahlt“ zurück, und die Bestellbestätigung landet im Postfach.
 
 ### Häufige Fehler
 

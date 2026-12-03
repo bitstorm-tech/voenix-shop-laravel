@@ -1,10 +1,11 @@
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::http::handlers::countries;
+use crate::http::handlers::{countries, payment_webhooks};
 
 pub fn routes(route: &mut Router) {
     route.get("/version", async || Json(json!({ "laravel": laravel::VERSION })));
 
     route.get("/countries", countries::index);
+    route.post("/payments/webhook/{secret}", payment_webhooks::store);
 }

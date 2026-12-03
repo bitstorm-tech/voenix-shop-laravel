@@ -49,3 +49,19 @@ impl Operations {
             .collect()
     }
 }
+
+#[derive(Debug, Clone, Section)]
+pub struct Mollie {
+    #[env("MOLLIE_API_KEY")]
+    pub api_key: Option<String>,
+    /// The secret path segment of the webhook URL Mollie calls; at least 16 characters, otherwise
+    /// every webhook is refused.
+    #[env("MOLLIE_WEBHOOK_SECRET")]
+    pub webhook_secret: Option<String>,
+}
+
+impl Mollie {
+    pub fn webhook_secret(&self) -> Option<&str> {
+        self.webhook_secret.as_deref().filter(|secret| secret.len() >= 16)
+    }
+}

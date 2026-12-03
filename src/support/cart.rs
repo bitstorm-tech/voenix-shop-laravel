@@ -1,7 +1,7 @@
 use laravel::numeric::Decimal;
 use serde::Serialize;
 
-use crate::models::{Cart, CartItem, CartOwner, DiscountType, Promotion};
+use crate::models::{Cart, CartItem, CartOwner, Country, DiscountType, Promotion};
 use crate::support::catalog::{self, ArticleType};
 use crate::support::pricing::{hundredths, percent_of};
 
@@ -48,10 +48,11 @@ pub struct AppliedPromotion {
     pub discount_value: Decimal,
 }
 
-/// The amounts of a cart in whole cents; `total = subtotal - discount`.
+/// The amounts of a cart in whole cents; `total = subtotal + shipping - discount`.
 #[derive(Debug, PartialEq, Eq)]
 pub struct CartTotals {
     pub subtotal: i64,
+    pub shipping: i64,
     pub discount: i64,
     pub total: i64,
 }
@@ -68,12 +69,7 @@ pub async fn view(owner: &CartOwner) -> laravel::Result<CartView> {
     };
     let variants = catalog::find(&items.iter().map(CartItem::variant).collect::<Vec<_>>()).await?;
     let subtotal = items.iter().map(CartItem::total_cents).sum();
-    let totals = totals(
-        subtotal,
-        promotion
-            .as_ref()
-            .map(|promotion| (promotion.discount_type, &promotion.discount_value)),
-    );
+    let totals = totals(subtotal, discount_of_promotion(promotion.as_ref()), None);
 
     let lines = items
         .iter()
@@ -125,19 +121,46 @@ pub async fn item_count(owner: &CartOwner) -> laravel::Result<i64> {
     Ok(quantity.unwrap_or(0))
 }
 
-/// The one formula a cart is added up by. The discount never exceeds the subtotal: a percentage
-/// above 100 counts as 100 and halves round up, so a coupon makes a cart free, never negative.
-// shortcut: no shipping until the checkout is ported; its shipping then joins the discount base.
-pub fn totals(subtotal: i64, discount: Option<(DiscountType, &Decimal)>) -> CartTotals {
+/// What shipping to one country costs: `cost`, unless the subtotal reaches `free_from`.
+#[derive(Clone, Copy, Debug)]
+pub struct ShippingRate {
+    pub cost: i64,
+    pub free_from: Option<i64>,
+}
+
+impl From<&Country> for ShippingRate {
+    fn from(country: &Country) -> Self {
+        Self {
+            cost: country.shipping_cost_cents.into(),
+            free_from: country.free_shipping_threshold_cents.map(i64::from),
+        }
+    }
+}
+
+pub fn discount_of_promotion(promotion: Option<&Promotion>) -> Option<(DiscountType, &Decimal)> {
+    promotion.map(|promotion| (promotion.discount_type, &promotion.discount_value))
+}
+
+/// The one formula a cart is added up by; the cart page knows no country yet and ships for free.
+/// Shipping follows the subtotal before the coupon, so a coupon never takes free shipping away.
+/// The discount's base is subtotal plus shipping and never exceeded: a percentage above 100 counts
+/// as 100 and halves round up, so a coupon makes a cart free, never negative.
+pub fn totals(subtotal: i64, discount: Option<(DiscountType, &Decimal)>, shipping: Option<ShippingRate>) -> CartTotals {
+    let shipping = match shipping {
+        Some(rate) if subtotal > 0 && !rate.free_from.is_some_and(|threshold| subtotal >= threshold) => rate.cost,
+        _ => 0,
+    };
+    let base = subtotal + shipping;
     let discount = match discount {
-        Some((discount_type, value)) if subtotal > 0 => discount_of(subtotal, discount_type, value),
+        Some((discount_type, value)) if base > 0 => discount_of(base, discount_type, value),
         _ => 0,
     };
 
     CartTotals {
         subtotal,
+        shipping,
         discount,
-        total: subtotal - discount,
+        total: base - discount,
     }
 }
 
@@ -155,15 +178,20 @@ mod tests {
     use super::*;
 
     fn discounted(subtotal: i64, discount_type: DiscountType, value: &str) -> CartTotals {
-        totals(subtotal, Some((discount_type, &value.parse().unwrap())))
+        totals(subtotal, Some((discount_type, &value.parse().unwrap())), None)
+    }
+
+    fn germany(cost: i64, free_from: Option<i64>) -> ShippingRate {
+        ShippingRate { cost, free_from }
     }
 
     #[test]
     fn without_a_promotion_the_total_is_the_subtotal() {
         assert_eq!(
-            totals(5980, None),
+            totals(5980, None, None),
             CartTotals {
                 subtotal: 5980,
+                shipping: 0,
                 discount: 0,
                 total: 5980
             }
@@ -182,6 +210,7 @@ mod tests {
             discounted(1000, DiscountType::FixedAmount, "5000"),
             CartTotals {
                 subtotal: 1000,
+                shipping: 0,
                 discount: 1000,
                 total: 0
             }
@@ -191,5 +220,28 @@ mod tests {
     #[test]
     fn an_empty_cart_gets_no_discount() {
         assert_eq!(discounted(0, DiscountType::FixedAmount, "500").discount, 0);
+    }
+
+    #[test]
+    fn shipping_is_free_from_the_threshold_on_and_joins_the_discount_base() {
+        let country = germany(490, Some(5000));
+        assert_eq!(totals(4999, None, Some(country)).shipping, 490);
+        assert_eq!(totals(5000, None, Some(country)).shipping, 0);
+
+        let discount = "10".parse().unwrap();
+        assert_eq!(
+            totals(1000, Some((DiscountType::Percentage, &discount)), Some(country)),
+            CartTotals {
+                subtotal: 1000,
+                shipping: 490,
+                discount: 149,
+                total: 1341
+            }
+        );
+    }
+
+    #[test]
+    fn an_empty_cart_ships_for_nothing() {
+        assert_eq!(totals(0, None, Some(germany(490, None))).total, 0);
     }
 }

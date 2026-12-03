@@ -1,8 +1,12 @@
 pub mod cart;
 pub mod catalog;
+pub mod checkout;
 pub mod example_images;
 pub mod fal;
 pub mod guest;
+pub mod mollie;
+pub mod orders;
+pub mod payments;
 pub mod pricing;
 pub mod spod;
 pub mod storefront;

@@ -61,7 +61,6 @@ const { t } = useI18n();
             {{ t('cart.promotion.shippingDiscountHint') }}
         </p>
 
-        <!-- shortcut: the checkout is not ported yet, so /checkout answers 404; point it at the checkout route once it exists. -->
         <Button
             v-if="!checkoutDisabled"
             as-child

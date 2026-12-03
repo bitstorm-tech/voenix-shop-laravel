@@ -13,9 +13,9 @@ use crate::http::handlers::admin::{
     spod_catalog_syncs, supplier_logins, suppliers, vat,
 };
 use crate::http::handlers::{
-    cart_items, cart_promotions, carts, editor, email_changes, email_confirmations, generated_images, home,
-    magic_coin_request, new_passwords, password_reset_links, passwords, print_images, products, profile, registration,
-    session, wizard,
+    cart_items, cart_order_items, cart_promotions, carts, checkouts, editor, email_changes, email_confirmations,
+    generated_images, home, magic_coin_request, new_passwords, order_confirmations, order_links, order_payments,
+    orders, password_reset_links, passwords, print_images, products, profile, registration, session, wizard,
 };
 use crate::http::middleware::throttle_all_generations;
 
@@ -33,7 +33,18 @@ pub fn routes(route: &mut Router) {
         .post("/cart/promotion", cart_promotions::store)
         .middleware(Throttle::per(20, 15.minutes()).bucket("cart-promotion"));
     route.delete("/cart/promotion", cart_promotions::destroy);
+    route.post("/cart/order-items/{id}", cart_order_items::store);
     route.get("/print-images/{id}", print_images::show);
+    route.get("/checkout", checkouts::create);
+    route
+        .post("/checkout", checkouts::store)
+        .middleware(Throttle::per(20, 15.minutes()).bucket("checkout"));
+    route.get("/order-confirmation", order_confirmations::show);
+    route.get("/orders", orders::index);
+    route
+        .post("/orders/{id}/payment", order_payments::store)
+        .middleware(Throttle::per(20, 15.minutes()).bucket("order-payment"));
+    route.get("/order/{token}", order_links::show);
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/login", session::create);

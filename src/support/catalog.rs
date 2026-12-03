@@ -39,7 +39,22 @@ pub struct CatalogVariant {
     pub outside_color_code: Option<String>,
     pub inside_color_code: Option<String>,
     pub gross_price_cents: Option<i64>,
+    pub sales_vat_percent: Option<i32>,
+    pub production: ProductionSpec,
     is_active: bool,
+}
+
+/// What production lays a print out from, as an order snapshots it: a mug's print and document
+/// dimensions, a SPOD article's print area.
+#[derive(Clone, Debug, Default)]
+pub struct ProductionSpec {
+    pub supplier_article_number: Option<String>,
+    pub print_template_width_mm: Option<i32>,
+    pub print_template_height_mm: Option<i32>,
+    pub document_format_width_mm: Option<i32>,
+    pub document_format_height_mm: Option<i32>,
+    pub document_format_margin_bottom_mm: Option<i32>,
+    pub spod_hotspot: Option<String>,
 }
 
 impl CatalogVariant {
@@ -79,11 +94,7 @@ pub async fn find(variants: &[VariantRef]) -> laravel::Result<HashMap<VariantRef
         .chain(spod_variants.iter().filter_map(|variant| variant.spod_article.price_id))
         .collect();
     let prices = pricing::find(&price_ids).await?;
-    let gross = |price_id: Option<i64>| {
-        price_id
-            .and_then(|id| prices.get(&id))
-            .map(|price| price.sales_total.gross)
-    };
+    let price = |price_id: Option<i64>| price_id.and_then(|id| prices.get(&id));
 
     let mugs = mug_variants.into_iter().map(|variant| {
         let mug: &Mug = &variant.mug;
@@ -94,7 +105,17 @@ pub async fn find(variants: &[VariantRef]) -> laravel::Result<HashMap<VariantRef
             variant_name: variant.name.clone(),
             outside_color_code: Some(variant.outside_color_code.clone()),
             inside_color_code: Some(variant.inside_color_code.clone()),
-            gross_price_cents: gross(mug.price_id),
+            gross_price_cents: price(mug.price_id).map(|price| price.sales_total.gross),
+            sales_vat_percent: price(mug.price_id).map(|price| price.sales_vat_percent),
+            production: ProductionSpec {
+                supplier_article_number: mug.supplier_article_number.clone(),
+                print_template_width_mm: mug.print_template_width_mm,
+                print_template_height_mm: mug.print_template_height_mm,
+                document_format_width_mm: mug.document_format_width_mm,
+                document_format_height_mm: mug.document_format_height_mm,
+                document_format_margin_bottom_mm: mug.document_format_margin_bottom_mm,
+                spod_hotspot: None,
+            },
             is_active: mug.active && variant.active,
         };
         (VariantRef::new(ArticleType::Mug, variant.id), resolved)
@@ -108,7 +129,12 @@ pub async fn find(variants: &[VariantRef]) -> laravel::Result<HashMap<VariantRef
             variant_name: spod_variant_name(&variant.spod_appearance.color_name, &variant.size_label),
             outside_color_code: None,
             inside_color_code: None,
-            gross_price_cents: gross(article.price_id),
+            gross_price_cents: price(article.price_id).map(|price| price.sales_total.gross),
+            sales_vat_percent: price(article.price_id).map(|price| price.sales_vat_percent),
+            production: ProductionSpec {
+                spod_hotspot: article.hotspot.clone(),
+                ..ProductionSpec::default()
+            },
             is_active: article.active && variant.active,
         };
         (VariantRef::new(ArticleType::Spod, variant.id), resolved)

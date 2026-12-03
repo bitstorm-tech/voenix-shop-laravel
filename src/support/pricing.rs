@@ -65,6 +65,9 @@ pub struct CalculatedPrice {
     pub sales_margin: PriceAmount,
     pub calculated_sales_margin_percent: Decimal,
     pub sales_total: PriceAmount,
+    /// The rate the sales side was taxed with, which an order keeps for its invoice.
+    #[serde(skip)]
+    pub sales_vat_percent: i32,
 }
 
 /// Calculates a validated input without storing it, and enforces the rules that depend on the VAT
@@ -274,6 +277,7 @@ pub fn calculate(input: PriceInput, purchase_vat_percent: i32, sales_vat_percent
         sales_margin: effective.margin,
         calculated_sales_margin_percent: percent(effective.margin_percent),
         sales_total: effective.total,
+        sales_vat_percent,
     }
 }
 
