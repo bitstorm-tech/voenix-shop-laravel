@@ -1,0 +1,377 @@
+# Port-Restliste: Feature-Parity mit der TypeScript-Version
+
+Stand 2026-12-04. Verglichen wurden die Quelle bei `d1133b0f` und dieses Repo bei `d85dc6d`. Zeilennummern gelten für diesen Stand und verschieben sich mit jeder Änderung.
+
+Alle Befunde stammen aus Code-Lektüre, nichts wurde ausgeführt. Punkte mit **Erst nachweisen** sind begründete Vermutungen.
+
+## So wird die Liste abgearbeitet
+
+- **Quelle (Referenz):** `/home/joe/projects/voenix/voenix-shop-kotlin`, hier mit `Q:` abgekürzt. Trotz des Namens TypeScript: Backend in `Q:backend/src/modules/<modul>`, Frontend in `Q:frontend/src`. Die Begründungen stehen in `Q:docs/dev/backend/packages/*.md`. `Q:.worktrees/` ignorieren.
+- **Ziel:** dieses Repo. Es gelten `AGENTS.md` und die Skills unter `.agents/skills/`. Framework-APIs nie raten, sondern über die Skill `writing-laravel-rust-apps` in der installierten Doku nachlesen.
+- **Reihenfolge:** von oben nach unten. Die Nummern sind stabil und werden nicht neu vergeben.
+- **Entscheidung nötig:** Punkt überspringen, bis Joe entschieden hat. Die Fragen stehen gesammelt am Ende.
+- **Erst nachweisen:** zuerst einen Test schreiben, der das Problem zeigt. Schlägt er nicht fehl, den Punkt mit dem Vermerk „kein Handlungsbedarf" abhaken und den Test behalten.
+- **Architektur:** Das Ziel ist Inertia. Fähigkeiten portieren, keine JSON-API nachbauen. Fehlercodes der Quelle werden zu Validierungsfehlern oder Flash-Meldungen.
+- **Migrationen:** nur vorwärts, also immer eine neue Datei unter `database/migrations/`.
+- **Fertig heißt:** Akzeptanzkriterien erfüllt, ein Feature-Test in `tests/` deckt das Verhalten ab, und diese Befehle laufen grün: `cargo test`, `cargo clippy --all-targets`, `npm run types:check`, `npm run check`. Danach die Checkbox abhaken.
+- Löst ein Punkt einen `shortcut:`-Kommentar auf, den Kommentar entfernen.
+
+Größen: S = Stunden, M = etwa ein Tag, L = mehrere Tage.
+
+---
+
+## A. Zuerst beheben (Geld oder Datenverlust)
+
+- [ ] **1 · Privaten Speicher auf das Volume legen (S)**
+  - **Problem:** Die `local`-Disk ist `storage/app/private`. Dort liegen die Druckbilder (`print-images/`, `src/models/print_image.rs:22`) und die Produktions-PDFs (`production-artifacts/{job}/`, `src/models/production_job.rs:101-103`). Das Volume hängt in App, Worker und Scheduler nur an `/app/storage/app/public` (`docs/deployment.md:157,234,242`). Folge: Die Dateien sind nach jedem Deploy weg, und der Scheduler-Container sieht die Druckbilder des Web-Containers nicht.
+  - **Soll:** Volume in allen drei Services an `/app/storage/app` mounten. `Dockerfile:25` um `storage/app/private` ergänzen. `docs/deployment.md` anpassen (Diagramm, Abschnitt `storage/`, Service-Tabellen, Checkliste, Fehlertabelle).
+  - **Achtung:** Beim Umhängen müssen die vorhandenen Dateien im Volume in einen Unterordner `public/` umziehen. Das Umhängen auf Sliplane macht Joe; die Doku muss den Schritt beschreiben.
+  - **Fertig wenn:** Dockerfile und Doku stimmen überein und die Doku den Umzug bestehender Dateien beschreibt.
+
+- [ ] **2 · Timeout für die Bildgenerierung anheben (S)**
+  - **Problem:** `POST /generated-images` (`src/routes/web.rs:72`) wartet bis zu 2 × 120 s auf fal.ai (`src/support/fal.rs`, `TIMEOUT_SECONDS`). Das Framework bricht jede Anfrage nach 30 s mit 503 ab; der Coin ist dann abgebucht und der Erstattungszweig läuft nie.
+  - **Quelle:** `Q:backend/src/main.ts:21-24` (255 s).
+  - **Soll:** `Timeout::after(...)` von mindestens 250 s auf der Route. Dasselbe für `POST /admin/background-removals`. Die synchronen SPOD-Admin-Routen (`spod-webhook-subscription`, `spod-simulations`) prüfen und bei Bedarf ebenfalls anheben.
+  - **Fertig wenn:** Die Routen tragen das Timeout. Ob der Sliplane-Proxy früher abbricht, ist unbekannt und gehört in `docs/deployment.md`.
+
+- [ ] **3 · Bestellbestätigung erst bei Zahlungseingang senden (S)**
+  - **Problem:** Die Mail geht beim Aufgeben der Bestellung raus (`src/support/checkout.rs:239-241`). Wer bei Mollie abbricht, bekommt trotzdem eine Bestätigung.
+  - **Quelle:** `Q:backend/src/modules/order/transitions.ts:37-63,102`, Begründung in `Q:docs/dev/backend/packages/order-package.md` („Why the confirmation mail waits for the payment").
+  - **Soll:** Den Versand nach `Order::mark_paid` verlegen (`src/models/order.rs:120-147`). Das deckt Webhook, Abgleich, Admin-Nachprüfung und die kostenlose Bestellung ab. Kommentar in `src/mail.rs:61-62` anpassen.
+  - **Fertig wenn:** Tests zeigen: keine Mail beim Aufgeben, genau eine beim Übergang zu PAID, auch bei einer kostenlosen Bestellung. `tests/checkouts.rs:160` ist angepasst.
+
+- [ ] **4 · SPOD-Lagerbestand portieren (L)**
+  - **Problem:** Das Ziel kennt keinen Bestand. Ausverkaufte Varianten lassen sich bestellen und bezahlen.
+  - **Quelle:** `Q:backend/migrations/V46__article_spod_variant_stock.sql`, `Q:backend/src/modules/production/spod/stock.ts`, `Q:backend/src/modules/article/spod-article/stock.ts`, `Q:backend/src/modules/spod/client.ts:165-172,441-460`, `Q:backend/src/modules/checkout/service.ts:181-183`, `Q:backend/src/modules/article/storefront.ts:120-137,254-255,282-283`, `Q:backend/src/modules/article/catalog.ts:140,171`.
+  - **Regeln der Quelle:**
+    - Spalte `spod_stock integer NULL` auf den Varianten. `NULL` heißt „nie gelesen" und versteckt nichts; `0` versteckt die Variante. Die Spalte ist unabhängig von `active`.
+    - Client: `GET /stock?limit&offset` antwortet `{items: {sku: menge}, count}`; `GET /stock/{sku}` antwortet eine Zahl.
+    - Abgleich alle 15 Minuten je SPOD-Ziel, 100 SKUs pro Seite, höchstens 100 Seiten. Eine vollständige Liste setzt fehlende SKUs dieses Ziels auf `0`. Eine unvollständige Liste schreibt nur die genannten SKUs. Eine unbeantwortete Seite schreibt nichts.
+    - Vor dem Aufgeben einer Bestellung: je SPOD-Zeile `GET /stock/{sku}`, insgesamt höchstens 5 s, nur Beantwortetes wird gespeichert. Eine ausverkaufte Zeile wird als `CART_ITEM_UNAVAILABLE` abgelehnt.
+    - Der Filter „auf Lager" gilt für: Sichtbarkeit des Artikels (mindestens eine aktive Variante auf Lager), gelistete Varianten und Farben, Größentabelle, Navigation und die Kaufregel. Eine ausverkaufte Standardvariante gibt ihre Rolle an die erste lieferbare ab.
+    - Der manuelle Katalog-Sync schreibt nie Bestand.
+  - **Ziel:** neue Migration für `spod_variants`, `src/support/spod/client.rs`, neuer Task in `src/console/mod.rs`, `src/support/checkout.rs` (vor `place`), `src/support/catalog.rs` (Kaufregel), `src/support/storefront.rs` (Filter).
+  - **Fertig wenn:** Tests decken ab: `NULL` versteckt nichts, `0` versteckt; unvollständige Liste leert nichts; Checkout lehnt eine ausverkaufte Zeile ab; Standardvariante wandert.
+
+---
+
+## B. Fehlende Features
+
+- [ ] **5 · Statische Seiten (L)**
+  - **Problem:** `/about`, `/faq`, `/terms`, `/shipping`, `/returns`, `/payment`, `/imprint` fehlen. Footer (`resources/js/components/shop/Footer.vue:82,99`), Checkout und Warenkorb verlinken sie bereits und laufen auf 404.
+  - **Quelle:** `Q:frontend/src/views/shop/{About,Faq,Terms,Shipping,Returns,Payment,Imprint}View.vue`.
+  - **Soll:** Routen und Inertia-Seiten. Die Texte `footerPages.*` liegen bereits in `resources/js/i18n/locales/`. Die Versandseite bekommt die Länder als Prop: Deutschland zuerst, der Rest nach lokalisiertem Namen sortiert, je Land Versandkosten und Freigrenze. Seitentitel in `PAGE_TITLE_KEYS` ergänzen (`resources/js/layouts/ShopLayout.vue`).
+  - **Fertig wenn:** Jede Seite antwortet 200 und kein Link in Footer, Checkout oder Warenkorb führt mehr auf 404.
+
+- [ ] **6 · Datenschutzseite mit iubenda-Texten (M)**
+  - **Quelle:** `Q:backend/src/modules/legal/index.ts:8-84`, `Q:frontend/src/lib/legalDocument.ts:9-24`, `Q:frontend/src/views/shop/PrivacyView.vue`.
+  - **Regeln der Quelle:**
+    - Der Server holt `https://www.iubenda.com/api/privacy-policy/48736531/no-markup` und `…/48736531/cookie-policy/no-markup`. Keine Weiterleitungen, 10 s Timeout, die Antwort muss `{success: true, content: <nicht leer>}` sein.
+    - Cache 1 h. Danach wird die alte Kopie ausgeliefert, während im Hintergrund neu geladen wird. Scheitert das Nachladen, bleibt die alte Kopie. Nur ohne jede Kopie gibt es eine Fehlermeldung.
+    - Das Frontend bereinigt mit DOMPurify: verbotene Tags `img`, `svg`, `figure`, `style`, verbotenes Attribut `style`. `.iub-manage-preferences-container` wird entfernt, `a.show_comp_link` zeigt auf `#cookie-policy-document`.
+  - **Ziel:** Route `/privacy`, Framework-Cache, `dompurify` ist bereits Abhängigkeit.
+  - **Fertig wenn:** Tests mit gefälschtem HTTP zeigen Erfolg, Auslieferung der alten Kopie bei Ausfall und die Fehlermeldung ohne Kopie.
+
+- [ ] **7 · Rechnungs-PDF für bezahlte Bestellungen (L)**
+  - **Quelle:** `Q:backend/src/modules/order/invoice.ts` (Rendern `:84-209`, MwSt.-Aufteilung `:32-56`), `Q:backend/src/modules/order/routes.ts:58-70`, `Q:backend/src/modules/order/repository.ts:287-333,742-756`, `Q:docs/dev/backend/packages/order-package.md:669-700`, Button in `Q:frontend/src/components/shop/orders/OrderDetails.vue:776-788`.
+  - **Regeln der Quelle:**
+    - Nur der Besitzer der Bestellung und nur bei Status PAID. Alles andere ist dieselbe 404. Die Seite hinter dem Mail-Link bietet keine Rechnung.
+    - Antwort: `application/pdf`, Dateiname `Rechnung-Voenix-Shop-<Bestellnummer>.pdf`, `Cache-Control: no-store`. Bei jedem Abruf neu gerendert, nirgends gespeichert.
+    - Rechnungsnummer = Bestellnummer. Rechnungsdatum = Tag des letzten `ORDER_PAID`-Ereignisses in Europe/Berlin.
+    - MwSt. je Satz aus `order_items.vat_percent`. Versand und Rabatt werden anteilig nach Warenwert auf die Sätze verteilt; der letzte Satz nimmt den Rest, damit die Summe dem gespeicherten Gesamtbetrag entspricht. Netto = kaufmännisch gerundet aus Brutto × 100 / (100 + Satz).
+  - **Ziel:** neuer Handler als Unterressource der Bestellung, PDF mit `krilla` wie in `src/support/production/pdf.rs`, Button in `resources/js/components/shop/orders/OrderDetails.vue:184` (dort steht der `shortcut:`-Vermerk), i18n-Schlüssel `orders.downloadInvoice` existiert.
+  - **Fertig wenn:** Tests decken ab: 404 für unbezahlt und fremd, PDF für den Besitzer, MwSt.-Aufteilung summiert bei gemischten Sätzen mit Rabatt und Versand exakt auf den Gesamtbetrag.
+
+- [ ] **8 · Verwaiste Bilder: Admin-Seite und Aufräumen (L)**
+  - **Problem:** Nichts löscht je ein Druckbild; der private Speicher wächst unbegrenzt. Admins können private Bilder nicht ansehen.
+  - **Quelle:** `Q:backend/src/modules/image/orphans.ts`, `Q:backend/src/modules/image/routes.ts:76-114`, `Q:backend/src/modules/article/image-references.ts:20-55`, `Q:backend/src/modules/cart/repository.ts:85-118`, `Q:frontend/src/views/admin/OrphanImagesView.vue`.
+  - **Regeln der Quelle:**
+    - Verwaist = Datei, die keine Referenz nennt und die mindestens 7 Tage alt ist.
+    - Durchsucht werden der ganze öffentliche Speicher und im privaten nur `print-images/`. Nie gelistet: Symlinks, Pfade mit einem Segment, das mit `.` beginnt, andere Endungen als jpg, jpeg, png, webp.
+    - Referenzen öffentlich: Beispielbilder von Subkategorien, Tassenvarianten und Prompts, SPOD-Bilder und SPOD-Größentabellen. Referenzen privat: `print_images`, die irgendeine Warenkorb- oder Bestellzeile nennt.
+    - Löschen prüft jede Datei erneut. Bei privaten Bildern wird zuerst die `print_images`-Zeile gelöscht; scheitert das am Fremdschlüssel, bleibt die Datei. Antwort: gelöschte und behaltene Dateien.
+    - Seite: zwei Abschnitte (Kundenbilder, sonstige Bilder), je Anzahl und Gesamtgröße, „Alle löschen" je Abschnitt, Einzel-Löschen, Bestätigungsdialog, Hinweis auf behaltene Dateien.
+  - **Ziel:** Ordner-Konstanten in `src/models/{article_subcategory,mug_variant,spod_article,prompt,print_image}.rs`, Navigation in `resources/js/components/admin/adminNavigation.ts`, `ConfirmDeleteDialog` und `AdminPageHeader` sind vorhanden.
+  - **Fertig wenn:** Tests decken ab: junge Datei wird nicht gelistet, referenzierte nicht gelöscht, verwaiste gelöscht samt Zeile.
+
+- [ ] **9 · Admin-Produktions-PDFs pro Bestellung (S–M)**
+  - **Problem:** Admins können nur das gespeicherte PDF eines bereits generierten SFTP-Jobs laden. Für Diagnose vor der Generierung und für SPOD-Zeilen gibt es nichts.
+  - **Quelle:** `Q:backend/src/modules/order/routes.ts:90-156`, `Q:backend/src/modules/production/pdf/generator.ts:24-47`, `Q:frontend/src/components/admin/orders/AdminProductionPdf{Section,List,LookupForm}.vue`.
+  - **Soll:** Frisch aus der aktuellen Bestellung rendern, ein Dokument je Lieferant. Datenprobleme (`MISSING_IMAGE`, `UNREADABLE_IMAGE`, `INVALID_SOURCE`) als Meldung statt Download. Abschnitt auf `resources/js/pages/Admin/Orders/Show.vue`, Suchformular nach Bestellnummer auf `Index.vue`.
+  - **Ziel:** `pdf::render` in `src/support/production/pdf.rs:72` existiert und hat bisher nur einen Aufrufer.
+  - **Fertig wenn:** Test lädt das PDF einer bezahlten Bestellung je Lieferant und sieht die Meldung bei fehlendem Bild.
+
+- [ ] **10 · Mail-Zustellung sichtbar und robust machen (M)**
+  - **Problem:** Eine endgültig gescheiterte Mail liegt nur in `failed_jobs`. Die Bestell-Timeline zeigt keine Mails. Wiederholt wird dreimal (10 s, 60 s); ein kurzer Sweego-Ausfall verliert Mails.
+  - **Quelle:** `Q:backend/src/modules/email/outbox.ts:36-114`, `Q:backend/src/modules/email/worker.ts:11-33,87-123`, `Q:backend/src/modules/operations/repository.ts:19-24`, `Q:frontend/src/views/admin/OrderTimelineView.vue:163-196`.
+  - **Regeln der Quelle:**
+    - Finding `EMAIL_STALLED`: ungesendet seit über 1 h oder nach 3 Versuchen. Finding `EMAIL_FAILED_PERMANENTLY`: 7 Tage sichtbar. Beide gehen in die Operations-Mail, außer die hängende Mail ist selbst eine Operations-Mail.
+    - Timeline je Bestellung: Art, Empfänger, eingereiht, gesendet, Versuche, Fehlercode.
+    - 10 Versuche mit wachsendem Abstand (1, 2, 4 … 60 min, etwa 4 h). Ein endgültiger 4xx-Fehler beendet sofort.
+  - **Vorschlag:** eigene kleine Tabelle als Mail-Protokoll (Art, Empfänger, `order_id`, eingereiht, gesendet, Versuche, Fehlercode), weil die Framework-Queue gesendete Jobs löscht. Die Enum-Checks in `operations_findings` per Migration um die zwei Arten und den Subjekttyp `EMAIL` erweitern.
+  - **Ziel:** `src/models/operations_finding.rs:15-28`, `src/support/operations.rs:17-25`, `src/support/orders.rs:150-158`, `src/mail.rs`, `resources/js/pages/Admin/Orders/Show.vue`.
+  - **Fertig wenn:** Tests decken ab: gescheiterte Mail erzeugt ein Finding, Timeline listet die Mails der Bestellung, Wiederholungen folgen dem Plan der Quelle.
+
+- [x] **11 · PWA — entfällt**
+  - Die Quelle entfernt die PWA (Entscheidung von Joe am 2026-12-04; der PR dazu war da noch offen, auf `main` steht der PWA-Code also eventuell noch). Nicht portieren.
+  - Die ungenutzten Texte `pwaUpdate.*` und `pwaInstall.*` in `resources/js/i18n/locales/` können mit Punkt 43 entfernt werden.
+
+- [ ] **12 · Access-Tokens und MCP-Endpunkt (L) — Entscheidung nötig (E1)**
+  - **Quelle:** `Q:backend/migrations/V38__create_access_tokens.sql`, `Q:backend/src/modules/account/routes.ts:412-442`, `Q:backend/src/platform/auth/auth.ts:126-137,277-291`, `Q:backend/src/modules/mcp/`, `Q:frontend/src/views/admin/AccessTokensView.vue`, `Q:docs/dev/backend/packages/mcp-package.md`.
+  - **Regeln der Quelle:** Token `vnx_…`, nur der SHA-256 wird gespeichert, Klartext einmalig beim Anlegen. Kein Ablauf, Löschen widerruft. Ein Token öffnet die Stammdaten-Admin-Routen und `/api/mcp`, aber nie Bestellungen, Produktion oder die Token-Verwaltung selbst. Der MCP-Server bietet drei Werkzeuge (`admin_endpoints`, `admin_read`, `admin_write`), die an die JSON-Admin-API weiterreichen.
+  - **Hindernis:** Das Ziel hat keine JSON-Admin-API, an die weitergereicht werden könnte.
+
+- [ ] **13 · Alte WordPress-Weiterleitungen (S)** — nach Punkt 5
+  - **Quelle:** `Q:backend/src/platform/http/legacy-redirects.ts:12-44`.
+  - **Soll:** 301 nur für GET und HEAD, Groß-/Kleinschreibung egal, Schrägstrich am Ende egal, Query bleibt erhalten, nie auf sich selbst. Zuordnung: `/impressum`→`/imprint`, `/widerruf`→`/returns`, `/versand`→`/shipping`, `/zahlung`→`/payment`, `/faq/`→`/faq`, `/ueber-uns`→`/about`, `/tassenuebersicht`→`/`, `/firmenkunden`→`/about`, `/pdf/agbs.pdf`→`/terms`.
+  - **Fertig wenn:** Ein Test prüft jede Zuordnung samt Query.
+
+- [ ] **14 · SEO-Dateien (S)** — nach Punkt 5
+  - **Quelle:** `Q:frontend/public/{robots.txt,sitemap.xml,favicon.svg}`, `Q:frontend/index.html:5-20`.
+  - **Soll:** Dateien nach `public/` übernehmen, Meta-Description, Open-Graph-Tags und Icon in `resources/views/app.html`.
+  - **Fertig wenn:** `/robots.txt`, `/sitemap.xml` und `/favicon.svg` antworten 200 und die Sitemap nur existierende Seiten nennt.
+
+- [ ] **15 · Kampagnenseite `/royal-dog` (M) — Entscheidung nötig (E2)**
+  - **Quelle:** `Q:frontend/src/views/shop/RoyalDogView.vue`, `Q:frontend/src/components/shop/landing/royaldog/`, `Q:frontend/src/stores/shop/campaign.ts`, `Q:docs/dev/frontend/campaign-landing-pages.md`.
+  - **Soll:** Seite mit Vorher/Nachher-Regler, Schritten, Galerie und Sprung in `/wizard?start=upload&promptId=…`. Wer auf einer Kampagnenseite einsteigt, bekommt für den Besuch das Header-Logo auf diese Seite gelegt (`sessionStorage['voenix.campaign-home']`). Der Wizard versteht `start` und `promptId` bereits.
+
+---
+
+## C. Abweichendes Verhalten
+
+### Bestellung und Zahlung
+
+- [ ] **16 · Coupon entfernen gibt die Reservierung frei (S)**
+  - **Quelle:** `Q:backend/src/modules/cart/repository.ts:192-197`.
+  - **Ziel:** `src/http/handlers/cart_promotions.rs:33-50`; `PromotionReservation::release` existiert.
+  - **Fertig wenn:** Test: Eine Reservierung, die ein abgebrochener Checkout auf dem Warenkorb ließ, ist nach dem Entfernen des Codes frei.
+
+- [ ] **17 · Identische Warenkorbzeilen zusammenführen (S)**
+  - **Quelle:** `Q:backend/src/modules/cart/repository.ts:361-407` (gleicher Artikel, Variante, beide Preise, Prompt und Bild; Obergrenze 99).
+  - **Ziel:** `src/http/handlers/cart_items.rs:158-174`. Sichtbar nur beim Nachbestellen.
+  - **Fertig wenn:** Test: Dieselbe Bestellzeile zweimal nachbestellt ergibt eine Zeile mit Menge 2.
+
+- [ ] **18 · Mollie-Zahlung nach gescheitertem Commit stornieren (S) — Erst nachweisen**
+  - **Quelle:** `Q:backend/src/modules/order/payment/service.ts:377-380` (das Stornieren umschließt die ganze Transaktion).
+  - **Ziel:** `src/support/payments.rs:66-75` storniert nur, wenn das Speichern scheitert.
+
+- [ ] **19 · `no-store` auf Kundenseiten und Magic-Coins-Admin (S)**
+  - **Quelle:** `Q:backend/src/modules/cart/routes.ts:91`, `Q:backend/src/modules/checkout/routes.ts:96,110`, `Q:backend/src/modules/order/routes.ts:15`, `Q:backend/src/modules/generator/routes.ts:24-27,190`.
+  - **Ziel:** `/cart`, `/checkout`, `/orders`, `/order-confirmation`, `POST /magic-coin-request` und die Magic-Coins-Admin-Routen in `src/routes/web.rs`, mit `CacheHeaders::new().no_store()` wie in den bestehenden Gruppen. Vorher prüfen, ob das Framework für Inertia-Antworten schon einen Standard setzt.
+
+### Accounts
+
+- [ ] **20 · Login wertet `?redirect=` aus (S)**
+  - **Quelle:** `Q:frontend/src/views/auth/LoginView.vue:46-61`, `Q:frontend/src/components/shop/wizard/MagicCoinsExhaustedDialog.vue:45-50`.
+  - **Ziel:** `src/http/handlers/session.rs:53-59`, Registrierung, `resources/js/components/shop/wizard/MagicCoinsExhaustedDialog.vue:159,165`.
+  - **Soll:** Nur Pfade innerhalb des Shops annehmen, keine fremden Adressen.
+  - **Fertig wenn:** Tests: Login mit `redirect=/wizard` landet dort; eine fremde Adresse wird ignoriert.
+
+- [ ] **21 · Lebensdauer von Reset- und Einladungslinks (M) — Entscheidung nötig (E3)**
+  - **Quelle:** 24 h für alle Links (`Q:backend/src/modules/account/service.ts:71`).
+  - **Ziel:** 60 min, fest im Framework. Die Mailtexte sind schon angepasst. Ein eingeladener Lieferant, der die Mail am nächsten Tag öffnet, muss über „Passwort vergessen" gehen (`src/http/handlers/admin/supplier_logins.rs:63-74`).
+
+- [ ] **22 · Bestätigungslinks einmalig und ersetzbar machen (S–M)**
+  - **Problem:** Die Links sind signierte URLs mit 24 h Gültigkeit. Ein älterer Link zur E-Mail-Änderung gilt weiter, nachdem ein neuer angefordert wurde. Die Änderung passiert beim bloßen Öffnen per GET, ein Link-Scanner kann sie auslösen.
+  - **Quelle:** `Q:backend/src/modules/account/repository.ts:337-361,579-606` (ein Token je Nutzer und Zweck, ein neuer ersetzt den alten, Einlösen löscht ihn).
+  - **Ziel:** `src/http/handlers/email_changes.rs:38-42,59-74`, `src/http/handlers/email_confirmations.rs:48`.
+  - **Vorschlag:** Die gewünschte neue Adresse am Nutzer speichern und den Link dagegen prüfen; GET zeigt eine Bestätigungsseite, erst POST ändert.
+  - **Fertig wenn:** Tests: Ein älterer Link wirkt nach einem neueren nicht mehr; ein eingelöster Link wirkt kein zweites Mal; GET ändert nichts.
+
+- [ ] **23 · Client-IP für Rate-Limits nicht fälschbar (S) — Entscheidung nötig (E4)**
+  - **Problem:** `trust_proxies(["*"])` (`src/app.rs:44`) nimmt den ersten Eintrag von `X-Forwarded-For`, also den, den der Client selbst schicken kann. Die Quelle nimmt den letzten (`Q:backend/src/platform/ratelimit/client-ip-rate-limiter.ts:106-121`).
+  - **Soll:** Das Netz des Sliplane-Proxys statt `*` eintragen.
+
+- [ ] **24 · Session-Lebensdauer 24 h (S)**
+  - **Quelle:** `Q:backend/src/platform/auth/cookies.ts:7`.
+  - **Soll:** `SESSION_LIFETIME=1440` in `.env.example` und im Env-Block von `docs/deployment.md`.
+
+### SPOD und Produktion
+
+- [ ] **25 · Katalog-Sync bleibt nach Worker-Abbruch nicht hängen (S)**
+  - **Problem:** Der Zustand wird nur zurückgesetzt, wenn `run` zurückkehrt (`src/support/spod/sync.rs:207-241`). Nach einem Abbruch steht „läuft" 30 Tage im Cache, die Seite fragt alle 2 s nach und der Button bleibt gesperrt (`resources/js/pages/Admin/ProductionDestinations/Index.vue:37-41`).
+  - **Soll:** `state()` wertet einen Lauf nur als aktiv, solange die Sperre gehalten wird oder der Fortschritt frisch ist.
+  - **Fertig wenn:** Test: Ein Zustand mit Fortschritt, aber ohne Sperre, gilt als nicht laufend.
+
+- [ ] **26 · Rückmeldung bei gescheitertem Sync, Abbruch beim Herunterfahren (S–M)**
+  - **Quelle:** Meldung „The sync stopped without a report; see the backend log." (`Q:frontend/src/stores/admin/productionDestinations.ts:464-468`); Abbruchsignal durch Client und Sync (`Q:backend/src/modules/spod/client.ts:227-244`, `Q:backend/src/modules/article/spod-article/sync.ts:221-223,668-680`).
+  - **Ziel:** `src/support/spod/sync.rs:231-234` setzt bei Fehler auf leer zurück, das Panel verschwindet (`resources/js/components/admin/logistics/AdminSpodSyncPanel.vue:60`).
+  - **Fertig wenn:** Ein gescheiterter Lauf zeigt die Meldung. Der Abbruch beim Herunterfahren ist nachrangig, sobald Punkt 25 erledigt ist.
+
+- [ ] **27 · Sync blockiert die Mail-Queue nicht (S)**
+  - **Problem:** Der Sync läuft bis zu 3 h auf der Standard-Queue mit einem Worker (`docs/deployment.md:235`).
+  - **Soll:** Eigene Queue für `src/jobs/sync_spod_catalog.rs` mit eigenem Worker oder höhere Parallelität; `docs/deployment.md` anpassen.
+
+- [ ] **28 · SPOD-Alarm geht ohne Alarmadresse nicht verloren (S)**
+  - **Problem:** Ohne `OPERATIONS_ALERT_EMAIL` schreibt `alert()` nur ins Log (`src/support/production/spod.rs:658-667`), der Aufrufer setzt trotzdem `blocked_alerted_at`. Die SPOD-Findings sind von der Operations-Mail ausgenommen (`src/models/operations_finding.rs:80-81`), also erfährt niemand davon.
+  - **Quelle:** `Q:docs/dev/backend/packages/spod-fulfillment.md:379-401` (Start wird verweigert).
+  - **Soll:** Ein SPOD-Ziel lässt sich ohne Alarmadresse nicht speichern, neben der bestehenden Prüfung `refuse_spod_without_webhook`. `blocked_alerted_at` nur setzen, wenn wirklich gesendet wurde.
+  - **Fertig wenn:** Test: Speichern ohne Adresse wird abgelehnt.
+
+- [ ] **29 · Drei Randfälle im SPOD-Client (je S) — Erst nachweisen**
+  - Die Sync-Sperre läuft nach 15 min ab und wird nur vor jedem Artikel erneuert (`src/support/spod/sync.rs:47,346`).
+  - Die Anfrage-Taktung gilt pro Prozess, nicht pro Partnerkonto (`src/support/spod/client.rs:30,423-435`). Mit Punkt 4 fragen Web-, Worker- und Scheduler-Prozess gleichzeitig.
+  - Die Kalibrierung liest nur PNG (`src/support/spod/calibration.rs:426-452`); die Quelle liest jedes Format.
+
+- [ ] **30 · Freigabe lehnt Steuerzeichen in der SPOD-Bestellnummer ab (S)**
+  - **Quelle:** `releaseInput` in `Q:backend/src/modules/operations/schema.ts`.
+  - **Ziel:** `src/http/handlers/admin/spod_job_releases.rs:22`.
+
+### Daten
+
+- [ ] **31 · Löschen hinter `RESTRICT`-Fremdschlüsseln (S) — Erst nachweisen**
+  - **Problem:** PostgreSQL 18 meldet einen blockierten `RESTRICT`-Delete als SQLSTATE `23001`. `db::is_foreign_key_violation` erkennt nur `23503`. Statt „wird noch verwendet" käme ein 500er.
+  - **Quelle:** `Q:backend/src/platform/db/postgres-write.ts:1-4`.
+  - **Ziel:** zwölf Aufrufstellen in `src`, betroffen unter anderem `src/http/handlers/admin/promotions.rs:125-129` und `suppliers.rs:83-88`.
+  - **Soll:** Ein gemeinsamer Helfer, der beide Codes erkennt, an allen Stellen.
+  - **Fertig wenn:** Test: Eine Promotion löschen, die eine Bestellung nennt, ergibt die Meldung statt 500.
+
+- [ ] **32 · Eindeutige Positionen (S) — Erst nachweisen**
+  - **Quelle:** `UNIQUE(position) DEFERRABLE INITIALLY DEFERRED` auf Artikelkategorien, Tassen, SPOD-Artikeln, Prompt-Slots, Prompt-Kategorien und Prompts; `UNIQUE(category_id, position)` auf beiden Subkategorie-Tabellen (`Q:backend/migrations/V13…:83,105,167`, `V14…:49,88,108,140`, `V29…:98`).
+  - **Achtung:** Die Constraints müssen aufgeschoben prüfbar sein, sonst scheitert das Umsortieren mitten in der Transaktion.
+
+- [ ] **33 · Fehlende Constraints (S)**
+  - Eindeutiger Index auf `LOWER(email)` für `users` (`Q:backend/migrations/V11…:42-43`).
+  - Check auf `order_items`: Breiten und Höhen > 0, Rand ≥ 0 (`V16…:143-153`, `V48…:45-53`).
+  - Checks auf `spod_size_measurements`: `spod_size_id > 0`, `name <> ''` (`V36…:23-24`).
+
+- [ ] **34 · Zeitpunkt des letzten Operations-Scans in die Datenbank (S)**
+  - **Quelle:** `Q:backend/src/modules/operations/repository.ts:94`, `V35`.
+  - **Ziel:** `src/support/operations.rs:15,25` (Cache mit 30 Tagen, als `shortcut:` vermerkt).
+  - **Soll:** In derselben Transaktion wie die Findings schreiben.
+
+---
+
+## D. Bild-Pipeline — Entscheidung nötig (E5)
+
+Die drei Punkte sind im Ziel als bewusst kommentiert („there are no resized variants").
+
+- [ ] **35 · Größenvarianten mit Cache (M–L)**
+  - **Quelle:** Feste Breiten 80, 200, 400, 1000, 1600 (alles andere wird 400), Seitenverhältnis bleibt, Ausgabeformat nach Dateiendung. Abgelegt unter `cache/<sichtbarkeit>/<breite>/<pfad>`, gültig solange nicht älter als das Original (`Q:backend/src/modules/image/codec.ts:44-75`, `Q:backend/src/modules/image/service.ts:60-106,171-196`).
+  - **Ziel:** `/storage/...` und `/print-images/{id}` liefern immer das Original, bis 10 MiB je Thumbnail. Die Helfer ignorieren die Größe: `resources/js/lib/{promptExampleImage,mugVariantExampleImage,articleSubcategoryExampleImage,spodImages}.ts`, `src/http/handlers/print_images.rs:10-17`.
+
+- [ ] **36 · Normalisierung beim Speichern (M)**
+  - **Quelle:** Jeder Upload wird aufrecht gedreht (EXIF) und als `<uuid>.webp` in Qualität 85 gespeichert. Abgelehnt werden: leer, über 10 MiB, über 40 Megapixel, nicht dekodierbar, anderes Format als JPEG/PNG/WebP, angegebenes Format ≠ erkanntes (`Q:backend/src/modules/image/codec.ts:11-14,84-108,158-170`). Dasselbe gilt für fal.ai-Ergebnisse und SPOD-Downloads.
+  - **Ziel:** Bytes werden unverändert gespeichert: `src/support/example_images.rs:6-10`, `src/http/handlers/cart_items.rs:19,60`, `src/support/spod/sync.rs:790-816`, `src/support/fal.rs:96-104,206-214`, `src/http/handlers/generated_images.rs:16`, `src/http/handlers/admin/background_removals.rs:12-27`. Die Produktion dekodiert ohne EXIF (`src/support/production/print_image.rs:38`); ein Hochkant-Foto würde gedreht gedruckt.
+  - **Vor der Umsetzung prüfen:** ob der `image`-Crate WebP verlustbehaftet kodieren kann.
+
+- [ ] **37 · Cache-Header für ausgelieferte Bilder (S)**
+  - **Quelle:** `Cache-Control: public, max-age=86400`, `ETag`, `Last-Modified`, 304 (`Q:backend/src/modules/image/routes.ts:13-17,138-199`).
+  - **Ziel:** `/storage` sendet nichts davon; `print_images::show` setzt `private, max-age=3600` ohne Validatoren.
+
+---
+
+## E. Plattform und Betrieb
+
+- [ ] **38 · Security-Header (S–M)**
+  - **Quelle:** `Q:backend/src/platform/http/app.ts:25-35,64-95`.
+  - **Soll:**
+    - `Referrer-Policy: strict-origin-when-cross-origin`, auf `/reset-password/{token}`, `/confirm-email/{user}` und `/confirm-change-email/{user}` stattdessen `no-referrer` (bisher nur `/order/{token}`).
+    - `X-Frame-Options: DENY`.
+    - CSP: `default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; worker-src 'self' blob:; manifest-src 'self'`. Das Inline-Skript für das Theme in `resources/views/app.html:6-15` braucht eine Nonce oder `'unsafe-inline'`.
+    - HSTS `max-age=31536000; includeSubDomains` und `upgrade-insecure-requests` nur bei HTTPS. Ob der Sliplane-Proxy HSTS schon setzt, ist offen (E4).
+  - **Fertig wenn:** Tests prüfen die Header auf einer normalen Seite und `no-referrer` auf den Token-Seiten.
+
+- [ ] **39 · Konfiguration beim Start prüfen (M)**
+  - **Quelle:** `Q:backend/src/platform/settings.ts:29-150,320-362`.
+  - **Soll:** Start verweigern mit Nennung der Variable bei:
+    - Mail-Versand aktiv ohne API-Schlüssel oder Absender,
+    - fehlendem `GENERATOR_API_KEY` außerhalb des Dummy-Modus,
+    - fehlendem `MOLLIE_API_KEY` oder Webhook-Secret unter 16 Zeichen,
+    - SPOD-Webhook-Secret unter 32 Zeichen oder ohne `OPERATIONS_ALERT_EMAIL`,
+    - `OPERATIONS_ALERT_EMAIL`, das keine kommagetrennte Liste gültiger Adressen ist,
+    - öffentlicher Adresse ohne HTTPS außerhalb von localhost.
+  - Dazu eine Zusammenfassung ohne Geheimnisse im Log (inklusive Mollie-Modus live/test) und Warnungen bei HTTPS-Betrieb mit `MAIL_MAILER=log` oder Generator-Dummy-Modus.
+  - **Ziel:** `src/config/services.rs` (alles `Option`), `src/app.rs`. Den passenden Start-Hook in der Framework-Doku suchen.
+
+- [ ] **40 · Bereitschaftsprüfung und Container-Härtung (S)**
+  - **Quelle:** `Q:backend/src/platform/http/health.ts` (`/api/ready` mit `SELECT 1` in 2 s, sonst 503), `Q:Dockerfile:62,85,88-89` (`HEALTHCHECK`, Nicht-Root-User).
+  - **Ziel:** `/up` prüft die Datenbank nicht; `Dockerfile` hat weder `HEALTHCHECK` noch `USER`.
+  - **Achtung:** Ein Nicht-Root-User braucht Schreibrechte auf das Volume aus Punkt 1.
+
+- [ ] **41 · Kompression und Cache-Header für Build-Assets (S) — Erst nachweisen**
+  - **Quelle:** gzip auf allen Antworten; gehashte `.js`, `.css`, `.woff2` mit `max-age=31536000, public, immutable` (`Q:backend/src/composition.ts:250-276`).
+  - Hängt davon ab, was der Sliplane-Proxy bereits tut (E4).
+
+- [ ] **42 · Zeitlimits für Datenbanksitzungen (S) — Erst nachweisen**
+  - **Quelle:** `lock_timeout=10s`, `statement_timeout=30s`, Pool 20 (`Q:backend/src/platform/db/database.ts:38-50`).
+
+- [ ] **43 · Skeleton-Reste entfernen (S)**
+  - `example_middleware` (`src/app.rs:39`, `src/http/middleware/mod.rs`), `inspire` (`src/console/mod.rs:10`, `src/console/inspire.rs`), `ExampleEvent` und sein Listener, `example-channel` (`src/routes/channels.rs`).
+  - `/api/version` (`src/routes/api.rs:7`), CORS für alle Origins (`src/config/cors.rs`), Fortschrittsbalken-Farbe `#F53003` (`resources/js/app.ts:8`).
+  - `APP_NAME=Laravel` in `.env.example` (die Mail-Vorlagen drucken den Namen), `README.md` des Skeletons.
+
+- [ ] **44 · `docs/deployment.md` aktualisieren (S)**
+  - Der Scheduler-Abschnitt nennt nur den Zahlungsabgleich; er führt auch die ganze Produktion aus (`src/console/mod.rs:18-22`).
+  - `PRODUCTION_SPOD_WEBHOOK_SECRET` und `PRODUCTION_SPOD_WEBHOOK_BASE_URL` fehlen im Env-Block.
+  - `OPERATIONS_ALERT_EMAIL` ist nur für Magic-Coin-Mails beschrieben.
+  - `SENTRY_DSN` ist dokumentiert, wird aber nirgends gelesen.
+
+---
+
+## F. Kleinere UI-Lücken
+
+- [ ] **45 · Wizard beginnt immer auf dem Produktschritt (S)**
+  - **Quelle:** `Q:frontend/src/views/shop/WizardView.vue:50-56` (`currentStep = shallowRef(1)`; Commit `461f311d`). Sonst erreicht ein Hoodie den Editor ohne gewählte Größe.
+  - **Ziel:** `resources/js/pages/Shop/Wizard.vue:61` startet bei gewähltem Artikel auf Schritt 2.
+
+- [ ] **46 · Stilkarten zeigen den Prompt-Preis (S–M)**
+  - **Quelle:** `Q:backend/src/modules/prompt/prompt/service.ts:45-54,192-198`, `Q:frontend/src/components/shop/wizard/steps/SelectStyleStep.vue:237-243` (mit durchgestrichenem Normalpreis bei Rabatt).
+  - **Ziel:** `StorefrontPrompt` in `src/support/storefront.rs` ohne Preis, `resources/js/types/shop.ts`, `resources/js/components/shop/wizard/steps/SelectStyleStep.vue`. `catalog::prompt_price` existiert.
+
+- [ ] **47 · Magic-Coins-Admin: Shop-Aktivität und Kundenname (M)**
+  - **Quelle:** `Q:backend/src/modules/generator/magic-coin-requests.ts:299-306,476-490`, `Q:frontend/src/views/admin/MagicCoinsView.vue:376,422,446-451`.
+  - **Soll:** Je Anfrage Anzahl bezahlter Bestellungen, Anzahl aktiver Warenkorbpositionen und der Name aus der Lieferadresse; im Tab der gesperrten Nutzer bezahlte Bestellungen und Name.
+  - **Ziel:** `src/http/handlers/admin/magic_coin_requests.rs:17-47` (dort der `shortcut:`-Vermerk), `resources/js/pages/Admin/MagicCoins/Index.vue`.
+
+- [ ] **48 · „Warenkorb leeren" (S)**
+  - **Quelle:** `Q:frontend/src/views/shop/CartView.vue:70-78`, `Q:frontend/src/stores/shop/cart.ts:288-305`.
+  - **Ziel:** `resources/js/pages/Shop/Cart.vue`; der i18n-Schlüssel existiert.
+
+- [ ] **49 · Listenfilter nach Speichern und Löschen behalten (S)**
+  - **Quelle:** `Q:frontend/src/composables/useAdminArticleEditor.ts:147-151,265,308`, `Q:frontend/src/composables/useAdminPromptEdit.ts:447`.
+  - **Ziel:** `redirect!(index)` ohne Query in `src/http/handlers/admin/mugs.rs:192,222,253`, `spod_articles.rs:208,256`, `prompts.rs:129,167`.
+
+- [ ] **50 · Lieferanten-Menüeintrag und Wurzelpfade (S)**
+  - **Quelle:** `Q:frontend/src/components/shop/UserMenu.vue:46-51`, `Q:frontend/src/components/shop/MobileMenu.vue:260-269`; `/admin` leitet auf die Bestellungen, `/supplier` auf die Jobs.
+  - **Ziel:** Die geteilte Prop `auth.user` trägt nur `email` und `is_admin` (`src/http/middleware/handle_inertia_requests.rs:29`); `/admin` und `/supplier` sind 404.
+
+- [ ] **51 · Lokalisierte Fehlerseite (S)**
+  - **Quelle:** `Q:frontend/src/views/NotFoundView.vue` (große „404", Texte `notFound.*`, Zurück und Startseite).
+  - **Ziel:** `resources/js/pages/Error.vue` ist das Skeleton.
+
+- [ ] **52 · Drei Formular-Details (je S)**
+  - Löschen einer Slot-Variante vorab sperren, wenn Prompts sie nutzen, mit dem Hinweis „Remove this variant from prompts first." (`Q:frontend/src/views/admin/PromptSlotsView.vue:244-250`; `prompts_count` liegt bereits in den Props).
+  - Das Coupon-Formular zeigt Fehler außerhalb der Validierung an (429, 5xx, Netzwerk; `Q:frontend/src/stores/shop/cart.ts:116-128,311-338`). **Erst nachweisen.**
+  - Seitentitel für Checkout, Bestellbestätigung, Bestell-Link und Bestellungen lokalisieren (`PAGE_TITLE_KEYS` in `resources/js/layouts/ShopLayout.vue:15-28`). **Erst nachweisen.**
+
+- [ ] **53 · Texte und Sortierung (je S)**
+  - Die Meldung beim Löschen einer Subkategorie sagt „mugs", gemeint sind alle Artikel (`src/http/handlers/admin/article_subcategories.rs:87,142`).
+  - Standardvarianten im SPOD-Editor nach Farbposition, Farb-ID, Varianten-ID sortieren (`src/http/handlers/admin/spod_articles.rs:129`).
+  - Lieferanten-Logins nach Alter sortieren (`src/models/supplier.rs:31-32`).
+  - Das Benutzermenü zeigt den Vornamen aus der Lieferadresse, sonst die E-Mail.
+  - Logout landet auf `/` statt `/login`.
+
+- [ ] **54 · Kleine Abweichungen im Generator (je S)**
+  - Die Mail „Coins gutgeschrieben" verlinkt `/products` (`src/http/handlers/admin/magic_coin_request_approvals.rs:64-68`).
+  - Ein angemeldeter Kunde bekommt beim Generieren kein Gast-Cookie (`src/http/handlers/generated_images.rs:43,77`).
+
+- [ ] **55 · Entwicklungsdaten (S)**
+  - Der Seeder legt keine Tassen, Prompts und Preise an; der Shop ist nach dem Seeden leer (`database/seeders/mod.rs`). Vorlage: `Q:scripts/seed-catalog.mjs`.
+  - Optional: die Editor-Testfixture `/editor/test` und `/editor/test-spod` (`Q:frontend/src/lib/editorDevFixture.ts`).
+
+---
+
+## Entscheidungen für Joe
+
+| Nr. | Frage | Betrifft |
+|---|---|---|
+| E1 | Sollen Access-Tokens und der MCP-Endpunkt den Port überleben? Wenn ja, braucht es eine JSON-Admin-API oder einen anderen Zuschnitt der Werkzeuge. | 12 |
+| E2 | Wird `/royal-dog` portiert? Die Go-live-Entscheidung C4 versteckt die Seite zum Start. | 15 |
+| E3 | Reichen 60 min für Reset- und Einladungslinks, oder sollen Einladungen wieder 24 h gelten? | 21 |
+| E4 | Was tut der Sliplane-Proxy: Ersetzt er `X-Forwarded-For`, setzt er HSTS, komprimiert er? Aus welchem Netz kommt er? | 23, 38, 41 |
+| E5 | Bild-Pipeline wie in der Quelle (Größenvarianten, WebP, EXIF, 40-Megapixel-Limit) oder bewusst beim Original bleiben? | 35, 36, 37 |
+| E6 | Werden Bestandsdaten übernommen? Es gibt keinen Importweg; alte Passwort-Hashes (PBKDF2) gelten nicht mehr, und Artikel-IDs sind nur noch je Typ eindeutig. | — |
+| E7 | Die acht Länder kommen nur aus dem Seeder, der auch `admin@example.com` mit Standardpasswort anlegt. Sollen die Länder in eine Migration? | 55 |
+| E8 | Mails gehen laut Framework-Doku nach dem Commit in die Queue, nicht in derselben Transaktion. Akzeptieren oder absichern? | 10 |
+| E9 | SFTP-Passwörter und SPOD-Tokens hängen an `APP_KEY`. Ist das Sichern des Schlüssels geregelt? | — |
