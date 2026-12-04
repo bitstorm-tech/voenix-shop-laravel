@@ -23,7 +23,7 @@ Größen: S = Stunden, M = etwa ein Tag, L = mehrere Tage.
 
 ## Pakete
 
-Gearbeitet wird in Paketen, nicht Punkt für Punkt. Ein Paket ist eine frische Agent-Sitzung.
+Gearbeitet wird in den Paketen 1 bis 14 dieser Tabelle, nicht Punkt für Punkt. Ein Paket ist eine frische Agent-Sitzung. Die Abschnitte A bis G weiter unten ordnen die Punkte nur nach ihrer Art; sie sind keine Arbeitseinheiten.
 
 - **Direkt auf `main`:** keine Branches und keine Pull Requests, solange der Shop nicht live ist.
 - **Nacheinander:** ein Paket nach dem anderen. Fast alles berührt `src/routes/web.rs`.
