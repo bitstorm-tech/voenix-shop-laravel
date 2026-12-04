@@ -46,7 +46,8 @@ pub struct Generator {
 
 #[derive(Debug, Clone, Section)]
 pub struct Operations {
-    /// The comma-separated addresses that hear about new Magic Coin requests.
+    /// The comma-separated addresses that hear about new Magic Coin requests, SPOD jobs that need a
+    /// decision, and new operations findings.
     #[env("OPERATIONS_ALERT_EMAIL")]
     pub alert_email: Option<String>,
 }

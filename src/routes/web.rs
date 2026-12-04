@@ -7,11 +7,11 @@ use crate::http::handlers::admin::{
     article_categories, article_category_positions, article_subcategories, article_subcategory_example_images,
     article_subcategory_positions, background_removals, countries, magic_coin_grants, magic_coin_request_approvals,
     magic_coin_request_blocks, magic_coin_request_rejections, magic_coin_requests, mug_positions,
-    mug_variant_example_images, mugs, price_calculations, production_destinations, promotions, prompt_categories,
-    prompt_category_positions, prompt_example_images, prompt_positions, prompt_slot_variants, prompt_slots,
-    prompt_subcategories, prompt_subcategory_positions, prompts, spod_article_positions, spod_articles,
-    spod_catalog_syncs, spod_job_releases, spod_simulations, spod_webhook_subscriptions, supplier_logins, suppliers,
-    vat,
+    mug_variant_example_images, mugs, operations, order_payment_rechecks, price_calculations, production_destinations,
+    promotions, prompt_categories, prompt_category_positions, prompt_example_images, prompt_positions,
+    prompt_slot_variants, prompt_slots, prompt_subcategories, prompt_subcategory_positions, prompts,
+    spod_article_positions, spod_articles, spod_catalog_syncs, spod_job_releases, spod_simulations,
+    spod_webhook_subscriptions, supplier_logins, suppliers, vat,
 };
 use crate::http::handlers::{
     cart_items, cart_order_items, cart_promotions, carts, checkouts, editor, email_changes, email_confirmations,
@@ -179,6 +179,13 @@ pub fn routes(route: &mut Router) {
             magic_coin_request_blocks::destroy,
         );
         route.post("/background-removals", background_removals::store);
+        // An order names a customer, an address and their payments; no cache may keep it.
+        route.middleware(CacheHeaders::new().no_store()).group(|route| {
+            route.get("/orders", crate::http::handlers::admin::orders::index);
+            route.get("/orders/{order}", crate::http::handlers::admin::orders::show);
+            route.post("/orders/{order}/payment-recheck", order_payment_rechecks::store);
+            route.get("/operations", operations::index);
+        });
     });
 
     route.fallback(async || laravel::abort(404));

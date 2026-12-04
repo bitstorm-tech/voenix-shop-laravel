@@ -2,9 +2,9 @@ use laravel::inertia::{self, Props, props};
 use laravel::prelude::*;
 use serde_json::json;
 
-use crate::models::{MagicCoinRequest, User};
+use crate::models::{MagicCoinRequest, OperationsFinding, User};
 use crate::support::guest::GuestToken;
-use crate::support::{cart, storefront};
+use crate::support::{cart, production, storefront};
 
 pub struct HandleInertiaRequests;
 
@@ -20,9 +20,11 @@ impl inertia::Middleware for HandleInertiaRequests {
                 if !is_admin {
                     return Ok(None);
                 }
-                let pending = MagicCoinRequest::pending_count().await?;
-
-                Ok(Some(json!({ "pending_magic_coin_requests": pending })))
+                Ok(Some(json!({
+                    "unshipped_orders": production::shipping::unshipped_order_count().await?,
+                    "open_findings": OperationsFinding::open_count().await?,
+                    "pending_magic_coin_requests": MagicCoinRequest::pending_count().await?,
+                })))
             }),
             auth => json!({ "user": user.map(|user| json!({ "email": user.email, "is_admin": user.is_admin })) }),
             // Lazy, so the page after an add already counts the new line...

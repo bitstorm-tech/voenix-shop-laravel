@@ -5,6 +5,7 @@ pub mod example_images;
 pub mod fal;
 pub mod guest;
 pub mod mollie;
+pub mod operations;
 pub mod orders;
 pub mod payments;
 pub mod pricing;

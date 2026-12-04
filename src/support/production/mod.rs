@@ -8,6 +8,7 @@
 //! scan could create a second paid order there. The schedule holds a lock for it.
 
 mod delivery;
+pub mod findings;
 mod generation;
 pub mod jobs;
 pub mod pdf;

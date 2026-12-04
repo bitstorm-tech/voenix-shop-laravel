@@ -1,10 +1,15 @@
 //! Orders as their customer reads them: the history, one order, and the permanent link from the
-//! confirmation mail. Unknown and foreign orders are the same "not found".
+//! confirmation mail. Unknown and foreign orders are the same "not found". And orders as an admin
+//! reads them: the newest ones, and everything known about one.
 
+use laravel::db;
 use laravel::time::Timestamp;
 use serde::Serialize;
 
-use crate::models::{CartOwner, Order, OrderItem, OrderStatus, Payment, PaymentStatus};
+use crate::models::{
+    CartOwner, OperationsFinding, Order, OrderEvent, OrderItem, OrderStatus, Payment, PaymentStatus, ProductionJob,
+    ProductionRequest,
+};
 use crate::support::catalog::ArticleType;
 use crate::support::production;
 use crate::support::production::shipping::{CustomerShipment, ShippingStatus};
@@ -121,4 +126,100 @@ async fn views(orders: Vec<Order>) -> laravel::Result<Vec<OrderView>> {
             }
         })
         .collect())
+}
+
+/// The admin order list shows this many orders, the newest first.
+const ADMIN_LIST_SIZE: u64 = 50;
+
+/// One row of the admin order list: where the order stands and whether anything about it is stuck.
+#[derive(Serialize)]
+pub struct AdminOrderRow {
+    pub order_id: i64,
+    pub created_at: Timestamp,
+    pub status: OrderStatus,
+    pub payment_status: Option<PaymentStatus>,
+    pub shipping_status: Option<ShippingStatus>,
+    pub total: i64,
+    pub email: String,
+    pub open_findings: u64,
+}
+
+/// Everything known about one order: the order with its lines and every payment attempt, its
+/// production, its history, and its open findings.
+#[derive(Serialize)]
+pub struct Timeline {
+    pub order: Order,
+    pub payment_status: Option<PaymentStatus>,
+    /// `None` until the order is paid.
+    pub production_request: Option<ProductionRequest>,
+    pub production_jobs: Vec<ProductionJob>,
+    pub events: Vec<OrderEvent>,
+    pub findings: Vec<OperationsFinding>,
+}
+
+/// The newest orders; with `email` only those placed with exactly that address, in any case. The
+/// payment status is the stored one; Mollie is not asked.
+pub async fn admin_list(email: Option<&str>) -> laravel::Result<Vec<AdminOrderRow>> {
+    let mut query = Order::query();
+    if let Some(email) = email {
+        query = query.filter(db::raw!("lower(email) = lower({email})"));
+    }
+    let orders = query
+        .order_by(Order::created_at.desc())
+        .order_by(Order::id.desc())
+        .limit(ADMIN_LIST_SIZE)
+        .get()
+        .await?;
+    let ids: Vec<i64> = orders.iter().map(|order| order.id).collect();
+    let mut payments = Payment::current_of(&ids).await?;
+    let mut shipping = production::shipping::of_orders(&ids).await?;
+    let findings = OperationsFinding::open_counts(&ids).await?;
+
+    Ok(orders
+        .into_iter()
+        .map(|order| AdminOrderRow {
+            order_id: order.id,
+            created_at: order.created_at,
+            status: order.status,
+            payment_status: payments.remove(&order.id).map(|payment| payment.status),
+            shipping_status: shipping.remove(&order.id).map(|(status, _)| status),
+            total: order.total_cents,
+            email: order.email,
+            open_findings: findings.get(&order.id).copied().unwrap_or(0),
+        })
+        .collect())
+}
+
+pub async fn timeline(order_id: i64) -> laravel::Result<Timeline> {
+    let order = Order::query()
+        .with((Order::order_items, Order::payments))
+        .filter(Order::id.eq(order_id))
+        .first_or_fail()
+        .await?;
+    let payment_status = Payment::current_of(&[order_id])
+        .await?
+        .remove(&order_id)
+        .map(|payment| payment.status);
+    let production_jobs = ProductionJob::query()
+        .with((
+            ProductionJob::production_deliveries,
+            ProductionJob::production_spod_order,
+        ))
+        .filter(ProductionJob::order_id.eq(order_id))
+        .order_by(ProductionJob::id)
+        .get()
+        .await?;
+
+    Ok(Timeline {
+        order,
+        payment_status,
+        production_request: ProductionRequest::first_where(ProductionRequest::order_id.eq(order_id)).await?,
+        production_jobs,
+        events: OrderEvent::query()
+            .filter(OrderEvent::order_id.eq(order_id))
+            .order_by(OrderEvent::id)
+            .get()
+            .await?,
+        findings: OperationsFinding::open_of_order(order_id).await?,
+    })
 }

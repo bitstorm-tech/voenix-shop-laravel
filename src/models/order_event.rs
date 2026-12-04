@@ -22,6 +22,10 @@ pub enum PaymentCause {
     Webhook,
     Refresh,
     Reconciliation,
+    /// An admin asked from the order's timeline; what it changed is recorded with them.
+    AdminRecheck {
+        admin_id: i64,
+    },
 }
 
 /// Who paid an order: the shop on a payment Mollie reported, or the customer's free checkout.
@@ -99,13 +103,33 @@ impl PaymentCause {
             Self::Webhook => "WEBHOOK",
             Self::Refresh => "REFRESH",
             Self::Reconciliation => "RECONCILIATION",
+            Self::AdminRecheck { .. } => "ADMIN_RECHECK",
+        }
+    }
+
+    fn admin_id(self) -> Option<i64> {
+        match self {
+            Self::AdminRecheck { admin_id } => Some(admin_id),
+            _ => None,
+        }
+    }
+}
+
+impl OrderEventKind {
+    fn payment_cause(self) -> Option<PaymentCause> {
+        match self {
+            Self::PaymentStatusChanged { cause, .. }
+            | Self::PaymentRefunded { cause, .. }
+            | Self::PaymentChargeback { cause, .. }
+            | Self::Paid(PaidBy::Payment(cause)) => Some(cause),
+            _ => None,
         }
     }
 }
 
 impl OrderEvent {
     pub async fn record(order_id: i64, event: OrderEventKind) -> laravel::Result<OrderEvent> {
-        let mut actor_id = None;
+        let mut actor_id = event.payment_cause().and_then(PaymentCause::admin_id);
         let (kind, actor_type, cause, details) = match event {
             OrderEventKind::Placed => ("ORDER_PLACED", ActorType::Customer, None, None),
             OrderEventKind::PaymentStarted { payment_id } => (

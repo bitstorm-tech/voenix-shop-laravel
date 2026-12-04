@@ -2,7 +2,7 @@ use laravel::mail::Mailable;
 use laravel::time::Dates;
 use serde::Serialize;
 
-use crate::models::{Order, OrderAddress, OrderItem, PackingLine};
+use crate::models::{OperationsFinding, Order, OrderAddress, OrderItem, PackingLine, SubjectType};
 
 #[derive(Mailable)]
 #[mail(subject = "Bitte bestätige deine E-Mail-Adresse")]
@@ -212,6 +212,63 @@ impl SpodOpsAlert {
             instruction: instruction.to_owned(),
             external_reference: external_reference.unwrap_or("noch keine").to_owned(),
         }
+    }
+}
+
+/// One mail per scan to the operations mailbox, listing every finding no alert named yet, each with
+/// its order's timeline link. It carries no customer data and no provider text.
+#[derive(Mailable)]
+#[mail(subject = "Betrieb: {counted}")]
+pub struct OperationsAlert {
+    pub counted: String,
+    pub findings: Vec<OperationsAlertLine>,
+}
+
+#[derive(Serialize)]
+pub struct OperationsAlertLine {
+    pub name: &'static str,
+    pub subject_type: SubjectType,
+    pub subject_id: i64,
+    pub order: String,
+    pub since: String,
+    pub attempts: String,
+    pub error_code: String,
+    pub timeline_url: Option<String>,
+}
+
+impl OperationsAlert {
+    pub fn new(findings: &[OperationsFinding]) -> laravel::Result<Self> {
+        Ok(Self {
+            counted: match findings.len() {
+                1 => "1 neuer Befund".to_owned(),
+                count => format!("{count} neue Befunde"),
+            },
+            findings: findings
+                .iter()
+                .map(|finding| {
+                    Ok(OperationsAlertLine {
+                        name: finding.kind.german_name(),
+                        subject_type: finding.subject_type,
+                        subject_id: finding.subject_id,
+                        order: finding
+                            .order_id
+                            .map_or_else(|| "keine".to_owned(), |id| format!("ORD-{id}")),
+                        since: finding
+                            .since
+                            .in_tz("Europe/Berlin")?
+                            .format("%d.%m.%Y, %H:%M")
+                            .to_string(),
+                        attempts: finding
+                            .attempt_count
+                            .map_or_else(|| "–".to_owned(), |count| count.to_string()),
+                        error_code: finding.last_error_code.clone().unwrap_or_else(|| "keine".to_owned()),
+                        timeline_url: finding
+                            .order_id
+                            .map(|id| laravel::url::to(&format!("/admin/orders/{id}"))),
+                    })
+                })
+                .collect::<laravel::Result<_>>()?,
+        })
     }
 }
 

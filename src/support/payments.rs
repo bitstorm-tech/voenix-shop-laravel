@@ -5,16 +5,18 @@
 use laravel::db;
 use laravel::model::create;
 use laravel::prelude::*;
-use laravel::time::Dates;
+use laravel::time::{Dates, Timestamp};
 
 use crate::models::{
-    Order, OrderEvent, OrderEventKind, OrderStatus, PaidBy, PaidOutcome, Payment, PaymentAdjustments, PaymentCause,
-    PaymentStatus, Promotion, PromotionRejection, PromotionReservation,
+    Finding, FindingKind, Order, OrderEvent, OrderEventKind, OrderStatus, PaidBy, PaidOutcome, Payment,
+    PaymentAdjustments, PaymentCause, PaymentStatus, Promotion, PromotionRejection, PromotionReservation, SubjectType,
 };
 use crate::support::mollie::{self, MolliePayment};
 
 /// A payment under way this long without news is asked about by the reconciliation.
 const RECONCILE_AFTER_MINUTES: i64 = 15;
+/// A payment under way this long while its order waits is an operations finding.
+const UNRESOLVED_AFTER_MINUTES: i64 = 60;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Started {
@@ -182,6 +184,53 @@ pub async fn reconcile() -> laravel::Result<()> {
     }
 
     Ok(())
+}
+
+/// The payments that need a human: one under way for over an hour while its order waits, a paid
+/// one whose order is not paid, and one Mollie reported a chargeback on. A pending order whose
+/// payment ended is an abandoned checkout, not a finding.
+pub async fn findings(now: Timestamp) -> laravel::Result<Vec<Finding>> {
+    let unresolved_before = now.minus(UNRESOLVED_AFTER_MINUTES.minutes());
+    let payments = Payment::query()
+        .with(Payment::order)
+        .filter(
+            (Payment::status.is_in([PaymentStatus::Open, PaymentStatus::Pending, PaymentStatus::Authorized])
+                & Payment::created_at.lt(unresolved_before)
+                & Payment::order.exists_where(Order::status.eq(OrderStatus::Pending)))
+                | (Payment::status.eq(PaymentStatus::Paid)
+                    & Payment::order.exists_where(Order::status.ne(OrderStatus::Paid)))
+                | Payment::charged_back_amount_cents.gt(0),
+        )
+        .order_by(Payment::id)
+        .get()
+        .await?;
+
+    let mut findings = Vec::new();
+    for payment in payments {
+        let finding = |kind, since| Finding {
+            kind,
+            subject_type: SubjectType::Payment,
+            subject_id: payment.id,
+            order_id: Some(payment.order_id),
+            since,
+            attempt_count: None,
+            last_error_code: None,
+        };
+        if payment.status.is_under_way()
+            && payment.order.status == OrderStatus::Pending
+            && payment.created_at < unresolved_before
+        {
+            findings.push(finding(FindingKind::PaymentUnresolved, payment.created_at));
+        }
+        if payment.status == PaymentStatus::Paid && payment.order.status != OrderStatus::Paid {
+            findings.push(finding(FindingKind::PaymentPaidOrderUnpaid, payment.updated_at));
+        }
+        if payment.charged_back_amount_cents > 0 {
+            findings.push(finding(FindingKind::PaymentChargeback, payment.updated_at));
+        }
+    }
+
+    Ok(findings)
 }
 
 async fn move_payment(stored: &Payment, to: PaymentStatus, cause: PaymentCause) -> laravel::Result<bool> {

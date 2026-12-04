@@ -1,5 +1,5 @@
 import type { Component } from 'vue';
-import { Bot, Coins, Database, FileText } from 'lucide-vue-next';
+import { Bot, CircleAlert, Coins, Database, FileText, ShoppingCart } from 'lucide-vue-next';
 
 export interface AdminNavLinkItem {
     type: 'link';
@@ -12,6 +12,9 @@ export interface AdminNavLinkItem {
 }
 
 export interface AdminMenuCounts {
+    /** Paid orders not fully shipped. */
+    unshipped_orders: number;
+    open_findings: number;
     pending_magic_coin_requests: number;
 }
 
@@ -115,6 +118,21 @@ export const adminNavigationItems: AdminNavItem[] = [
                 to: '/admin/promotions',
             },
         ],
+    },
+    {
+        type: 'link',
+        title: 'Orders',
+        to: '/admin/orders',
+        icon: ShoppingCart,
+        activePatterns: ['/admin/orders', '/admin/orders/:id'],
+        badge: 'unshipped_orders',
+    },
+    {
+        type: 'link',
+        title: 'Operations',
+        to: '/admin/operations',
+        icon: CircleAlert,
+        badge: 'open_findings',
     },
     {
         type: 'link',

@@ -1,3 +1,4 @@
+use laravel::auth::policy;
 use laravel::db::{self, Condition};
 use laravel::model::{BelongsTo, Faker, HasMany, IntoCreate, create, factory, model, update};
 use laravel::prelude::*;
@@ -7,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::models::{
     Cart, CartOwner, OrderEvent, OrderEventKind, OrderItem, PaidBy, Payment, ProductionRequest, Promotion,
-    PromotionReservation,
+    PromotionReservation, User,
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
@@ -180,6 +181,16 @@ impl Order {
         }
 
         Ok(())
+    }
+}
+
+pub struct OrderPolicy;
+
+#[policy]
+impl OrderPolicy {
+    /// Every order with its customer's contact data, payments and history.
+    pub fn manage(user: &User) -> bool {
+        user.is_admin
     }
 }
 

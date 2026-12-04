@@ -1,0 +1,20 @@
+{% extends "mail.base" %}
+
+{% block content %}
+    <h1>Neue Befunde im Betrieb</h1>
+    <p>Neu seit dem letzten Prüflauf: {{ counted }}. Alle offenen Befunde stehen in der Administration unter „Operations“.</p>
+
+    {% for finding in findings %}
+        <h3>{{ finding.name }}</h3>
+        <p>
+            <strong>Betroffen:</strong> {{ finding.subject_type }} {{ finding.subject_id }}<br>
+            <strong>Bestellnummer:</strong> {{ finding.order }}<br>
+            <strong>Seit:</strong> {{ finding.since }}<br>
+            <strong>Versuche:</strong> {{ finding.attempts }}<br>
+            <strong>Fehlercode:</strong> {{ finding.error_code }}
+            {% if finding.timeline_url %}<br><a href="{{ finding.timeline_url }}">Verlauf der Bestellung öffnen</a>{% endif %}
+        </p>
+    {% endfor %}
+
+    <p>Diese Nachricht kommt vom {{ app_name }} und richtet sich an den Betrieb, nicht an Kundinnen und Kunden.</p>
+{% endblock %}

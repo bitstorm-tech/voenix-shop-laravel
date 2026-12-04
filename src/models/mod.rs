@@ -8,6 +8,7 @@ mod magic_coin_request;
 mod magic_coin_request_block;
 mod mug;
 mod mug_variant;
+mod operations_finding;
 mod order;
 mod order_event;
 mod order_item;
@@ -49,7 +50,8 @@ pub use magic_coin_request::{
 pub use magic_coin_request_block::{MagicCoinRequestBlock, MagicCoinRequestBlockFactory};
 pub use mug::{Mug, MugFactory, MugPolicy, PrintAspectRatio};
 pub use mug_variant::{MugVariant, MugVariantFactory};
-pub use order::{Order, OrderAddress, OrderFactory, OrderStatus, PaidOutcome};
+pub use operations_finding::{Finding, FindingKind, OperationsFinding, OperationsFindingPolicy, Recorded, SubjectType};
+pub use order::{Order, OrderAddress, OrderFactory, OrderPolicy, OrderStatus, PaidOutcome};
 pub use order_event::{ActorType, OrderEvent, OrderEventKind, PaidBy, PaymentCause};
 pub use order_item::{OrderItem, OrderItemFactory};
 pub use payment::{Payment, PaymentAdjustments, PaymentFactory, PaymentStatus};

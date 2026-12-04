@@ -3,16 +3,16 @@ mod inspire;
 use laravel::prelude::*;
 use laravel::schedule::{self, Schedule};
 
-use crate::support::{payments, production};
+use crate::support::{operations, production};
 
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule) {
     schedule.command("inspire").hourly();
-    // Repairs payments whose webhook never arrived...
+    // Repairs payments whose webhook never arrived, then records and mails what stands still...
     schedule
-        .call(payments::reconcile)
+        .call(operations::scan)
         .every_five_minutes()
-        .name("reconcile-payments")
+        .name("operations")
         .without_overlapping_for(30.minutes());
     // One scan at a time across every instance: a second one could order a job twice at SPOD.
     schedule
