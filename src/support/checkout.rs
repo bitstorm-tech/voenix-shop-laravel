@@ -20,6 +20,7 @@ use crate::models::{
 use crate::support::cart::{self, ShippingRate};
 use crate::support::catalog::{self, ArticleType, CatalogVariant};
 use crate::support::payments::{self, Started};
+use crate::support::spod::stock;
 
 /// The `integer` columns of an order hold at most this many cents.
 const MAX_ORDER_CENTS: i64 = 2_147_483_647;
@@ -97,6 +98,12 @@ pub enum Outcome {
 
 /// Turns the owner's active cart into an order and, unless that order is free, a payment.
 pub async fn checkout(owner: &CartOwner, input: &CheckoutInput) -> laravel::Result<Outcome> {
+    // Outside the transaction, because it asks the partner: a SPOD line sold out since it was added
+    // is then refused like any line the catalog stopped selling...
+    if let Some(cart) = Cart::active(owner).await? {
+        let items = cart.cart_items().get().await?;
+        stock::refresh(items.iter().filter_map(|item| item.spod_variant_id).collect()).await?;
+    }
     let placed = db::transaction(async |_| place(owner, input).await).await?;
     let order = match placed {
         Placement::Settled(order_id) => {

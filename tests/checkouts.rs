@@ -1,7 +1,8 @@
 use app::mail::OrderConfirmation;
 use app::models::{
-    Cart, CartStatus, Country, DiscountType, Mug, MugVariant, Order, OrderEvent, OrderItem, OrderStatus, Payment,
-    PaymentStatus, Price, Promotion, PromotionRedemption, PromotionReservation, User,
+    ArticleCategory, Cart, CartStatus, Country, DiscountType, Mug, MugVariant, Order, OrderEvent, OrderItem,
+    OrderStatus, Payment, PaymentStatus, Price, Promotion, PromotionRedemption, PromotionReservation, SpodArticle,
+    SpodVariant, User,
 };
 use laravel::http::client::{self, Attachment};
 use laravel::mail;
@@ -274,6 +275,46 @@ async fn a_checkout_that_cannot_succeed_writes_nothing(app: Application) -> lara
         .await
         .assert_invalid(&["shipping_address.email"]);
 
+    assert_eq!(Order::query().count().await?, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_checkout_refuses_a_line_sold_out_since_it_was_added(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("local")?;
+    germany().await?;
+    let price = create!(Price::factory() { sales_total_input_cents: 2490 }).await?;
+    let article = create!(SpodArticle::factory().measured() {
+        active: true,
+        article_category: ArticleCategory::factory(),
+        price_id: price.id,
+    })
+    .await?;
+    let variant = create!(SpodVariant::factory() { spod_article: &article, sku: "SKU-M" }).await?;
+    let cart = app
+        .post("/cart/items")
+        .attach("image", Attachment::fake_image("design.png", 10, 10))
+        .form([
+            ("article_type", "SPOD".to_owned()),
+            ("article_id", article.id.to_string()),
+            ("variant_id", variant.id.to_string()),
+            ("quantity", "1".to_owned()),
+        ])
+        .await;
+    let _http = client::fake()
+        .with("rest.spod-staging.com/stock/SKU-M", json!(0))
+        .prevent_stray_requests();
+    let mut shipping = address("DE");
+    shipping["phone"] = json!("+49 89 123456");
+
+    app.post("/checkout")
+        .with_cookies_from(&cart)
+        .json(json!({ "shipping_address": shipping }))
+        .await
+        .assert_invalid_messages(&[("checkout", "CART_ITEM_UNAVAILABLE")]);
+
+    assert_eq!(SpodVariant::find_or_fail(variant.id).await?.spod_stock, Some(0));
     assert_eq!(Order::query().count().await?, 0);
 
     Ok(())

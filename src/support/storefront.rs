@@ -11,8 +11,9 @@ use crate::support::catalog::spod_variant_name;
 use crate::support::pricing::{self, CalculatedPrice};
 
 /// What anonymous visitors see. An article is visible when it is active, its category is active, and
-/// it has no subcategory or an active one; a SPOD article needs an active variant as well. The
-/// navigation is derived from the visible articles, so it never leads into an empty list.
+/// it has no subcategory or an active one; a SPOD article needs an active variant in stock as well,
+/// and only those are listed. The navigation is derived from the visible articles, so it never leads
+/// into an empty list.
 #[derive(Serialize)]
 #[serde(tag = "article_type", rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum StorefrontArticle {
@@ -316,11 +317,11 @@ async fn visible_spod_articles() -> laravel::Result<Vec<StorefrontSpodArticle>> 
                 & SpodArticle::article_category.exists_where(ArticleCategory::active.eq(true))
                 & (SpodArticle::article_subcategory_id.is_null()
                     | SpodArticle::article_subcategory.exists_where(ArticleSubcategory::active.eq(true)))
-                & SpodArticle::spod_variants.exists_where(SpodVariant::active.eq(true)),
+                & SpodArticle::spod_variants.exists_where(SpodVariant::on_sale()),
         )
         .with(SpodArticle::spod_variants.query(|variants| {
             variants
-                .filter(SpodVariant::active.eq(true))
+                .filter(SpodVariant::on_sale())
                 .with(SpodVariant::spod_appearance.query(|appearance| {
                     appearance.with(SpodAppearance::spod_images.query(|images| images.order_by(SpodImage::position)))
                 }))
@@ -345,7 +346,7 @@ async fn visible_spod_articles() -> laravel::Result<Vec<StorefrontSpodArticle>> 
             let frame = article.print_frame()?;
             let mut variants: Vec<&SpodVariant> = article.spod_variants.iter().collect();
             variants.sort_by_key(|variant| (variant.spod_appearance.position, variant.spod_appearance_id, variant.id));
-            // A missing default hands its role to the first variant still offered...
+            // A missing or sold-out default hands its role to the first variant still offered...
             let default_id = variants
                 .iter()
                 .find(|variant| variant.is_default)

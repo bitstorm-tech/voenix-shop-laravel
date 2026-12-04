@@ -1,3 +1,4 @@
+use laravel::db::Condition;
 use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
 
 use crate::models::{SpodAppearance, SpodArticle};
@@ -16,11 +17,25 @@ pub struct SpodVariant {
     pub sku: Option<String>,
     pub is_default: bool,
     pub active: bool,
+    /// The partner's stock; `None` until first read.
+    pub spod_stock: Option<i32>,
 
     #[belongs_to]
     pub spod_article: BelongsTo<SpodArticle>,
     #[belongs_to]
     pub spod_appearance: BelongsTo<SpodAppearance>,
+}
+
+impl SpodVariant {
+    /// The variants a customer may see and buy: active, and in stock at the partner or never read.
+    pub fn on_sale() -> Condition {
+        Self::active.eq(true) & (Self::spod_stock.is_null() | Self::spod_stock.gt(0))
+    }
+
+    /// Whether the partner can deliver it: stock above zero, or never read.
+    pub fn is_in_stock(&self) -> bool {
+        self.spod_stock.is_none_or(|stock| stock > 0)
+    }
 }
 
 #[factory(SpodVariant)]

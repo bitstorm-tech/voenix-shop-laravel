@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::fmt;
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
@@ -93,6 +94,20 @@ impl SpodApi {
             .get(self.url("/articles"))
             .query([("limit", limit), ("offset", offset)]);
         self.call("listing articles", request).await
+    }
+
+    /// One page of the stock of every SKU of the merchant's articles; paging is the caller's.
+    pub async fn stock(&self, limit: usize, offset: usize) -> SpodResult<StockPage> {
+        let request = CLIENT
+            .get(self.url("/stock"))
+            .query([("limit", limit), ("offset", offset)]);
+        self.call("listing stock", request).await
+    }
+
+    /// The stock of one SKU; an unknown SKU is refused.
+    pub async fn stock_of(&self, sku: &str) -> SpodResult<i32> {
+        let request = CLIENT.get(self.url("/stock/{sku}")).url_parameters([("sku", sku)]);
+        self.call("reading stock", request).await
     }
 
     pub async fn size_chart(&self, product_type_id: i64) -> SpodResult<SizeChart> {
@@ -263,6 +278,14 @@ impl SpodApi {
 
         Ok(response)
     }
+}
+
+/// SKU → quantity, and the size of the whole listing. Strict on purpose: a SKU missing from a complete
+/// listing counts as sold out, so a page that cannot be read must not count.
+#[derive(Debug, Deserialize)]
+pub struct StockPage {
+    pub items: HashMap<String, i32>,
+    pub count: usize,
 }
 
 /// The one order shape this shop sends; the client adds the partner's fixed fields.

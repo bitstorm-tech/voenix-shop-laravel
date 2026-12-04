@@ -71,7 +71,7 @@ Keinem Paket zugeordnet, weil entfallen: 11, 15, 21, 23.
   - **Soll:** Den Versand nach `Order::mark_paid` verlegen (`src/models/order.rs:120-147`). Das deckt Webhook, Abgleich, Admin-Nachprüfung und die kostenlose Bestellung ab. Kommentar in `src/mail.rs:61-62` anpassen.
   - **Fertig wenn:** Tests zeigen: keine Mail beim Aufgeben, genau eine beim Übergang zu PAID, auch bei einer kostenlosen Bestellung. `tests/checkouts.rs:160` ist angepasst.
 
-- [ ] **4 · SPOD-Lagerbestand portieren (L)**
+- [x] **4 · SPOD-Lagerbestand portieren (L)**
   - **Problem:** Das Ziel kennt keinen Bestand. Ausverkaufte Varianten lassen sich bestellen und bezahlen.
   - **Quelle:** `Q:backend/migrations/V46__article_spod_variant_stock.sql`, `Q:backend/src/modules/production/spod/stock.ts`, `Q:backend/src/modules/article/spod-article/stock.ts`, `Q:backend/src/modules/spod/client.ts:165-172,441-460`, `Q:backend/src/modules/checkout/service.ts:181-183`, `Q:backend/src/modules/article/storefront.ts:120-137,254-255,282-283`, `Q:backend/src/modules/article/catalog.ts:140,171`.
   - **Regeln der Quelle:**

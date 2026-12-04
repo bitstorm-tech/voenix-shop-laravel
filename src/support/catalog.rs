@@ -29,7 +29,7 @@ impl VariantRef {
 
 /// What the cart may know about one variant, all current master data. It can be bought when the
 /// article and the variant are active and the article has a price; the price is the effective gross
-/// sales total, a discount already subtracted.
+/// sales total, a discount already subtracted. A SPOD variant must also be in stock at the partner.
 #[derive(Clone, Debug)]
 pub struct CatalogVariant {
     pub article_type: ArticleType,
@@ -155,7 +155,8 @@ pub async fn find(variants: &[VariantRef]) -> laravel::Result<HashMap<VariantRef
                 appearance_id: variant.spod_appearance.spreadconnect_appearance_id,
                 size_id: variant.size_id,
             }),
-            is_active: article.active && variant.active,
+            // A variant the partner has no stock of is sold like an inactive one: not at all...
+            is_active: article.active && variant.active && variant.is_in_stock(),
         };
         (VariantRef::new(ArticleType::Spod, variant.id), resolved)
     });
