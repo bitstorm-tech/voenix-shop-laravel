@@ -47,6 +47,7 @@ async fn a_customer_out_of_coins_asks_for_more(app: Application) -> laravel::Res
         .acting_as(&customer)
         .await
         .assert_created()
+        .assert_header("cache-control", "no-store")
         .assert_exact_json(json!({ "status": "PENDING" }));
     app.post("/magic-coin-request")
         .acting_as(&customer)
@@ -172,6 +173,7 @@ async fn an_administrator_sees_requests_with_their_signals(app: Application) -> 
     app.get("/admin/magic-coin-requests")
         .acting_as(&admin)
         .await
+        .assert_header("cache-control", "no-store")
         .assert_inertia()
         .component("Admin/MagicCoins/Index")
         .equals("admin_menu_counts.pending_magic_coin_requests", 1)

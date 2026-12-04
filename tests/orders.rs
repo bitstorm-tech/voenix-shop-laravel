@@ -3,7 +3,7 @@ use app::models::{
 };
 use app::support::catalog::ArticleType;
 use laravel::http::client;
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::storage;
 use laravel::testing::prelude::*;
 
@@ -134,6 +134,26 @@ async fn an_ordered_line_goes_back_into_the_cart_at_todays_price(app: Applicatio
             item.print_image_id
         ),
         (Some(variant.id), 1, 2190, image.id)
+    );
+
+    app.post(format!("/cart/order-items/{}", ordered.id))
+        .acting_as(&customer)
+        .await
+        .assert_redirect();
+    let lines = CartItem::query().get().await?;
+    assert_eq!(lines.iter().map(|line| line.quantity).collect::<Vec<_>>(), [2]);
+    let mut line = item;
+    update!(line {
+        quantity: CartItem::MAXIMUM_QUANTITY
+    })
+    .await?;
+    app.post(format!("/cart/order-items/{}", ordered.id))
+        .acting_as(&customer)
+        .await
+        .assert_redirect();
+    assert_eq!(
+        CartItem::find_or_fail(line.id).await?.quantity,
+        CartItem::MAXIMUM_QUANTITY
     );
 
     disk.delete(&image.path()).await?;

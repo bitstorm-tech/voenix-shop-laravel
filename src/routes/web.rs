@@ -33,7 +33,6 @@ pub fn routes(route: &mut Router) {
     route.get("/wizard", wizard::show);
     route.get("/editor", editor::show);
     route.get("/editor/{draft}", editor::show);
-    route.get("/cart", carts::show);
     route.post("/cart/items", cart_items::store);
     route.patch("/cart/items/{cart_item}", cart_items::update);
     route.delete("/cart/items/{cart_item}", cart_items::destroy);
@@ -43,16 +42,22 @@ pub fn routes(route: &mut Router) {
     route.delete("/cart/promotion", cart_promotions::destroy);
     route.post("/cart/order-items/{id}", cart_order_items::store);
     route.get("/print-images/{id}", print_images::show);
-    route.get("/checkout", checkouts::create);
     route
         .post("/checkout", checkouts::store)
         .middleware(Throttle::per(20, 15.minutes()).bucket("checkout"));
-    route.get("/order-confirmation", order_confirmations::show);
-    route.get("/orders", orders::index);
     route
         .post("/orders/{id}/payment", order_payments::store)
         .middleware(Throttle::per(20, 15.minutes()).bucket("order-payment"));
     route.get("/order/{token}", order_links::show);
+
+    // A cart, a checkout and an order name what a customer buys and, from the checkout on, where
+    // they live; no cache may keep them.
+    route.middleware(CacheHeaders::new().no_store()).group(|route| {
+        route.get("/cart", carts::show);
+        route.get("/checkout", checkouts::create);
+        route.get("/order-confirmation", order_confirmations::show);
+        route.get("/orders", orders::index);
+    });
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/login", session::create);
@@ -176,20 +181,23 @@ pub fn routes(route: &mut Router) {
         route.post("/mug-variant-example-images", mug_variant_example_images::store);
         resource!(spod_articles);
         route.put("/spod-articles/{spod_article}/position", spod_article_positions::update);
-        route.get("/magic-coin-requests", magic_coin_requests::index);
-        route.post(
-            "/magic-coin-requests/{magic_coin_request}/approval",
-            magic_coin_request_approvals::store,
-        );
-        route.post(
-            "/magic-coin-requests/{magic_coin_request}/rejection",
-            magic_coin_request_rejections::store,
-        );
-        route.post("/magic-coin-grants", magic_coin_grants::store);
-        route.delete(
-            "/magic-coin-request-blocks/{magic_coin_request_block}",
-            magic_coin_request_blocks::destroy,
-        );
+        // Requests carry customer e-mails, and a grant spends paid generation budget.
+        route.middleware(CacheHeaders::new().no_store()).group(|route| {
+            route.get("/magic-coin-requests", magic_coin_requests::index);
+            route.post(
+                "/magic-coin-requests/{magic_coin_request}/approval",
+                magic_coin_request_approvals::store,
+            );
+            route.post(
+                "/magic-coin-requests/{magic_coin_request}/rejection",
+                magic_coin_request_rejections::store,
+            );
+            route.post("/magic-coin-grants", magic_coin_grants::store);
+            route.delete(
+                "/magic-coin-request-blocks/{magic_coin_request_block}",
+                magic_coin_request_blocks::destroy,
+            );
+        });
         route
             .post("/background-removals", background_removals::store)
             .middleware(slow());

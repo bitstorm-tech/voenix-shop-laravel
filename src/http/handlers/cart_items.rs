@@ -154,14 +154,36 @@ pub struct Line {
 }
 
 /// Appends the line to the owner's active cart, creating the cart when there is none, in the
-/// caller's transaction.
+/// caller's transaction. A line identical in everything but quantity takes the quantity instead,
+/// capped at what one line may hold rather than refusing the add.
 pub async fn add(owner: &CartOwner, line: Line) -> laravel::Result<()> {
     let cart = Cart::lock_or_create(owner).await?;
+    let mug_variant_id = (line.variant.article_type == ArticleType::Mug).then_some(line.variant.id);
+    let spod_variant_id = (line.variant.article_type == ArticleType::Spod).then_some(line.variant.id);
+    let identical = cart
+        .cart_items()
+        .filter(
+            CartItem::print_image_id.eq(line.print_image_id)
+                & CartItem::price_cents.eq(line.price_cents)
+                & CartItem::prompt_price_cents.eq(line.prompt_price_cents),
+        )
+        .get()
+        .await?
+        .into_iter()
+        .find(|item| {
+            (item.mug_variant_id, item.spod_variant_id, item.prompt_id)
+                == (mug_variant_id, spod_variant_id, line.prompt_id)
+        });
+    if let Some(mut item) = identical {
+        let quantity = (item.quantity + line.quantity).min(CartItem::MAXIMUM_QUANTITY);
+        update!(item { quantity }).await?;
+        return cart.touch().await;
+    }
     let position = cart.cart_items().max(CartItem::position).await?.unwrap_or(0) + 1;
     create!(CartItem {
         cart_id: cart.id,
-        mug_variant_id: (line.variant.article_type == ArticleType::Mug).then_some(line.variant.id),
-        spod_variant_id: (line.variant.article_type == ArticleType::Spod).then_some(line.variant.id),
+        mug_variant_id,
+        spod_variant_id,
         quantity: line.quantity,
         price_cents: line.price_cents,
         prompt_id: line.prompt_id,

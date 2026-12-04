@@ -35,7 +35,9 @@ pub enum Started {
 /// submitted again; a retry, whose cart is already closed, keeps the order pending and only gives
 /// back a hold it took now.
 pub async fn start(order_id: i64, cancel_on_failure: bool) -> laravel::Result<Started> {
-    db::transaction(async |_| {
+    // Set once Mollie created a payment, so a failure up to and including the commit cancels it...
+    let mut created_id = None;
+    let started = db::transaction(async |_| {
         let Some(order) = Order::lock(order_id).await? else {
             return Ok(Started::NotStarted);
         };
@@ -63,20 +65,24 @@ pub async fn start(order_id: i64, cancel_on_failure: bool) -> laravel::Result<St
             }
             return Ok(Started::NotStarted);
         };
+        created_id = Some(created.id.clone());
         let checkout_url = created.checkout_url.clone().unwrap_or_default();
-        if let Err(error) = store(&order, &created, &checkout_url).await {
-            if !mollie::cancel(&created.id).await {
-                tracing::warn!(
-                    order_id,
-                    "An unused payment could not be cancelled at Mollie: it may stay open"
-                );
-            }
-            return Err(error);
-        }
+        store(&order, &created, &checkout_url).await?;
 
         Ok(Started::CheckoutUrl(checkout_url))
     })
-    .await
+    .await;
+    if let (Err(error), Some(created_id)) = (&started, &created_id)
+        && !error.is::<db::AfterCommitError>()
+        && !mollie::cancel(created_id).await
+    {
+        tracing::warn!(
+            order_id,
+            "An unused payment could not be cancelled at Mollie: it may stay open"
+        );
+    }
+
+    started
 }
 
 async fn store(order: &Order, created: &MolliePayment, checkout_url: &str) -> laravel::Result<()> {

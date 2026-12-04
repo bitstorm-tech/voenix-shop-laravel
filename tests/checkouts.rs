@@ -4,6 +4,7 @@ use app::models::{
     OrderStatus, Payment, PaymentStatus, Price, Promotion, PromotionRedemption, PromotionReservation, SpodArticle,
     SpodVariant, User,
 };
+use laravel::http::Method;
 use laravel::http::client::{self, Attachment};
 use laravel::mail;
 use laravel::model::create;
@@ -210,6 +211,49 @@ async fn a_free_order_is_paid_without_mollie(app: Application) -> laravel::Resul
             html.contains("White") && html.contains("19,90 €") && html.contains("Gesamtbetrag: 0,00 €")
         })
     });
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn no_cache_keeps_a_customers_cart_checkout_or_orders(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("local")?;
+    let cart = guest_cart(&app, &mug_on_sale(1990).await?, 1).await;
+
+    for page in ["/cart", "/checkout", "/orders", "/order-confirmation?orderId=1"] {
+        app.get(page)
+            .with_cookies_from(&cart)
+            .await
+            .assert_ok()
+            .assert_header("cache-control", "no-store");
+    }
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_mollie)]
+async fn a_payment_the_shop_cannot_record_is_cancelled_at_mollie(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("local")?;
+    let _mail = mail::fake();
+    germany().await?;
+    let variant = mug_on_sale(1990).await?;
+    create!(Payment::factory() { mollie_payment_id: "tr_taken" }).await?;
+    let cart = guest_cart(&app, &variant, 1).await;
+    let http = client::fake()
+        .prevent_stray_requests()
+        .with("api.mollie.com/v2/payments/tr_taken", client::response().status(204))
+        .with(
+            "api.mollie.com/v2/payments",
+            mollie_payment("tr_taken", "open", "24.80"),
+        );
+
+    app.post("/checkout")
+        .with_cookies_from(&cart)
+        .json(checkout_body())
+        .await;
+
+    http.assert_sent(|request| request.method() == Method::DELETE && request.url().ends_with("/v2/payments/tr_taken"));
+    assert_eq!(Payment::query().count().await?, 1);
 
     Ok(())
 }

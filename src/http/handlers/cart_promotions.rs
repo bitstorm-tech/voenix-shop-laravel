@@ -4,7 +4,7 @@ use laravel::model::update;
 use laravel::prelude::*;
 use laravel::validation::{ValidRequest, invalid};
 
-use crate::models::{Cart, CartOwner, Promotion, User};
+use crate::models::{Cart, CartOwner, Promotion, PromotionReservation, User};
 use crate::support::guest::GuestToken;
 
 #[laravel::input]
@@ -31,6 +31,8 @@ pub async fn store(auth: Auth<User>, input: ValidRequest<PromotionCode>) -> lara
     Ok(Redirect::back())
 }
 
+/// Also gives back the hold a checkout without an order left on the cart: reservations never
+/// expire, so nothing else would free that capacity.
 pub async fn destroy(auth: Auth<User>, request: Request) -> laravel::Result<Redirect> {
     let owner = GuestToken::of(&request).cart_owner(auth.id().await?);
 
@@ -43,6 +45,9 @@ async fn set_promotion(owner: &CartOwner, promotion_id: Option<i64>) -> laravel:
     db::transaction(async |_| {
         let mut cart = Cart::lock_active(owner).await?.ok_or_else(|| laravel::abort(404))?;
         update!(cart { promotion_id }).await?;
+        if promotion_id.is_none() {
+            PromotionReservation::release(cart.id).await?;
+        }
 
         Ok(())
     })

@@ -1,6 +1,6 @@
 use app::models::{
-    ArticleCategory, Cart, CartItem, Mug, MugVariant, Price, PrintImage, Promotion, PromotionRedemption, Prompt,
-    SpodAppearance, SpodArticle, SpodVariant, User,
+    ArticleCategory, Cart, CartItem, Mug, MugVariant, Price, PrintImage, Promotion, PromotionRedemption,
+    PromotionReservation, Prompt, SpodAppearance, SpodArticle, SpodVariant, User,
 };
 use laravel::http::client::Attachment;
 use laravel::model::{create, update};
@@ -254,6 +254,36 @@ async fn a_promotion_code_discounts_the_cart(app: Application) -> laravel::Resul
         .assert_redirect();
     let cart = Cart::query().first().await?.ok_or_else(|| laravel::abort(404))?;
     assert_eq!(cart.promotion_id, None);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn removing_the_code_frees_the_hold_an_abandoned_checkout_left(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("local")?;
+    let variant = mug_variant_on_sale(2000).await?;
+    let added = guest_with_a_line(&app, &variant).await;
+    let promotion = create!(Promotion::factory() { coupon_code: "ONCE", usage_limit_total: 1 }).await?;
+    app.post("/cart/promotion")
+        .with_cookies_from(&added)
+        .form([("promotion_code", "ONCE")])
+        .await
+        .assert_redirect();
+    let cart = Cart::query().first().await?.ok_or_else(|| laravel::abort(404))?;
+    create!(PromotionReservation {
+        promotion_id: promotion.id,
+        cart_id: cart.id,
+        user_id: None,
+        created_at: laravel::now(),
+    })
+    .await?;
+
+    app.delete("/cart/promotion")
+        .with_cookies_from(&added)
+        .await
+        .assert_redirect();
+
+    assert_eq!(PromotionReservation::query().count().await?, 0);
 
     Ok(())
 }

@@ -45,7 +45,9 @@ pub async fn store(Authenticated(user): Authenticated<User>) -> laravel::Result<
         Err(error) => return Err(error),
     };
 
-    Ok((status, Json(json!({ "status": state }))).into_response())
+    Ok((status, Json(json!({ "status": state })))
+        .with_header("cache-control", "no-store")
+        .into_response())
 }
 
 async fn alert_operations(request: &MagicCoinRequest, user: &User) -> laravel::Result<()> {

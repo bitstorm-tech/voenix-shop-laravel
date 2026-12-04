@@ -35,7 +35,7 @@ Gearbeitet wird in den Paketen 1 bis 14 dieser Tabelle, nicht Punkt für Punkt. 
 |:-:|---|---|---|---|
 | ✅ | 1 | Sofort-Fixes | 1, 2, 3 | Punkt 1: Joe hängt das Volume um |
 | ✅ | 2 | SPOD-Lagerbestand | 4 | — |
-| ⬜ | 3 | Bestellung und Zahlung | 16, 17, 18, 19 | — |
+| ✅ | 3 | Bestellung und Zahlung | 16, 17, 18, 19 | — |
 | ⬜ | 4 | Daten und Constraints | 31, 32, 33, 34, 56 | eine gemeinsame Migration für 32 bis 34 |
 | ⬜ | 5 | SPOD-Sync | 25, 26, 27, 28, 29, 30 | — |
 | ⬜ | 6 | Accounts | 20, 22, 24 | — |
@@ -197,21 +197,22 @@ Keinem Paket zugeordnet, weil entfallen: 11, 15, 21, 23.
 
 ### Bestellung und Zahlung
 
-- [ ] **16 · Coupon entfernen gibt die Reservierung frei (S)**
+- [x] **16 · Coupon entfernen gibt die Reservierung frei (S)**
   - **Quelle:** `Q:backend/src/modules/cart/repository.ts:192-197`.
   - **Ziel:** `src/http/handlers/cart_promotions.rs:33-50`; `PromotionReservation::release` existiert.
   - **Fertig wenn:** Test: Eine Reservierung, die ein abgebrochener Checkout auf dem Warenkorb ließ, ist nach dem Entfernen des Codes frei.
 
-- [ ] **17 · Identische Warenkorbzeilen zusammenführen (S)**
+- [x] **17 · Identische Warenkorbzeilen zusammenführen (S)**
   - **Quelle:** `Q:backend/src/modules/cart/repository.ts:361-407` (gleicher Artikel, Variante, beide Preise, Prompt und Bild; Obergrenze 99).
   - **Ziel:** `src/http/handlers/cart_items.rs:158-174`. Sichtbar nur beim Nachbestellen.
   - **Fertig wenn:** Test: Dieselbe Bestellzeile zweimal nachbestellt ergibt eine Zeile mit Menge 2.
 
-- [ ] **18 · Mollie-Zahlung nach gescheitertem Commit stornieren (S) — Erst nachweisen**
+- [x] **18 · Mollie-Zahlung nach gescheitertem Commit stornieren (S) — Erst nachweisen**
   - **Quelle:** `Q:backend/src/modules/order/payment/service.ts:377-380` (das Stornieren umschließt die ganze Transaktion).
   - **Ziel:** `src/support/payments.rs:66-75` storniert nur, wenn das Speichern scheitert.
+  - **Erledigt:** Im Test nicht nachweisbar, weil jeder Test in einer nie committeten Transaktion läuft und `db::transaction` dort ein Savepoint ist. Der Storno umschließt trotzdem wie in der Quelle die ganze Transaktion (außer bei `AfterCommitError`, dann ist der Commit durch). Der Test `a_payment_the_shop_cannot_record_is_cancelled_at_mollie` deckt den Pfad über einen scheiternden Insert ab.
 
-- [ ] **19 · `no-store` auf Kundenseiten und Magic-Coins-Admin (S)**
+- [x] **19 · `no-store` auf Kundenseiten und Magic-Coins-Admin (S)**
   - **Quelle:** `Q:backend/src/modules/cart/routes.ts:91`, `Q:backend/src/modules/checkout/routes.ts:96,110`, `Q:backend/src/modules/order/routes.ts:15`, `Q:backend/src/modules/generator/routes.ts:24-27,190`.
   - **Ziel:** `/cart`, `/checkout`, `/orders`, `/order-confirmation`, `POST /magic-coin-request` und die Magic-Coins-Admin-Routen in `src/routes/web.rs`, mit `CacheHeaders::new().no_store()` wie in den bestehenden Gruppen. Vorher prüfen, ob das Framework für Inertia-Antworten schon einen Standard setzt.
 
