@@ -14,6 +14,7 @@ Die TypeScript-Version ist live und hat echte Bestellungen und Kunden. Die Porti
 - **Entscheidung nötig:** Punkt überspringen, bis Joe entschieden hat. Die Fragen stehen gesammelt am Ende.
 - **Erst nachweisen:** zuerst einen Test schreiben, der das Problem zeigt. Schlägt er nicht fehl, den Punkt mit dem Vermerk „kein Handlungsbedarf" abhaken und den Test behalten.
 - **Architektur:** Das Ziel ist Inertia. Fähigkeiten portieren, keine JSON-API nachbauen. Fehlercodes der Quelle werden zu Validierungsfehlern oder Flash-Meldungen.
+- **Idiomatisch statt übersetzt:** Die Quelle gibt das Verhalten vor, nicht den Aufbau. Umgesetzt wird mit den Mitteln des Frameworks und im Stil des bestehenden Codes: ressourcenorientierte Handler, `Valid<T>`, Policies, Scheduler, Storage, Cache. Die TypeScript-Struktur aus Repositories, Services und Workern wird nicht nachgebaut. Ein „Vorschlag" in einem Punkt ist ein Ausgangspunkt; bietet das Framework etwas Passenderes, gilt das.
 - **Migrationen:** nur vorwärts, also immer eine neue Datei unter `database/migrations/`.
 - **Fertig heißt:** Akzeptanzkriterien erfüllt, ein Feature-Test in `tests/` deckt das Verhalten ab, und diese Befehle laufen grün: `cargo test`, `cargo clippy --all-targets`, `npm run types:check`, `npm run check`. Danach die Checkbox abhaken.
 - Löst ein Punkt einen `shortcut:`-Kommentar auf, den Kommentar entfernen.
