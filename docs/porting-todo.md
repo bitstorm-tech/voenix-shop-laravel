@@ -4,6 +4,8 @@ Stand 2026-12-04. Verglichen wurden die Quelle bei `d1133b0f` und dieses Repo be
 
 Alle Befunde stammen aus Code-Lektüre, nichts wurde ausgeführt. Punkte mit **Erst nachweisen** sind begründete Vermutungen.
 
+Die TypeScript-Version ist live und hat echte Bestellungen und Kunden. Die Portierung ist noch nicht live.
+
 ## So wird die Liste abgearbeitet
 
 - **Quelle (Referenz):** `/home/joe/projects/voenix/voenix-shop-kotlin`, hier mit `Q:` abgekürzt. Trotz des Namens TypeScript: Backend in `Q:backend/src/modules/<modul>`, Frontend in `Q:frontend/src`. Die Begründungen stehen in `Q:docs/dev/backend/packages/*.md`. `Q:.worktrees/` ignorieren.
@@ -25,24 +27,26 @@ Gearbeitet wird in Paketen, nicht Punkt für Punkt. Ein Paket ist eine frische A
 - **Direkt auf `main`:** keine Branches und keine Pull Requests, solange der Shop nicht live ist.
 - **Nacheinander:** ein Paket nach dem anderen. Fast alles berührt `src/routes/web.rs`.
 - **Auftrag an die Sitzung:** „Arbeite Paket N aus `docs/porting-todo.md` ab." Die Punkte eines Pakets in der genannten Reihenfolge erledigen.
-- **Review:** Die Pakete 1, 2, 3, 6 und 8 betreffen Geld oder Sicherheit und bekommen vor dem Push ein Code-Review. Beim Rest reicht Joes Blick auf den Diff.
+- **Review:** Die Pakete 1, 2, 3, 6, 8, 13 und 14 betreffen Geld, Sicherheit oder Kundendaten und bekommen vor dem Push ein Code-Review. Beim Rest reicht Joes Blick auf den Diff.
 
 | Paket | Inhalt | Punkte | Voraussetzung |
 |---|---|---|---|
 | 1 | Sofort-Fixes | 1, 2, 3 | Punkt 1: Joe hängt das Volume um |
 | 2 | SPOD-Lagerbestand | 4 | — |
 | 3 | Bestellung und Zahlung | 16, 17, 18, 19 | — |
-| 4 | Daten und Constraints | 31, 32, 33, 34 | eine gemeinsame Migration |
+| 4 | Daten und Constraints | 31, 32, 33, 34, 56 | eine gemeinsame Migration für 32 bis 34 |
 | 5 | SPOD-Sync | 25, 26, 27, 28, 29, 30 | — |
-| 6 | Accounts | 20, 22, 24, dann 21 und 23 | 21 nach E3, 23 nach E4 |
+| 6 | Accounts | 20, 22, 24 | — |
 | 7 | Statische Seiten | 5, 6, 13, 14 | 13 und 14 nach 5 |
 | 8 | Rechnung | 7 | — |
-| 9 | Admin-PDFs und Mail-Zustellung | 9, 10 | 10 nach E8 |
-| 10 | Plattform | 38, 39, 40, 41, 42, 43, 44 | 38 und 41 teils nach E4 |
+| 9 | Admin-PDFs und Mail-Outbox | 9, 10 | — |
+| 10 | Plattform | 38, 39, 40, 41, 42, 43, 44 | — |
 | 11 | UI-Kleinkram | 45 bis 55 | — |
-| 12 | Bilder | 8, 35, 36, 37 | nach E5; mit Derivat-Cache muss Punkt 8 auch die Verkleinerungen löschen |
+| 12 | Bilder | 36, 35, 37, 8 | in dieser Reihenfolge; Punkt 8 baut auf dem Derivat-Cache aus 35 auf |
+| 13 | Access-Tokens und MCP | 12 | nach Paket 12, weil die verwaisten Bilder token-offen sind |
+| 14 | Datenübernahme | 58, 57 | zuletzt, wenn das Zielschema steht |
 
-Keinem Paket zugeordnet: 11 (entfällt), 12 (erst nach E1), 15 (erst nach E2).
+Keinem Paket zugeordnet, weil entfallen: 11, 15, 21, 23.
 
 ---
 
@@ -115,7 +119,8 @@ Keinem Paket zugeordnet: 11 (entfällt), 12 (erst nach E1), 15 (erst nach E2).
     - Verwaist = Datei, die keine Referenz nennt und die mindestens 7 Tage alt ist.
     - Durchsucht werden der ganze öffentliche Speicher und im privaten nur `print-images/`. Nie gelistet: Symlinks, Pfade mit einem Segment, das mit `.` beginnt, andere Endungen als jpg, jpeg, png, webp.
     - Referenzen öffentlich: Beispielbilder von Subkategorien, Tassenvarianten und Prompts, SPOD-Bilder und SPOD-Größentabellen. Referenzen privat: `print_images`, die irgendeine Warenkorb- oder Bestellzeile nennt.
-    - Löschen prüft jede Datei erneut. Bei privaten Bildern wird zuerst die `print_images`-Zeile gelöscht; scheitert das am Fremdschlüssel, bleibt die Datei. Antwort: gelöschte und behaltene Dateien.
+    - Löschen prüft jede Datei erneut. Bei privaten Bildern wird zuerst die `print_images`-Zeile gelöscht; scheitert das am Fremdschlüssel, bleibt die Datei. Danach verschwinden das Original und alle Verkleinerungen aus dem Derivat-Cache (Punkt 35). Antwort: gelöschte und behaltene Dateien.
+    - Vorschau in der Liste über die Bildrouten aus Punkt 35 (Breite 400, Link auf 1600); private Bilder sind dort nur für Admins lesbar.
     - Seite: zwei Abschnitte (Kundenbilder, sonstige Bilder), je Anzahl und Gesamtgröße, „Alle löschen" je Abschnitt, Einzel-Löschen, Bestätigungsdialog, Hinweis auf behaltene Dateien.
   - **Ziel:** Ordner-Konstanten in `src/models/{article_subcategory,mug_variant,spod_article,prompt,print_image}.rs`, Navigation in `resources/js/components/admin/adminNavigation.ts`, `ConfirmDeleteDialog` und `AdminPageHeader` sind vorhanden.
   - **Fertig wenn:** Tests decken ab: junge Datei wird nicht gelistet, referenzierte nicht gelöscht, verwaiste gelöscht samt Zeile.
@@ -127,25 +132,48 @@ Keinem Paket zugeordnet: 11 (entfällt), 12 (erst nach E1), 15 (erst nach E2).
   - **Ziel:** `pdf::render` in `src/support/production/pdf.rs:72` existiert und hat bisher nur einen Aufrufer.
   - **Fertig wenn:** Test lädt das PDF einer bezahlten Bestellung je Lieferant und sieht die Meldung bei fehlendem Bild.
 
-- [ ] **10 · Mail-Zustellung sichtbar und robust machen (M)**
-  - **Problem:** Eine endgültig gescheiterte Mail liegt nur in `failed_jobs`. Die Bestell-Timeline zeigt keine Mails. Wiederholt wird dreimal (10 s, 60 s); ein kurzer Sweego-Ausfall verliert Mails.
-  - **Quelle:** `Q:backend/src/modules/email/outbox.ts:36-114`, `Q:backend/src/modules/email/worker.ts:11-33,87-123`, `Q:backend/src/modules/operations/repository.ts:19-24`, `Q:frontend/src/views/admin/OrderTimelineView.vue:163-196`.
+- [ ] **10 · Mail-Outbox: Zustellung abgesichert, sichtbar und robust (M–L)**
+  - **Problem:**
+    - Das Framework reiht eine Mail erst nach dem Commit in die Queue ein. Scheitert das Einreihen, bleibt die Geschäftsänderung ohne Mail bestehen (Framework-Doku `queues.md`, „Database transactions").
+    - Eine endgültig gescheiterte Mail liegt nur in `failed_jobs`. Die Bestell-Timeline zeigt keine Mails.
+    - Wiederholt wird dreimal (10 s, 60 s); ein kurzer Sweego-Ausfall verliert Mails.
+  - **Entschieden (E8):** absichern.
+  - **Quelle:** `Q:backend/src/modules/email/outbox.ts:36-114`, `Q:backend/src/modules/email/worker.ts:11-33,87-123`, `Q:backend/src/modules/operations/repository.ts:19-24`, `Q:frontend/src/views/admin/OrderTimelineView.vue:163-196`, `Q:docs/dev/backend/packages/email-package.md`.
   - **Regeln der Quelle:**
+    - Die Mail-Zeile wird in derselben Transaktion geschrieben wie die Geschäftsänderung (bezahlt, versendet, Alarm markiert). Ein Rollback verwirft sie.
     - Finding `EMAIL_STALLED`: ungesendet seit über 1 h oder nach 3 Versuchen. Finding `EMAIL_FAILED_PERMANENTLY`: 7 Tage sichtbar. Beide gehen in die Operations-Mail, außer die hängende Mail ist selbst eine Operations-Mail.
     - Timeline je Bestellung: Art, Empfänger, eingereiht, gesendet, Versuche, Fehlercode.
     - 10 Versuche mit wachsendem Abstand (1, 2, 4 … 60 min, etwa 4 h). Ein endgültiger 4xx-Fehler beendet sofort.
-  - **Vorschlag:** eigene kleine Tabelle als Mail-Protokoll (Art, Empfänger, `order_id`, eingereiht, gesendet, Versuche, Fehlercode), weil die Framework-Queue gesendete Jobs löscht. Die Enum-Checks in `operations_findings` per Migration um die zwei Arten und den Subjekttyp `EMAIL` erweitern.
-  - **Ziel:** `src/models/operations_finding.rs:15-28`, `src/support/operations.rs:17-25`, `src/support/orders.rs:150-158`, `src/mail.rs`, `resources/js/pages/Admin/Orders/Show.vue`.
-  - **Fertig wenn:** Tests decken ab: gescheiterte Mail erzeugt ein Finding, Timeline listet die Mails der Bestellung, Wiederholungen folgen dem Plan der Quelle.
+  - **Soll:**
+    - Eine Outbox-Tabelle: Art, Empfänger, `order_id`, gerenderter Inhalt, eingereiht, gesendet, Versuche, nächster Versuch, endgültig gescheitert, Fehlercode.
+    - Mails, die an eine Geschäftstransaktion gebunden sind, werden als Zeile in dieser Transaktion geschrieben statt per `mail::to(..).queue(..)`: Bestellbestätigung, Versandmail, Produzenten-Mail, SPOD-Alarm, Operations-Alarm, Magic-Coins-Mails. Account-Mails dürfen auf der Framework-Queue bleiben.
+    - Ein Scheduler-Task sendet offene Zeilen nach dem Plan der Quelle. Findings und Timeline lesen aus der Tabelle.
+    - Die Enum-Checks in `operations_findings` per Migration um die zwei Arten und den Subjekttyp `EMAIL` erweitern.
+  - **Achtung:** Der gespeicherte Inhalt kann Links mit Token enthalten. Verschlüsselt ablegen oder nach dem Senden leeren.
+  - **Ziel:** alle Aufrufe von `mail::to(` in `src`, `src/mail.rs`, `src/console/mod.rs`, `src/models/operations_finding.rs:15-28`, `src/support/operations.rs:17-25`, `src/support/orders.rs:150-158`, `resources/js/pages/Admin/Orders/Show.vue`.
+  - **Fertig wenn:** Tests decken ab: Ein Rollback verwirft die Mail. Eine committete, ungesendete Mail geht beim nächsten Lauf raus. Eine gescheiterte Mail erzeugt ein Finding. Die Timeline listet die Mails der Bestellung. Wiederholungen folgen dem Plan der Quelle.
 
 - [x] **11 · PWA — entfällt**
   - Die Quelle entfernt die PWA (Entscheidung von Joe am 2026-12-04; der PR dazu war da noch offen, auf `main` steht der PWA-Code also eventuell noch). Nicht portieren.
   - Die ungenutzten Texte `pwaUpdate.*` und `pwaInstall.*` in `resources/js/i18n/locales/` können mit Punkt 43 entfernt werden.
 
-- [ ] **12 · Access-Tokens und MCP-Endpunkt (L) — Entscheidung nötig (E1)**
-  - **Quelle:** `Q:backend/migrations/V38__create_access_tokens.sql`, `Q:backend/src/modules/account/routes.ts:412-442`, `Q:backend/src/platform/auth/auth.ts:126-137,277-291`, `Q:backend/src/modules/mcp/`, `Q:frontend/src/views/admin/AccessTokensView.vue`, `Q:docs/dev/backend/packages/mcp-package.md`.
-  - **Regeln der Quelle:** Token `vnx_…`, nur der SHA-256 wird gespeichert, Klartext einmalig beim Anlegen. Kein Ablauf, Löschen widerruft. Ein Token öffnet die Stammdaten-Admin-Routen und `/api/mcp`, aber nie Bestellungen, Produktion oder die Token-Verwaltung selbst. Der MCP-Server bietet drei Werkzeuge (`admin_endpoints`, `admin_read`, `admin_write`), die an die JSON-Admin-API weiterreichen.
-  - **Hindernis:** Das Ziel hat keine JSON-Admin-API, an die weitergereicht werden könnte.
+- [ ] **12 · Access-Tokens und MCP-Endpunkt (L)**
+  - **Entschieden (E1):** portieren.
+  - **Quelle:** `Q:backend/migrations/V38__create_access_tokens.sql`, `Q:backend/src/modules/account/routes.ts:412-442`, `Q:backend/src/modules/account/repository.ts:456-536`, `Q:backend/src/platform/auth/auth.ts:126-137,277-291`, `Q:backend/src/modules/mcp/`, `Q:frontend/src/views/admin/AccessTokensView.vue`, `Q:docs/dev/backend/packages/mcp-package.md`.
+  - **Regeln der Quelle:**
+    - Token `vnx_…`; gespeichert wird nur der SHA-256, der Klartext erscheint einmalig beim Anlegen. Kein Ablauf, Löschen widerruft. `last_used_at` höchstens einmal pro Minute.
+    - Ein Bearer-Header entscheidet allein: ungültig 401, kein Admin 403, gültig ohne CSRF.
+    - Token-offen: Tassen, Artikelkategorien und -subkategorien, SPOD-Artikel, Länder, Prompts, Preise, MwSt., Promotions, Lieferanten, verwaiste Bilder, Operations-Findings.
+    - Nur mit Session: Bestellungen, Produktion, Produktionsziele, SPOD-Simulation, Lieferanten-Logins, Magic Coins, Hintergrundentfernung, private Bilder und die Token-Verwaltung selbst.
+    - `/api/mcp`: zustandslos, verlangt ein Token (eine Session allein reicht nicht) und lehnt eine fremde `Origin` mit 403 ab. Drei Werkzeuge: `admin_endpoints(path?)`, `admin_read(path)`, `admin_write(method, path, body?)`. Antworten als `HTTP <status>` plus Body; eine Logzeile pro Aufruf ohne Token.
+    - Admin-Seite: Namensfeld, einmalige Token-Karte mit Kopieren, fertiger `claude mcp add`-Befehl, Tabelle mit Name, Ersteller, angelegt, zuletzt benutzt, Widerrufen mit Bestätigung.
+  - **Hindernis:** Das Ziel hat keine JSON-Admin-API, an die die Werkzeuge weiterreichen könnten.
+  - **Vorschlag:**
+    - Token-Prüfung als `RequestGuard` (Framework-Doku `authentication.md`, Abschnitt zu API-Tokens).
+    - Die Werkzeuge reichen in-process an die bestehenden Admin-Routen weiter: Lesen über die Inertia-JSON-Antwort (`X-Inertia`-Header liefert Komponente und Props), Schreiben als JSON-Anfrage an dieselben Handler.
+    - Vor der Umsetzung klären: wie das Framework Validierungsfehler und Redirects für solche Anfragen beantwortet, und wie Token-Anfragen von der CSRF-Prüfung ausgenommen werden.
+    - Das Framework bringt kein MCP mit. Der Endpunkt spricht JSON-RPC mit `initialize`, `tools/list` und `tools/call`.
+  - **Fertig wenn:** Tests decken ab: ungültiges Token 401; Nicht-Admin 403; ein Token kann keine Tokens anlegen oder widerrufen und erreicht keine Bestellrouten; fremde `Origin` 403; `admin_read` liefert die Länderliste; `admin_write` legt ein Land an.
 
 - [ ] **13 · Alte WordPress-Weiterleitungen (S)** — nach Punkt 5
   - **Quelle:** `Q:backend/src/platform/http/legacy-redirects.ts:12-44`.
@@ -157,9 +185,9 @@ Keinem Paket zugeordnet: 11 (entfällt), 12 (erst nach E1), 15 (erst nach E2).
   - **Soll:** Dateien nach `public/` übernehmen, Meta-Description, Open-Graph-Tags und Icon in `resources/views/app.html`.
   - **Fertig wenn:** `/robots.txt`, `/sitemap.xml` und `/favicon.svg` antworten 200 und die Sitemap nur existierende Seiten nennt.
 
-- [ ] **15 · Kampagnenseite `/royal-dog` (M) — Entscheidung nötig (E2)**
-  - **Quelle:** `Q:frontend/src/views/shop/RoyalDogView.vue`, `Q:frontend/src/components/shop/landing/royaldog/`, `Q:frontend/src/stores/shop/campaign.ts`, `Q:docs/dev/frontend/campaign-landing-pages.md`.
-  - **Soll:** Seite mit Vorher/Nachher-Regler, Schritten, Galerie und Sprung in `/wizard?start=upload&promptId=…`. Wer auf einer Kampagnenseite einsteigt, bekommt für den Besuch das Header-Logo auf diese Seite gelegt (`sessionStorage['voenix.campaign-home']`). Der Wizard versteht `start` und `promptId` bereits.
+- [x] **15 · Kampagnenseite `/royal-dog` — entfällt**
+  - Entschieden (E2): nicht portieren. Das gilt auch für das Kampagnen-Ziel des Header-Logos (`Q:frontend/src/stores/shop/campaign.ts`).
+  - Die ungenutzten Texte `royalDog.*` können mit Punkt 43 entfernt werden.
 
 ---
 
@@ -193,9 +221,8 @@ Keinem Paket zugeordnet: 11 (entfällt), 12 (erst nach E1), 15 (erst nach E2).
   - **Soll:** Nur Pfade innerhalb des Shops annehmen, keine fremden Adressen.
   - **Fertig wenn:** Tests: Login mit `redirect=/wizard` landet dort; eine fremde Adresse wird ignoriert.
 
-- [ ] **21 · Lebensdauer von Reset- und Einladungslinks (M) — Entscheidung nötig (E3)**
-  - **Quelle:** 24 h für alle Links (`Q:backend/src/modules/account/service.ts:71`).
-  - **Ziel:** 60 min, fest im Framework. Die Mailtexte sind schon angepasst. Ein eingeladener Lieferant, der die Mail am nächsten Tag öffnet, muss über „Passwort vergessen" gehen (`src/http/handlers/admin/supplier_logins.rs:63-74`).
+- [x] **21 · Lebensdauer von Reset- und Einladungslinks — entfällt**
+  - Entschieden (E3): 60 min reichen. Die Quelle nutzt 24 h; die Mailtexte im Ziel nennen bereits 60 min.
 
 - [ ] **22 · Bestätigungslinks einmalig und ersetzbar machen (S–M)**
   - **Problem:** Die Links sind signierte URLs mit 24 h Gültigkeit. Ein älterer Link zur E-Mail-Änderung gilt weiter, nachdem ein neuer angefordert wurde. Die Änderung passiert beim bloßen Öffnen per GET, ein Link-Scanner kann sie auslösen.
@@ -204,9 +231,9 @@ Keinem Paket zugeordnet: 11 (entfällt), 12 (erst nach E1), 15 (erst nach E2).
   - **Vorschlag:** Die gewünschte neue Adresse am Nutzer speichern und den Link dagegen prüfen; GET zeigt eine Bestätigungsseite, erst POST ändert.
   - **Fertig wenn:** Tests: Ein älterer Link wirkt nach einem neueren nicht mehr; ein eingelöster Link wirkt kein zweites Mal; GET ändert nichts.
 
-- [ ] **23 · Client-IP für Rate-Limits nicht fälschbar (S) — Entscheidung nötig (E4)**
-  - **Problem:** `trust_proxies(["*"])` (`src/app.rs:44`) nimmt den ersten Eintrag von `X-Forwarded-For`, also den, den der Client selbst schicken kann. Die Quelle nimmt den letzten (`Q:backend/src/platform/ratelimit/client-ip-rate-limiter.ts:106-121`).
-  - **Soll:** Das Netz des Sliplane-Proxys statt `*` eintragen.
+- [x] **23 · Client-IP für Rate-Limits — kein Handlungsbedarf**
+  - Entschieden (E4): Der Sliplane-Proxy setzt nur die echte IP des Aufrufers; das hat ein früherer Test bestätigt. `trust_proxies(["*"])` in `src/app.rs:44` ist damit richtig.
+  - Der Hinweis in `docs/deployment.md`, das sei ungeprüft, wird mit Punkt 44 korrigiert.
 
 - [ ] **24 · Session-Lebensdauer 24 h (S)**
   - **Quelle:** `Q:backend/src/platform/auth/cookies.ts:7`.
@@ -266,24 +293,46 @@ Keinem Paket zugeordnet: 11 (entfällt), 12 (erst nach E1), 15 (erst nach E2).
   - **Ziel:** `src/support/operations.rs:15,25` (Cache mit 30 Tagen, als `shortcut:` vermerkt).
   - **Soll:** In derselben Transaktion wie die Findings schreiben.
 
+- [ ] **56 · Länder per Migration anlegen (S)**
+  - **Entschieden (E7):** Die Länder kommen aus einer Migration, nicht aus dem Seeder.
+  - **Problem:** Eine migrierte, aber nicht geseedete Datenbank hat kein Versandland. Der Seeder legt außerdem `admin@example.com` mit Standardpasswort an und darf in Produktion nicht laufen.
+  - **Soll:** Eine Migration legt die acht Länder mit den Werten aus `database/seeders/mod.rs:20-29` an (Versandkosten/Freigrenze in Cent: DE 599/5000; FR, IT, ES 799/10000; AT, BE, NL, SE 699/7500). Der Seeder legt keine Länder mehr an und liest Deutschland für die Lieferanten aus der Tabelle.
+  - **Achtung:** Tests, die selbst Länder anlegen, treffen dann auf vorhandene Zeilen (eindeutiger Code).
+  - **Fertig wenn:** Eine frisch migrierte Datenbank ohne Seeder hat acht Versandländer und die Tests sind grün.
+
 ---
 
-## D. Bild-Pipeline — Entscheidung nötig (E5)
+## D. Bild-Pipeline
 
-Die drei Punkte sind im Ziel als bewusst kommentiert („there are no resized variants").
+Entschieden (E5): wie die Quelle, alle drei Punkte. Die Kommentare im Ziel („there are no resized variants") sind damit überholt und werden entfernt. Begründungen der Quelle: `Q:docs/dev/backend/packages/image-package.md`.
 
 - [ ] **35 · Größenvarianten mit Cache (M–L)**
-  - **Quelle:** Feste Breiten 80, 200, 400, 1000, 1600 (alles andere wird 400), Seitenverhältnis bleibt, Ausgabeformat nach Dateiendung. Abgelegt unter `cache/<sichtbarkeit>/<breite>/<pfad>`, gültig solange nicht älter als das Original (`Q:backend/src/modules/image/codec.ts:44-75`, `Q:backend/src/modules/image/service.ts:60-106,171-196`).
+  - **Quelle:** `Q:backend/src/modules/image/codec.ts:44-75`, `Q:backend/src/modules/image/service.ts:60-106,171-196`, `Q:backend/src/modules/image/routes.ts:20-85`, `Q:frontend/src/lib/variantExampleImage.ts:14-29`.
+  - **Regeln der Quelle:**
+    - Feste Breiten 80, 200, 400, 1000, 1600; jede andere Angabe wird 400. Das Seitenverhältnis bleibt. Ausgabeformat nach Dateiendung (JPEG in Qualität 85 auf Weiß, PNG, WebP).
+    - Verkleinerungen liegen unter `cache/<sichtbarkeit>/<breite>/<pfad>` und gelten, solange sie nicht älter sind als das Original. Gleichzeitige Anfragen teilen sich eine Berechnung. Fehlt das Original, ist die Antwort 404, auch wenn eine Verkleinerung im Cache liegt.
+    - Drei Zugänge: öffentliche Bilder für alle, Druckbilder nur für ihren Besitzer, private Bilder nach Dateiname nur für Admins.
+    - Verwendete Breiten: Produktkarten und Warenkorb 400, Neugestaltung aus einer Bestellung 1600.
   - **Ziel:** `/storage/...` und `/print-images/{id}` liefern immer das Original, bis 10 MiB je Thumbnail. Die Helfer ignorieren die Größe: `resources/js/lib/{promptExampleImage,mugVariantExampleImage,articleSubcategoryExampleImage,spodImages}.ts`, `src/http/handlers/print_images.rs:10-17`.
+  - **Soll:** Eigene Bildrouten mit Breite, die Helfer und alle Bild-URLs im Frontend darauf umstellen. Der Cache darf einen Deploy überleben, muss es aber nicht.
+  - **Fertig wenn:** Tests decken ab: Die angefragte Breite kommt in dieser Breite; eine unbekannte Breite wird 400; eine vorhandene Verkleinerung wird wiederverwendet und nach einem neueren Original neu berechnet; fehlendes Original 404; ein fremdes Druckbild 404.
 
 - [ ] **36 · Normalisierung beim Speichern (M)**
-  - **Quelle:** Jeder Upload wird aufrecht gedreht (EXIF) und als `<uuid>.webp` in Qualität 85 gespeichert. Abgelehnt werden: leer, über 10 MiB, über 40 Megapixel, nicht dekodierbar, anderes Format als JPEG/PNG/WebP, angegebenes Format ≠ erkanntes (`Q:backend/src/modules/image/codec.ts:11-14,84-108,158-170`). Dasselbe gilt für fal.ai-Ergebnisse und SPOD-Downloads.
-  - **Ziel:** Bytes werden unverändert gespeichert: `src/support/example_images.rs:6-10`, `src/http/handlers/cart_items.rs:19,60`, `src/support/spod/sync.rs:790-816`, `src/support/fal.rs:96-104,206-214`, `src/http/handlers/generated_images.rs:16`, `src/http/handlers/admin/background_removals.rs:12-27`. Die Produktion dekodiert ohne EXIF (`src/support/production/print_image.rs:38`); ein Hochkant-Foto würde gedreht gedruckt.
-  - **Vor der Umsetzung prüfen:** ob der `image`-Crate WebP verlustbehaftet kodieren kann.
+  - **Quelle:** `Q:backend/src/modules/image/codec.ts:11-14,84-108,114-170`, `Q:backend/src/modules/image/service.ts:123-133`, `Q:backend/src/modules/generator/upload.ts:65-67`, `Q:backend/src/modules/generator/fal.ts:160-164`.
+  - **Regeln der Quelle:**
+    - Jedes gespeicherte Bild wird aufrecht gedreht (EXIF) und als `<uuid>.webp` in Qualität 85 abgelegt.
+    - Abgelehnt werden: leer, über 10 MiB, über 40.000.000 Pixel, nicht vollständig dekodierbar, anderes Format als JPEG, PNG oder WebP, angegebenes Format ungleich erkanntem.
+    - Dieselbe Prüfung ohne Speichern gilt für Bilder, die an fal.ai gehen, für fal.ai-Ergebnisse und für die Hintergrundentfernung. Sie läuft, bevor ein Coin abgebucht wird.
+  - **Ziel:** Bytes werden unverändert gespeichert: `src/support/example_images.rs:6-10`, `src/http/handlers/cart_items.rs:19,60`, `src/support/spod/sync.rs:790-816` (nimmt auch GIF an), `src/support/fal.rs:96-104,206-214`, `src/http/handlers/generated_images.rs:16`, `src/http/handlers/admin/background_removals.rs:12-27`. Die Produktion dekodiert ohne EXIF (`src/support/production/print_image.rs:38`); ein Hochkant-Foto würde gedreht gedruckt.
+  - **Soll:** Eine gemeinsame Funktion für Prüfen und Speichern, an allen genannten Stellen verwendet.
+  - **Vor der Umsetzung prüfen:** ob der `image`-Crate WebP verlustbehaftet und mit Transparenz kodieren kann; SPOD-Motive brauchen Transparenz.
+  - **Fertig wenn:** Tests decken ab: Ein JPEG mit EXIF-Drehung liegt aufrecht vor; eine abgeschnittene Datei, ein Bild über 40 Megapixel und ein falsch deklariertes Format werden abgelehnt; ein abgelehntes Bild kostet keinen Coin.
 
 - [ ] **37 · Cache-Header für ausgelieferte Bilder (S)**
-  - **Quelle:** `Cache-Control: public, max-age=86400`, `ETag`, `Last-Modified`, 304 (`Q:backend/src/modules/image/routes.ts:13-17,138-199`).
-  - **Ziel:** `/storage` sendet nichts davon; `print_images::show` setzt `private, max-age=3600` ohne Validatoren.
+  - **Quelle:** `Q:backend/src/modules/image/routes.ts:13-17,138-199`.
+  - **Regeln der Quelle:** Öffentliche Bilder mit `Cache-Control: public, max-age=86400`, Druckbilder mit `private, max-age=3600`. Beide mit `ETag`, `Last-Modified`, 304 und Teilabrufen.
+  - **Ziel:** `/storage` sendet nichts davon; `print_images::show` setzt `private, max-age=3600` ohne Validatoren. Mit den Routen aus Punkt 35 gehören die Header dorthin.
+  - **Fertig wenn:** Ein Test bekommt mit passendem `If-None-Match` eine 304.
 
 ---
 
@@ -295,7 +344,7 @@ Die drei Punkte sind im Ziel als bewusst kommentiert („there are no resized va
     - `Referrer-Policy: strict-origin-when-cross-origin`, auf `/reset-password/{token}`, `/confirm-email/{user}` und `/confirm-change-email/{user}` stattdessen `no-referrer` (bisher nur `/order/{token}`).
     - `X-Frame-Options: DENY`.
     - CSP: `default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; worker-src 'self' blob:; manifest-src 'self'`. Das Inline-Skript für das Theme in `resources/views/app.html:6-15` braucht eine Nonce oder `'unsafe-inline'`.
-    - HSTS `max-age=31536000; includeSubDomains` und `upgrade-insecure-requests` nur bei HTTPS. Ob der Sliplane-Proxy HSTS schon setzt, ist offen (E4).
+    - HSTS `max-age=31536000; includeSubDomains` und `upgrade-insecure-requests` nur bei HTTPS. Die App setzt beides selbst, wie die Quelle.
   - **Fertig wenn:** Tests prüfen die Header auf einer normalen Seite und `no-referrer` auf den Token-Seiten.
 
 - [ ] **39 · Konfiguration beim Start prüfen (M)**
@@ -317,7 +366,7 @@ Die drei Punkte sind im Ziel als bewusst kommentiert („there are no resized va
 
 - [ ] **41 · Kompression und Cache-Header für Build-Assets (S) — Erst nachweisen**
   - **Quelle:** gzip auf allen Antworten; gehashte `.js`, `.css`, `.woff2` mit `max-age=31536000, public, immutable` (`Q:backend/src/composition.ts:250-276`).
-  - Hängt davon ab, was der Sliplane-Proxy bereits tut (E4).
+  - Zuerst an der laufenden Instanz prüfen, ob der Sliplane-Proxy bereits komprimiert (`Content-Encoding` in der Antwort).
 
 - [ ] **42 · Zeitlimits für Datenbanksitzungen (S) — Erst nachweisen**
   - **Quelle:** `lock_timeout=10s`, `statement_timeout=30s`, Pool 20 (`Q:backend/src/platform/db/database.ts:38-50`).
@@ -326,12 +375,15 @@ Die drei Punkte sind im Ziel als bewusst kommentiert („there are no resized va
   - `example_middleware` (`src/app.rs:39`, `src/http/middleware/mod.rs`), `inspire` (`src/console/mod.rs:10`, `src/console/inspire.rs`), `ExampleEvent` und sein Listener, `example-channel` (`src/routes/channels.rs`).
   - `/api/version` (`src/routes/api.rs:7`), CORS für alle Origins (`src/config/cors.rs`), Fortschrittsbalken-Farbe `#F53003` (`resources/js/app.ts:8`).
   - `APP_NAME=Laravel` in `.env.example` (die Mail-Vorlagen drucken den Namen), `README.md` des Skeletons.
+  - Ungenutzte Texte `pwaUpdate.*`, `pwaInstall.*` und `royalDog.*` in `resources/js/i18n/locales/` (Punkte 11 und 15 entfallen).
 
 - [ ] **44 · `docs/deployment.md` aktualisieren (S)**
   - Der Scheduler-Abschnitt nennt nur den Zahlungsabgleich; er führt auch die ganze Produktion aus (`src/console/mod.rs:18-22`).
   - `PRODUCTION_SPOD_WEBHOOK_SECRET` und `PRODUCTION_SPOD_WEBHOOK_BASE_URL` fehlen im Env-Block.
   - `OPERATIONS_ALERT_EMAIL` ist nur für Magic-Coin-Mails beschrieben.
   - `SENTRY_DSN` ist dokumentiert, wird aber nirgends gelesen.
+  - Der Abschnitt zu `X-Forwarded-For` nennt das Proxy-Verhalten ungeprüft; es ist bestätigt (Punkt 23).
+  - Neu aufnehmen: `APP_KEY` verschlüsselt die SFTP-Passwörter und SPOD-Tokens der Produktionsziele. Den Schlüssel außerhalb von Sliplane sichern; beim Wechsel den alten in `APP_PREVIOUS_KEYS` eintragen.
 
 ---
 
@@ -388,16 +440,48 @@ Die drei Punkte sind im Ziel als bewusst kommentiert („there are no resized va
 
 ---
 
-## Entscheidungen für Joe
+## G. Datenübernahme
 
-| Nr. | Frage | Betrifft |
+- [ ] **58 · Alte Passwörter beim Login akzeptieren (S–M)**
+  - **Entschieden (E10):** Übernommene Kunden melden sich mit ihrem bisherigen Passwort an; niemand muss es neu setzen.
+  - **Quelle:** `Q:backend/src/modules/account/credentials.ts`. Format `v1$<iterationen>$<salt>$<hash>`: PBKDF2-HMAC-SHA256, Salt 16 Bytes, Hash 32 Bytes, beide Base64 ohne Auffüllzeichen. Die Zahl der Iterationen steht im Wert (produktiv 600.000). Ein fehlerhafter oder unbekannter Wert passt nie.
+  - **Ziel:** `src/http/handlers/session.rs` prüft über `auth.validate` nur bcrypt.
+  - **Soll:** Scheitert die normale Prüfung und beginnt der gespeicherte Wert mit `v1$`, das alte Format in konstanter Zeit prüfen. Bei Erfolg das Passwort sofort als bcrypt speichern und normal anmelden. Die Sperre nach Fehlversuchen gilt unverändert.
+  - **Warum nur der Login:** Nach dem Umschalten sind alle abgemeldet. Jeder übernommene Kunde kommt also zuerst durch den Login oder durch „Passwort vergessen"; die Prüfungen des aktuellen Passworts im Profil sehen danach nur noch bcrypt.
+  - **Fertig wenn:** Tests decken ab: Login mit einem alten Hash gelingt und stellt auf bcrypt um; ein falsches Passwort scheitert und zählt als Fehlversuch; ein verstümmelter `v1$`-Wert scheitert ohne Fehler.
+
+- [ ] **57 · Bestandsdaten der TypeScript-Version übernehmen (L)**
+  - **Entschieden (E6):** Die TypeScript-Version ist live; Bestellungen und registrierte Kunden müssen mit.
+  - **Zeitpunkt:** zuletzt, wenn das Zielschema steht. Jede spätere Migration ändert sonst das Importziel.
+  - **Soll:** Ein wiederholbarer Import aus der Quell-Datenbank (Schema `voenix`) in das Zielschema, in einer Transaktion, dazu die Kopie der Bilddateien und eine kurze Umschalt-Anleitung in `docs/deployment.md`. Vorlage für die Tabellengruppen: `Q:scripts/copy-database.sh`.
+  - **Bekannte Unterschiede:**
+    - **IDs:** Quell-IDs unverändert übernehmen und danach die Sequenzen setzen; Bestellnummern bleiben so erhalten. Artikel-IDs sind im Ziel nur je Typ eindeutig: `order_items` braucht `article_type`, `cart_items` die getrennten Spalten `mug_variant_id` und `spod_variant_id`.
+    - **Tabellen:** `value_added_taxes` → `vats`, `magic_coins` → `magic_coin_balances`, `article_mugs` → `mugs`, `article_mug_variants` → `mug_variants`, `article_spod_*` → `spod_*`, `prompt_slot_variant_mappings` → `prompt_prompt_slot_variant`, die drei Tabellen der Produktionsziele → `production_destinations`, `production_jobs.request_id` → `order_id`, `countries.country_code` → `code`.
+    - **Nutzer:** E-Mails klein schreiben. `email_confirmed` → `email_verified_at`. Die Adressspalten → `shipping_address` und `billing_address` (jsonb). `user_roles` → `is_admin`, `is_customer`, `supplier_id`. Den Passwort-Hash unverändert übernehmen; Punkt 58 prüft ihn beim Login.
+    - **Zeiten:** `timestamptz` → `timestamp` ohne Zone, als UTC schreiben. `created_at` und `updated_at` setzen; im Ziel haben sie keinen Standardwert.
+    - **Strengere Regeln im Ziel:** `print_image_id` ist in `cart_items` und `order_items` Pflicht (Quelle erlaubt `NULL`); Ländercode aus zwei Großbuchstaben; Promotions mit Prozent ≤ 100 und `starts_at <= ends_at`.
+    - **Länder:** Punkt 56 legt sie per Migration an; der Import gleicht sie über den Code ab.
+    - **Geheimnisse der Produktionsziele:** in der Quelle mit `PRODUCTION_SECRETS_KEY` verschlüsselt (`enc:v1:`, `Q:backend/src/platform/secret-box.ts`), im Ziel mit `APP_KEY`. Beim Import umschlüsseln oder die wenigen Passwörter und Tokens im Admin neu eintragen.
+    - **Dateien:** Öffentliche Bilder liegen im Ziel in anderen Ordnern (Konstanten in `src/models/{article_subcategory,mug_variant,spod_article,prompt}.rs`), Druckbilder unter `print-images/` auf der privaten Disk.
+    - **Nicht übernehmen:** `email_jobs`, `account_tokens`, `access_tokens` (Tokens neu ausstellen), `schema_migrations`, `operations_last_scan` und die Anker-Tabellen (`article_types`, `article_identities`, `article_variant_identities`, `article_category_ordering`, `prompt_ordering`).
+    - **Gast-Cookies:** Der Cookie heißt im Ziel anders und ist anders verschlüsselt. Gast-Warenkörbe und Gast-Coins sind nach dem Umschalten nicht mehr zuzuordnen; Gast-Bestellungen bleiben über den Link aus der Mail erreichbar.
+    - **Webhooks:** Die Pfade für Mollie (`/api/payments/webhook/{secret}`) und SPOD (`/api/production/webhooks/spod/{secret}`) sind gleich. Mit denselben Secrets und demselben Host bleiben offene Zahlungen und SPOD-Abos gültig.
+    - **Sitzungen:** Alle Kunden sind nach dem Umschalten abgemeldet.
+  - **Fertig wenn:** Ein Probelauf gegen eine Kopie der Produktivdatenbank läuft durch und lässt sich wiederholen. Die Zeilenzahlen je Tabelle stimmen. Eine übernommene Bestellung erscheint im Kundenkonto und im Admin samt Bildern. Ein übernommener Kunde meldet sich mit seinem bisherigen Passwort an (Punkt 58).
+
+---
+
+## Entscheidungen
+
+| Nr. | Frage | Stand |
 |---|---|---|
-| E1 | Sollen Access-Tokens und der MCP-Endpunkt den Port überleben? Wenn ja, braucht es eine JSON-Admin-API oder einen anderen Zuschnitt der Werkzeuge. | 12 |
-| E2 | Wird `/royal-dog` portiert? Die Go-live-Entscheidung C4 versteckt die Seite zum Start. | 15 |
-| E3 | Reichen 60 min für Reset- und Einladungslinks, oder sollen Einladungen wieder 24 h gelten? | 21 |
-| E4 | Was tut der Sliplane-Proxy: Ersetzt er `X-Forwarded-For`, setzt er HSTS, komprimiert er? Aus welchem Netz kommt er? | 23, 38, 41 |
-| E5 | Bild-Pipeline wie in der Quelle (Größenvarianten, WebP, EXIF, 40-Megapixel-Limit) oder bewusst beim Original bleiben? | 35, 36, 37 |
-| E6 | Werden Bestandsdaten übernommen? Es gibt keinen Importweg; alte Passwort-Hashes (PBKDF2) gelten nicht mehr, und Artikel-IDs sind nur noch je Typ eindeutig. | — |
-| E7 | Die acht Länder kommen nur aus dem Seeder, der auch `admin@example.com` mit Standardpasswort anlegt. Sollen die Länder in eine Migration? | 55 |
-| E8 | Mails gehen laut Framework-Doku nach dem Commit in die Queue, nicht in derselben Transaktion. Akzeptieren oder absichern? | 10 |
-| E9 | SFTP-Passwörter und SPOD-Tokens hängen an `APP_KEY`. Ist das Sichern des Schlüssels geregelt? | — |
+| E1 | Access-Tokens und MCP-Endpunkt portieren? | **Ja.** Punkt 12, Paket 13. |
+| E2 | `/royal-dog` portieren? | **Nein.** Punkt 15 entfällt. |
+| E3 | Reichen 60 min für Reset- und Einladungslinks? | **Ja.** Punkt 21 entfällt. |
+| E4 | Was tut der Sliplane-Proxy mit `X-Forwarded-For`? | **Er setzt nur die echte IP des Aufrufers** (früherer Test). Punkt 23 erledigt. HSTS setzt die App selbst (38); Kompression wird an der laufenden Instanz geprüft (41). |
+| E5 | Bild-Pipeline: wie die Quelle (35, 36, 37), nur Normalisierung und Cache-Header (36, 37), oder beim Original bleiben? | **Wie die Quelle.** Punkte 35, 36, 37, Paket 12. |
+| E6 | Werden Bestandsdaten übernommen? | **Ja.** Punkt 57, Paket 14. |
+| E7 | Länder in eine Migration? | **Ja.** Punkt 56. |
+| E8 | Mail-Versand an die Geschäftstransaktion binden? | **Ja, absichern.** Punkt 10 als Outbox. |
+| E9 | Liegt der `APP_KEY` der Produktion an einem zweiten sicheren Ort? Ohne ihn sind die SFTP-Passwörter und SPOD-Tokens der Produktionsziele nicht mehr lesbar. | **Ja**, Joe legt ihn an einem zweiten sicheren Ort ab. Kein Code; die Doku-Zeile kommt mit Punkt 44. |
+| E10 | Alte Passwörter (PBKDF2) beim Login weiter akzeptieren und auf bcrypt umstellen, oder setzen alle übernommenen Kunden ihr Passwort neu? | **Weiter akzeptieren.** Punkt 58. |
