@@ -1,5 +1,5 @@
 //! The partner's stock of the SPOD variants. The scheduler reads every SPOD destination's whole
-//! listing every 15 minutes, and a checkout reads its own lines once more right before it places the
+//! listing every 5 minutes, and a checkout reads its own lines once more right before it places the
 //! order; the catalog then hides and refuses what is sold out. A partner that does not answer
 //! changes nothing, so an outage never empties the shop or blocks a checkout.
 
