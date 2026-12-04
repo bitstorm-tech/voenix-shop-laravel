@@ -8,7 +8,7 @@ Alle Befunde stammen aus Code-Lektüre, nichts wurde ausgeführt. Punkte mit **E
 
 - **Quelle (Referenz):** `/home/joe/projects/voenix/voenix-shop-kotlin`, hier mit `Q:` abgekürzt. Trotz des Namens TypeScript: Backend in `Q:backend/src/modules/<modul>`, Frontend in `Q:frontend/src`. Die Begründungen stehen in `Q:docs/dev/backend/packages/*.md`. `Q:.worktrees/` ignorieren.
 - **Ziel:** dieses Repo. Es gelten `AGENTS.md` und die Skills unter `.agents/skills/`. Framework-APIs nie raten, sondern über die Skill `writing-laravel-rust-apps` in der installierten Doku nachlesen.
-- **Reihenfolge:** von oben nach unten. Die Nummern sind stabil und werden nicht neu vergeben.
+- **Reihenfolge:** nach den Paketen im Abschnitt „Pakete". Die Nummern sind stabil und werden nicht neu vergeben.
 - **Entscheidung nötig:** Punkt überspringen, bis Joe entschieden hat. Die Fragen stehen gesammelt am Ende.
 - **Erst nachweisen:** zuerst einen Test schreiben, der das Problem zeigt. Schlägt er nicht fehl, den Punkt mit dem Vermerk „kein Handlungsbedarf" abhaken und den Test behalten.
 - **Architektur:** Das Ziel ist Inertia. Fähigkeiten portieren, keine JSON-API nachbauen. Fehlercodes der Quelle werden zu Validierungsfehlern oder Flash-Meldungen.
@@ -17,6 +17,32 @@ Alle Befunde stammen aus Code-Lektüre, nichts wurde ausgeführt. Punkte mit **E
 - Löst ein Punkt einen `shortcut:`-Kommentar auf, den Kommentar entfernen.
 
 Größen: S = Stunden, M = etwa ein Tag, L = mehrere Tage.
+
+## Pakete
+
+Gearbeitet wird in Paketen, nicht Punkt für Punkt. Ein Paket ist eine frische Agent-Sitzung.
+
+- **Direkt auf `main`:** keine Branches und keine Pull Requests, solange der Shop nicht live ist.
+- **Nacheinander:** ein Paket nach dem anderen. Fast alles berührt `src/routes/web.rs`.
+- **Auftrag an die Sitzung:** „Arbeite Paket N aus `docs/porting-todo.md` ab." Die Punkte eines Pakets in der genannten Reihenfolge erledigen.
+- **Review:** Die Pakete 1, 2, 3, 6 und 8 betreffen Geld oder Sicherheit und bekommen vor dem Push ein Code-Review. Beim Rest reicht Joes Blick auf den Diff.
+
+| Paket | Inhalt | Punkte | Voraussetzung |
+|---|---|---|---|
+| 1 | Sofort-Fixes | 1, 2, 3 | Punkt 1: Joe hängt das Volume um |
+| 2 | SPOD-Lagerbestand | 4 | — |
+| 3 | Bestellung und Zahlung | 16, 17, 18, 19 | — |
+| 4 | Daten und Constraints | 31, 32, 33, 34 | eine gemeinsame Migration |
+| 5 | SPOD-Sync | 25, 26, 27, 28, 29, 30 | — |
+| 6 | Accounts | 20, 22, 24, dann 21 und 23 | 21 nach E3, 23 nach E4 |
+| 7 | Statische Seiten | 5, 6, 13, 14 | 13 und 14 nach 5 |
+| 8 | Rechnung | 7 | — |
+| 9 | Admin-PDFs und Mail-Zustellung | 9, 10 | 10 nach E8 |
+| 10 | Plattform | 38, 39, 40, 41, 42, 43, 44 | 38 und 41 teils nach E4 |
+| 11 | UI-Kleinkram | 45 bis 55 | — |
+| 12 | Bilder | 8, 35, 36, 37 | nach E5; mit Derivat-Cache muss Punkt 8 auch die Verkleinerungen löschen |
+
+Keinem Paket zugeordnet: 11 (entfällt), 12 (erst nach E1), 15 (erst nach E2).
 
 ---
 
