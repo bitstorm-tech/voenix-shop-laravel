@@ -17,7 +17,7 @@ pub struct SpodVariant {
     pub sku: Option<String>,
     pub is_default: bool,
     pub active: bool,
-    /// The partner's stock; `None` until first read.
+    /// The partner's stock; `None` until first read, which hides the variant like `0`.
     pub spod_stock: Option<i32>,
 
     #[belongs_to]
@@ -27,14 +27,14 @@ pub struct SpodVariant {
 }
 
 impl SpodVariant {
-    /// The variants a customer may see and buy: active, and in stock at the partner or never read.
+    /// The variants a customer may see and buy: active, and in stock at the partner.
     pub fn on_sale() -> Condition {
-        Self::active.eq(true) & (Self::spod_stock.is_null() | Self::spod_stock.gt(0))
+        Self::active.eq(true) & Self::spod_stock.gt(0)
     }
 
-    /// Whether the partner can deliver it: stock above zero, or never read.
+    /// Whether the partner can deliver it; a stock never read does not count as delivered.
     pub fn is_in_stock(&self) -> bool {
-        self.spod_stock.is_none_or(|stock| stock > 0)
+        self.spod_stock.is_some_and(|stock| stock > 0)
     }
 }
 
@@ -52,6 +52,7 @@ impl SpodVariantFactory {
             spreadconnect_variant_id: fake.uuid().to_string(),
             is_default: false,
             active: true,
+            spod_stock: 10,
         })
     }
 }

@@ -75,14 +75,14 @@ Keinem Paket zugeordnet, weil entfallen: 11, 15, 21, 23.
   - **Problem:** Das Ziel kennt keinen Bestand. Ausverkaufte Varianten lassen sich bestellen und bezahlen.
   - **Quelle:** `Q:backend/migrations/V46__article_spod_variant_stock.sql`, `Q:backend/src/modules/production/spod/stock.ts`, `Q:backend/src/modules/article/spod-article/stock.ts`, `Q:backend/src/modules/spod/client.ts:165-172,441-460`, `Q:backend/src/modules/checkout/service.ts:181-183`, `Q:backend/src/modules/article/storefront.ts:120-137,254-255,282-283`, `Q:backend/src/modules/article/catalog.ts:140,171`.
   - **Regeln der Quelle:**
-    - Spalte `spod_stock integer NULL` auf den Varianten. `NULL` heißt „nie gelesen" und versteckt nichts; `0` versteckt die Variante. Die Spalte ist unabhängig von `active`.
+    - Spalte `spod_stock integer NULL` auf den Varianten. `NULL` heißt „nie gelesen"; `0` versteckt die Variante. **Abweichung (E11):** auch `NULL` versteckt. Die Spalte ist unabhängig von `active`.
     - Client: `GET /stock?limit&offset` antwortet `{items: {sku: menge}, count}`; `GET /stock/{sku}` antwortet eine Zahl.
     - Abgleich alle 15 Minuten je SPOD-Ziel, 100 SKUs pro Seite, höchstens 100 Seiten. Eine vollständige Liste setzt fehlende SKUs dieses Ziels auf `0`. Eine unvollständige Liste schreibt nur die genannten SKUs. Eine unbeantwortete Seite schreibt nichts.
     - Vor dem Aufgeben einer Bestellung: je SPOD-Zeile `GET /stock/{sku}`, insgesamt höchstens 5 s, nur Beantwortetes wird gespeichert. Eine ausverkaufte Zeile wird als `CART_ITEM_UNAVAILABLE` abgelehnt.
     - Der Filter „auf Lager" gilt für: Sichtbarkeit des Artikels (mindestens eine aktive Variante auf Lager), gelistete Varianten und Farben, Größentabelle, Navigation und die Kaufregel. Eine ausverkaufte Standardvariante gibt ihre Rolle an die erste lieferbare ab.
     - Der manuelle Katalog-Sync schreibt nie Bestand.
   - **Ziel:** neue Migration für `spod_variants`, `src/support/spod/client.rs`, neuer Task in `src/console/mod.rs`, `src/support/checkout.rs` (vor `place`), `src/support/catalog.rs` (Kaufregel), `src/support/storefront.rs` (Filter).
-  - **Fertig wenn:** Tests decken ab: `NULL` versteckt nichts, `0` versteckt; unvollständige Liste leert nichts; Checkout lehnt eine ausverkaufte Zeile ab; Standardvariante wandert.
+  - **Fertig wenn:** Tests decken ab: `NULL` und `0` verstecken; unvollständige Liste leert nichts; Checkout lehnt eine ausverkaufte Zeile ab; Standardvariante wandert.
 
 ---
 
@@ -486,3 +486,4 @@ Entschieden (E5): wie die Quelle, alle drei Punkte. Die Kommentare im Ziel („t
 | E8 | Mail-Versand an die Geschäftstransaktion binden? | **Ja, absichern.** Punkt 10 als Outbox. |
 | E9 | Liegt der `APP_KEY` der Produktion an einem zweiten sicheren Ort? Ohne ihn sind die SFTP-Passwörter und SPOD-Tokens der Produktionsziele nicht mehr lesbar. | **Ja**, Joe legt ihn an einem zweiten sicheren Ort ab. Kein Code; die Doku-Zeile kommt mit Punkt 44. |
 | E10 | Alte Passwörter (PBKDF2) beim Login weiter akzeptieren und auf bcrypt umstellen, oder setzen alle übernommenen Kunden ihr Passwort neu? | **Weiter akzeptieren.** Punkt 58. |
+| E11 | Versteckt ein nie gelesener SPOD-Bestand (`NULL`) die Variante? Die Quelle zeigt sie. | **Ja, verstecken**, abweichend von der Quelle: Was nicht nachweislich vorrätig ist, wird weder gezeigt noch verkauft. Folge: neu synchronisierte Varianten erscheinen erst nach dem nächsten Bestandsabgleich (bis 15 min), Varianten ohne SKU nie. |

@@ -53,7 +53,7 @@ async fn an_incomplete_or_unanswered_listing_sells_out_nothing(_app: Application
     stock::scan().await?;
 
     assert_eq!(stock_of(&listed).await?, Some(5));
-    assert_eq!(stock_of(&unlisted).await?, None);
+    assert_eq!(stock_of(&unlisted).await?, Some(10), "the factory's stock stays");
 
     let _http = client::fake().with(STOCK, 503).prevent_stray_requests();
     stock::scan().await?;

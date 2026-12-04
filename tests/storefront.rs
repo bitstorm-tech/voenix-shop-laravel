@@ -109,7 +109,7 @@ async fn the_products_page_lists_what_customers_can_buy(app: Application) -> lar
 }
 
 #[laravel::test]
-async fn a_sold_out_variant_is_hidden_and_hands_on_its_default_role(app: Application) -> laravel::Result<()> {
+async fn a_sold_out_or_unread_variant_is_hidden_and_hands_on_its_default_role(app: Application) -> laravel::Result<()> {
     let category = ArticleCategory::factory().create().await?;
     let shirt = spod_article_on_sale(&category).await?;
     update!(SpodVariant::query().filter(SpodVariant::spod_article_id.eq(shirt.id)) { is_default: true, spod_stock: 0 })
@@ -119,8 +119,15 @@ async fn a_sold_out_variant_is_hidden_and_hands_on_its_default_role(app: Applica
         .first()
         .await?
         .unwrap();
-    let never_read =
+    let in_stock =
         create!(SpodVariant::factory() { spod_article: &shirt, spod_appearance: &black, size_label: "L" }).await?;
+    create!(SpodVariant::factory() {
+        spod_article: &shirt,
+        spod_appearance: &black,
+        size_label: "XL",
+        spod_stock: None::<i32>,
+    })
+    .await?;
     let sold_out = spod_article_on_sale(&category).await?;
     update!(SpodVariant::query().filter(SpodVariant::spod_article_id.eq(sold_out.id)) { spod_stock: 0 }).await?;
 
@@ -130,7 +137,7 @@ async fn a_sold_out_variant_is_hidden_and_hands_on_its_default_role(app: Applica
         .has_count("articles", 1)
         .equals("articles.0.id", shirt.id)
         .has_count("articles.0.variants", 1)
-        .equals("articles.0.variants.0.id", never_read.id)
+        .equals("articles.0.variants.0.id", in_stock.id)
         .equals("articles.0.variants.0.is_default", true);
 
     Ok(())
