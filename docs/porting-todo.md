@@ -28,24 +28,25 @@ Gearbeitet wird in den Paketen 1 bis 14 dieser Tabelle, nicht Punkt für Punkt. 
 - **Direkt auf `main`:** keine Branches und keine Pull Requests, solange der Shop nicht live ist.
 - **Nacheinander:** ein Paket nach dem anderen. Fast alles berührt `src/routes/web.rs`.
 - **Auftrag an die Sitzung:** „Arbeite Paket N aus `docs/porting-todo.md` ab." Die Punkte eines Pakets in der genannten Reihenfolge erledigen.
+- **Abhaken:** Sind alle Punkte eines Pakets abgehakt, wird das Paket in der Tabelle von ⬜ auf ✅ gesetzt.
 - **Review:** Die Pakete 1, 2, 3, 6, 8, 13 und 14 betreffen Geld, Sicherheit oder Kundendaten und bekommen vor dem Push ein Code-Review. Beim Rest reicht Joes Blick auf den Diff.
 
-| Paket | Inhalt | Punkte | Voraussetzung |
-|---|---|---|---|
-| 1 | Sofort-Fixes | 1, 2, 3 | Punkt 1: Joe hängt das Volume um |
-| 2 | SPOD-Lagerbestand | 4 | — |
-| 3 | Bestellung und Zahlung | 16, 17, 18, 19 | — |
-| 4 | Daten und Constraints | 31, 32, 33, 34, 56 | eine gemeinsame Migration für 32 bis 34 |
-| 5 | SPOD-Sync | 25, 26, 27, 28, 29, 30 | — |
-| 6 | Accounts | 20, 22, 24 | — |
-| 7 | Statische Seiten | 5, 6, 13, 14 | 13 und 14 nach 5 |
-| 8 | Rechnung | 7 | — |
-| 9 | Admin-PDFs und Mail-Outbox | 9, 10 | — |
-| 10 | Plattform | 38, 39, 40, 41, 42, 43, 44 | — |
-| 11 | UI-Kleinkram | 45 bis 55 | — |
-| 12 | Bilder | 36, 35, 37, 8 | in dieser Reihenfolge; Punkt 8 baut auf dem Derivat-Cache aus 35 auf |
-| 13 | Access-Tokens und MCP | 12 | nach Paket 12, weil die verwaisten Bilder token-offen sind |
-| 14 | Datenübernahme | 58, 57 | zuletzt, wenn das Zielschema steht |
+| Fertig | Paket | Inhalt | Punkte | Voraussetzung |
+|:-:|---|---|---|---|
+| ✅ | 1 | Sofort-Fixes | 1, 2, 3 | Punkt 1: Joe hängt das Volume um |
+| ✅ | 2 | SPOD-Lagerbestand | 4 | — |
+| ⬜ | 3 | Bestellung und Zahlung | 16, 17, 18, 19 | — |
+| ⬜ | 4 | Daten und Constraints | 31, 32, 33, 34, 56 | eine gemeinsame Migration für 32 bis 34 |
+| ⬜ | 5 | SPOD-Sync | 25, 26, 27, 28, 29, 30 | — |
+| ⬜ | 6 | Accounts | 20, 22, 24 | — |
+| ⬜ | 7 | Statische Seiten | 5, 6, 13, 14 | 13 und 14 nach 5 |
+| ⬜ | 8 | Rechnung | 7 | — |
+| ⬜ | 9 | Admin-PDFs und Mail-Outbox | 9, 10 | — |
+| ⬜ | 10 | Plattform | 38, 39, 40, 41, 42, 43, 44 | — |
+| ⬜ | 11 | UI-Kleinkram | 45 bis 55 | — |
+| ⬜ | 12 | Bilder | 36, 35, 37, 8 | in dieser Reihenfolge; Punkt 8 baut auf dem Derivat-Cache aus 35 auf |
+| ⬜ | 13 | Access-Tokens und MCP | 12 | nach Paket 12, weil die verwaisten Bilder token-offen sind |
+| ⬜ | 14 | Datenübernahme | 58, 57 | zuletzt, wenn das Zielschema steht |
 
 Keinem Paket zugeordnet, weil entfallen: 11, 15, 21, 23.
 
