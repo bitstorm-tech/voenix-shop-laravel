@@ -6,6 +6,7 @@ use laravel::str;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use crate::mail::OrderConfirmation;
 use crate::models::{
     Cart, CartOwner, OrderEvent, OrderEventKind, OrderItem, PaidBy, Payment, ProductionRequest, Promotion,
     PromotionReservation, User,
@@ -113,10 +114,10 @@ impl Order {
     }
 
     /// The paid transition, in the caller's transaction: the promotion is redeemed, the order
-    /// becomes `PAID`, its history says who paid, and its production is requested. Everything
-    /// commits together, and a second call finds the order paid and does nothing. A redemption the
-    /// promotion refuses (its limit ran out while the customer paid) does not stop the order: the
-    /// money has moved.
+    /// becomes `PAID`, its history says who paid, its production is requested and its confirmation
+    /// mail is queued, so an aborted payment never sends one. Everything commits together, and a
+    /// second call finds the order paid and does nothing. A redemption the promotion refuses (its
+    /// limit ran out while the customer paid) does not stop the order: the money has moved.
     pub async fn mark_paid(id: i64, paid_by: PaidBy) -> laravel::Result<PaidOutcome> {
         let Some(mut order) = Self::lock(id).await? else {
             return Ok(PaidOutcome::NotFound);
@@ -141,6 +142,14 @@ impl Order {
         .await?;
         OrderEvent::record(id, OrderEventKind::Paid(paid_by)).await?;
         ProductionRequest::request(id).await?;
+        let items = OrderItem::query()
+            .filter(OrderItem::order_id.eq(id))
+            .order_by(OrderItem::position)
+            .get()
+            .await?;
+        laravel::mail::to(order.email.as_str())
+            .queue(OrderConfirmation::new(&order, &items)?)
+            .await?;
         tracing::info!(order_id = id, "Order marked as PAID");
 
         Ok(PaidOutcome::Paid)

@@ -1,7 +1,7 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
-use laravel::http::middleware::{CacheHeaders, Throttle};
+use laravel::http::middleware::{CacheHeaders, Throttle, Timeout};
 use laravel::prelude::*;
-use laravel::routing::resource;
+use laravel::routing::{Action, resource};
 
 use crate::http::handlers::admin::{
     article_categories, article_category_positions, article_subcategories, article_subcategory_example_images,
@@ -20,6 +20,12 @@ use crate::http::handlers::{
     production_jobs, products, profile, registration, session, wizard,
 };
 use crate::http::middleware::throttle_all_generations;
+
+/// A generation waits up to 2 × 120 s for fal.ai, and a SPOD call up to its destination's timeout.
+/// Past the framework's 30 s the client got a 503 while the work, and the coin, went on.
+fn slow() -> Timeout {
+    Timeout::after(255.seconds())
+}
 
 pub fn routes(route: &mut Router) {
     route.get("/", home::show);
@@ -71,7 +77,8 @@ pub fn routes(route: &mut Router) {
     route
         .post("/generated-images", generated_images::store)
         .middleware(Throttle::per_hour(20).bucket("generated-images"))
-        .middleware(throttle_all_generations);
+        .middleware(throttle_all_generations)
+        .middleware(slow());
 
     route.get("/confirm-email/{user}", email_confirmations::show);
     route.get("/confirm-change-email/{user}", email_changes::show);
@@ -112,15 +119,18 @@ pub fn routes(route: &mut Router) {
         resource!(vat);
         route.post("/price-calculations", price_calculations::store);
         resource!(promotions);
-        resource!(production_destinations);
+        // The index loads every SPOD destination's webhooks from the partner.
+        resource!(production_destinations).middleware_for([Action::Index], slow());
         route.post(
             "/production-destinations/{production_destination}/spod-catalog-sync",
             spod_catalog_syncs::store,
         );
-        route.post(
-            "/production-destinations/{production_destination}/spod-webhook-subscription",
-            spod_webhook_subscriptions::store,
-        );
+        route
+            .post(
+                "/production-destinations/{production_destination}/spod-webhook-subscription",
+                spod_webhook_subscriptions::store,
+            )
+            .middleware(slow());
         route
             .get("/production-jobs", crate::http::handlers::admin::production_jobs::index)
             .middleware(CacheHeaders::new().no_store());
@@ -129,7 +139,9 @@ pub fn routes(route: &mut Router) {
             spod_job_releases::store,
         );
         route.get("/spod-simulations", spod_simulations::index);
-        route.post("/spod-simulations", spod_simulations::store);
+        route
+            .post("/spod-simulations", spod_simulations::store)
+            .middleware(slow());
         resource!(prompt_categories);
         route.put(
             "/prompt-categories/{prompt_category}/position",
@@ -178,7 +190,9 @@ pub fn routes(route: &mut Router) {
             "/magic-coin-request-blocks/{magic_coin_request_block}",
             magic_coin_request_blocks::destroy,
         );
-        route.post("/background-removals", background_removals::store);
+        route
+            .post("/background-removals", background_removals::store)
+            .middleware(slow());
         // An order names a customer, an address and their payments; no cache may keep it.
         route.middleware(CacheHeaders::new().no_store()).group(|route| {
             route.get("/orders", crate::http::handlers::admin::orders::index);

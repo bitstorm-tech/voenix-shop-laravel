@@ -58,8 +58,8 @@ pub struct MagicCoinsGranted {
     pub url: String,
 }
 
-/// Sent when an order is placed, before anything is known about the payment, so every sentence
-/// is payment-neutral; the link shows the order's real status. Amounts arrive formatted.
+/// Sent once the order is paid, never for a payment the customer aborted; the link shows the
+/// order's current status. Amounts arrive formatted.
 #[derive(Mailable)]
 #[mail(subject = "Bestellbestätigung #{order_id}")]
 pub struct OrderConfirmation {

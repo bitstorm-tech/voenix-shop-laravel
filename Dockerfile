@@ -22,7 +22,7 @@ WORKDIR /app
 COPY --from=app /app/target/release/voenix-shop ./voenix-shop
 COPY --from=assets /app/public ./public
 COPY resources/views ./resources/views
-RUN mkdir -p storage/app/public storage/logs
+RUN mkdir -p storage/app/public storage/app/private storage/logs
 
 ENV APP_ENV=production \
     SERVER_HOST=0.0.0.0 \

@@ -6,4 +6,5 @@ public/build
 public/hot
 bootstrap/ssr
 storage/app/public/*
+storage/app/private/*
 storage/logs/*

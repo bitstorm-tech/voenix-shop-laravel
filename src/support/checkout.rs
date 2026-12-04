@@ -2,9 +2,9 @@
 //! payment. Nothing about the money comes from the client: prices, shipping, the coupon and the
 //! total are read from the stored cart.
 //!
-//! The first transaction holds the cart lock while it reserves the coupon, places the order with
-//! its confirmation mail and settles a free order. A refusal raises a validation error inside it,
-//! so the rollback takes back everything, a reservation included. The payment starts in its own
+//! The first transaction holds the cart lock while it reserves the coupon, places the order and
+//! settles a free order. A refusal raises a validation error inside it, so the rollback takes back
+//! everything, a reservation included. The payment starts in its own
 //! transaction; once it stands, a second one closes the cart. When Mollie refuses, the order is
 //! cancelled and the cart stays active for the next attempt.
 
@@ -13,7 +13,6 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::validation::{Rule, Rules, ValidatesRequest, invalid};
 
-use crate::mail::OrderConfirmation;
 use crate::models::{
     Cart, CartItem, CartOwner, CartStatus, Country, Order, OrderAddress, OrderEvent, OrderEventKind, OrderItem,
     OrderStatus, PaidBy, Promotion,
@@ -205,40 +204,33 @@ async fn place(owner: &CartOwner, input: &CheckoutInput) -> laravel::Result<Plac
                 total_cents: totals.total,
             })
             .await?;
-            let mut lines = Vec::with_capacity(snapshots.len());
             for (position, (item, variant, vat_percent)) in (1..).zip(snapshots) {
                 let production = &variant.production;
-                lines.push(
-                    create!(OrderItem {
-                        order_id: order.id,
-                        position,
-                        article_type: variant.article_type,
-                        article_id: variant.article_id,
-                        variant_id: item.variant().id,
-                        article_name: &variant.article_name,
-                        variant_name: &variant.variant_name,
-                        supplier_article_number: production.supplier_article_number.clone(),
-                        print_template_width_mm: production.print_template_width_mm,
-                        print_template_height_mm: production.print_template_height_mm,
-                        document_format_width_mm: production.document_format_width_mm,
-                        document_format_height_mm: production.document_format_height_mm,
-                        document_format_margin_bottom_mm: production.document_format_margin_bottom_mm,
-                        spod_hotspot: production.spod_hotspot.clone(),
-                        vat_percent,
-                        quantity: item.quantity,
-                        price_cents: item.price_cents,
-                        prompt_price_cents: item.prompt_price_cents,
-                        prompt_id: item.prompt_id,
-                        print_image_id: item.print_image_id,
-                    })
-                    .await?,
-                );
+                create!(OrderItem {
+                    order_id: order.id,
+                    position,
+                    article_type: variant.article_type,
+                    article_id: variant.article_id,
+                    variant_id: item.variant().id,
+                    article_name: &variant.article_name,
+                    variant_name: &variant.variant_name,
+                    supplier_article_number: production.supplier_article_number.clone(),
+                    print_template_width_mm: production.print_template_width_mm,
+                    print_template_height_mm: production.print_template_height_mm,
+                    document_format_width_mm: production.document_format_width_mm,
+                    document_format_height_mm: production.document_format_height_mm,
+                    document_format_margin_bottom_mm: production.document_format_margin_bottom_mm,
+                    spod_hotspot: production.spod_hotspot.clone(),
+                    vat_percent,
+                    quantity: item.quantity,
+                    price_cents: item.price_cents,
+                    prompt_price_cents: item.prompt_price_cents,
+                    prompt_id: item.prompt_id,
+                    print_image_id: item.print_image_id,
+                })
+                .await?;
             }
             OrderEvent::record(order.id, OrderEventKind::Placed).await?;
-            // Queued inside the transaction, so an order and its mail are one committed fact...
-            laravel::mail::to(order.email.as_str())
-                .queue(OrderConfirmation::new(&order, &lines)?)
-                .await?;
             order
         }
     };

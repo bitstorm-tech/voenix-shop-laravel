@@ -1,23 +1,25 @@
 # Deployment auf Sliplane
 
-Die App wird als ein Docker-Image auf Sliplane deployt: ein Multi-Stage-Dockerfile baut die Vite-Assets und das Rust-Release-Binary `voenix-shop`, Sliplane baut das Image bei jedem Push auf `main` und startet es auf eurem Server. Dazu kommen eine PostgreSQL-18-Datenbank und ein Volume für hochgeladene Bilder.
+Die App wird als ein Docker-Image auf Sliplane deployt: ein Multi-Stage-Dockerfile baut die Vite-Assets und das Rust-Release-Binary `voenix-shop`, Sliplane baut das Image bei jedem Push auf `main` und startet es auf eurem Server. Dazu kommen eine PostgreSQL-18-Datenbank und ein Volume für Bilder und Produktions-PDFs.
 
 ```mermaid
 flowchart LR
     GitHub["GitHub<br/>Push auf main"] --> Build["Docker-Build<br/>Assets + Release-Binary"]
     Browser["Browser<br/>HTTPS-Anfrage"] --> Proxy["Sliplane-Proxy<br/>TLS, *.sliplane.app"]
     subgraph Server["Sliplane-Server"]
-        App["App-Container<br/>voenix-shop :8000<br/>migrate --force beim Start"] --> Volume["Volume<br/>/app/storage/app/public"]
+        App["App-Container<br/>voenix-shop :8000<br/>migrate --force beim Start"] --> Volume["Volume<br/>/app/storage/app"]
         Worker["Worker-Container<br/>queue:work"] --> Volume
+        Scheduler["Scheduler-Container<br/>schedule:work"] --> Volume
     end
     Build --> App
     Build --> Worker
     Proxy --> App
     App --> Postgres["PostgreSQL 18<br/>Managed DB"]
     Worker --> Postgres
+    Scheduler --> Postgres
 ```
 
-Anfragen laufen über den Sliplane-Proxy (HTTPS) in den Container; Uploads liegen im Volume, alle übrigen Daten in PostgreSQL.
+Anfragen laufen über den Sliplane-Proxy (HTTPS) in den Container; Dateien liegen im Volume, alle übrigen Daten in PostgreSQL.
 
 ## Überblick
 
@@ -26,10 +28,12 @@ Was die App zur Laufzeit braucht (laut `deployment.md` der installierten `larave
 - **Binary** `voenix-shop` – enthält Code und Migrationen (`database/migrations`, `database/schema` werden einkompiliert).
 - **`public/`** mit den gebauten Assets aus `npm run build` (`public/build/`).
 - **`resources/views/`** mit der Root-View `app.html`.
-- **`storage/`** – die Beispielbilder von Tassen-Varianten und Prompts landen über die `public`-Disk in `storage/app/public` und werden unter `/storage/...` ausgeliefert. Das muss ein persistentes Volume sein, sonst sind Uploads nach jedem Deploy weg.
+- **`storage/app`** – zwei Disks, beide im selben persistenten Volume, sonst sind die Dateien nach jedem Deploy weg:
+    - `storage/app/public` (`public`-Disk): Beispielbilder von Tassen-Varianten und Prompts, Bilder aus dem SPOD-Katalog-Sync. Ausgeliefert unter `/storage/...`.
+    - `storage/app/private` (`local`-Disk): die Druckbilder der Kunden (`print-images/`) und die Produktions-PDFs (`production-artifacts/`). Nicht öffentlich erreichbar.
 - **PostgreSQL** – Sessions, Cache und Queue laufen über die Datenbank (`SESSION_DRIVER`, `CACHE_STORE`, `QUEUE_CONNECTION=database`), Redis wird nicht gebraucht.
 
-Dazu kommt ein **Queue-Worker**: Der SPOD-Katalog-Sync läuft als Job und speichert Bilder auf der `public`-Disk, deshalb hängt der Worker am selben Volume. Dazu kommt ein **Scheduler**: Er gleicht alle fünf Minuten Mollie-Zahlungen ab, deren Webhook nicht angekommen ist.
+Dazu kommt ein **Queue-Worker**: Der SPOD-Katalog-Sync läuft als Job und speichert Bilder auf der `public`-Disk, deshalb hängt der Worker am selben Volume. Dazu kommt ein **Scheduler**: Er gleicht alle fünf Minuten Mollie-Zahlungen ab, deren Webhook nicht angekommen ist, und baut jede Minute aus den Druckbildern der App die Produktions-PDFs. Deshalb hängt auch er am selben Volume.
 
 ## Voraussetzungen
 
@@ -77,7 +81,7 @@ WORKDIR /app
 COPY --from=app /app/target/release/voenix-shop ./voenix-shop
 COPY --from=assets /app/public ./public
 COPY resources/views ./resources/views
-RUN mkdir -p storage/app/public storage/logs
+RUN mkdir -p storage/app/public storage/app/private storage/logs
 
 ENV APP_ENV=production \
     SERVER_HOST=0.0.0.0 \
@@ -109,6 +113,7 @@ public/build
 public/hot
 bootstrap/ssr
 storage/app/public/*
+storage/app/private/*
 storage/logs/*
 ```
 
@@ -154,7 +159,7 @@ Im Projekt **Deploy App** → **Add service** → **GitHub** und das Formular so
 | Docker context | `/` |
 | Expose Service | an, Protokoll HTTP (lässt sich später nicht ändern) |
 | Health check route | `/up` |
-| Volume | neues Volume, z. B. `voenix-uploads`, gemountet an `/app/storage/app/public` |
+| Volume | neues Volume, z. B. `voenix-uploads`, gemountet an `/app/storage/app` |
 | Override CMD | leer lassen |
 
 ### Umgebungsvariablen
@@ -207,6 +212,28 @@ INERTIA_SSR=false
 
 Hinweis: Mit Volume macht Sliplane kein Zero-Downtime-Deploy – der alte Container stoppt, bevor der neue startet. Rechnet pro Deploy mit einigen Sekunden Ausfall.
 
+### Volume von `/app/storage/app/public` auf `/app/storage/app` umhängen
+
+Ältere Deployments mounten das Volume nur an `/app/storage/app/public`. Dann liegen Druckbilder und Produktions-PDFs im Container und sind nach jedem Deploy weg, und der Scheduler sieht die Druckbilder der App nicht. Beim Umhängen wird die Wurzel des Volumes zu `storage/app`, deshalb müssen die vorhandenen Dateien vorher in einen Unterordner `public/` umziehen:
+
+1. Shell in der App öffnen (`sliplane ssh <app>`) und im Volume aufräumen. Die Bilder sind danach bis zum Redeploy unter `/storage/...` nicht erreichbar:
+
+    ```shell
+    cd /app/storage/app/public
+    mkdir public
+    find . -mindepth 1 -maxdepth 1 ! -name public -exec mv {} public/ \;
+    ```
+
+2. Die Druckbilder und PDFs, die noch im Container liegen, ins Volume retten. Das in App, Worker und Scheduler ausführen, weil jeder Container seine eigenen hat; vorhandene Dateien werden nicht überschrieben:
+
+    ```shell
+    mkdir -p /app/storage/app/public/private
+    cp -a --update=none /app/storage/app/private/. /app/storage/app/public/private/
+    ```
+
+3. In App, Worker und Scheduler unter **Volumes** den Mount-Pfad auf `/app/storage/app` ändern und neu deployen.
+4. Prüfen: `ls /app/storage/app` zeigt in allen drei Containern `public` und `private`, und ein Beispielbild lädt wieder unter `/storage/...`.
+
 ## Migrationen, Seeder und Worker
 
 Migrationen laufen automatisch bei jedem Containerstart der App (`CMD` im Dockerfile). Der Seeder ist ein manueller Schritt, der Worker ein zweiter Service.
@@ -231,7 +258,7 @@ Ohne Worker bleiben Mails und ein gestarteter SPOD-Katalog-Sync in der Queue lie
 | Feld | Wert |
 | --- | --- |
 | Expose Service | aus |
-| Volume | dasselbe Volume wie die App (`voenix-uploads`), ebenfalls an `/app/storage/app/public` |
+| Volume | dasselbe Volume wie die App (`voenix-uploads`), ebenfalls an `/app/storage/app` |
 | Override CMD | `./voenix-shop queue:work` |
 | Umgebungsvariablen | dieselben wie die App |
 
@@ -239,7 +266,7 @@ Ein Deploy startet auch den Worker neu, damit er den neuen Code ausführt. Ein l
 
 ### Scheduler
 
-Ohne Scheduler bleiben Zahlungen, deren Mollie-Webhook verloren ging, offen, bis der Kunde seine Bestellbestätigung erneut öffnet. Einen weiteren Service wie den Worker anlegen, mit Override CMD `./voenix-shop schedule:work`. Sliplane hat keine Cron-Jobs; `schedule:work` ruft `schedule:run` jede Minute selbst auf. Die Framework-Doku nennt es für lokale Entwicklung, als Dauerprozess im Container erfüllt es denselben Zweck wie der Cron-Eintrag.
+Ohne Scheduler bleiben Zahlungen, deren Mollie-Webhook verloren ging, offen, bis der Kunde seine Bestellbestätigung erneut öffnet. Einen weiteren Service wie den Worker anlegen, mit demselben Volume an `/app/storage/app` und Override CMD `./voenix-shop schedule:work`. Sliplane hat keine Cron-Jobs; `schedule:work` ruft `schedule:run` jede Minute selbst auf. Die Framework-Doku nennt es für lokale Entwicklung, als Dauerprozess im Container erfüllt es denselben Zweck wie der Cron-Eintrag.
 
 ## Domain, HTTPS und Auto-Deploy
 
@@ -261,6 +288,7 @@ Achtung: Auto-Deploy wartet nicht auf die CI – ein Push mit roten Tests landet
 - [ ] Startseite und Admin-Login laden, CSS und JS kommen mit (`/build/...` ohne 404).
 - [ ] Logs zeigen die gelaufenen Migrationen und keinen Fehler: `sliplane logs <service>`.
 - [ ] Ein Beispielbild hochladen, redeployen – das Bild ist unter `/storage/...` noch da (Volume greift).
+- [ ] App, Worker und Scheduler zeigen dasselbe Volume an `/app/storage/app`: `sliplane ssh <service>` und `ls /app/storage/app` listet in allen dreien `public` und `private`.
 - [ ] Admin-Passwort geändert, falls der Seeder gelaufen ist.
 - [ ] `APP_DEBUG=false` gesetzt.
 - [ ] Worker läuft: einen SPOD-Katalog-Sync starten, `sliplane logs <worker>` zeigt den Job.
@@ -277,7 +305,9 @@ Achtung: Auto-Deploy wartet nicht auf die CI – ein Push mit roten Tests landet
 | Jede Seite liefert `400 Bad Request` | Host passt nicht zu `APP_URL`, z. B. nach Domainwechsel ohne Redeploy. |
 | Links und Redirects zeigen auf `http://` | `trust_proxies` fehlt in `src/app.rs`. |
 | Seite ohne Styles | `public/build` fehlt im Image – Assets-Stufe im Dockerfile prüfen. |
-| Hochgeladene Bilder nach Deploy weg | Volume nicht oder am falschen Pfad gemountet; richtig ist `/app/storage/app/public`. |
+| Hochgeladene Bilder oder Druckbilder nach Deploy weg | Volume nicht oder am falschen Pfad gemountet; richtig ist `/app/storage/app`, in App, Worker und Scheduler. |
+| Produktion meldet fehlende Druckbilder | Der Scheduler hängt nicht am Volume der App oder an einem anderen Pfad. |
+| Bild-Generierung, Hintergrundentfernung oder SPOD-Aufrufe im Admin brechen ab, bevor die App aufgibt | Diese Routen warten bis 255 s (`src/routes/web.rs`), alle übrigen 30 s. Ob der Sliplane-Proxy früher abbricht, dokumentiert Sliplane nicht und ist nicht gemessen. |
 | Jeder Deploy dauert lange | Erwartbar: ohne Build-Cache kompiliert Sliplane alle Crates neu. Mit Ignore Paths unnötige Builds vermeiden. |
 
 ### Quellen

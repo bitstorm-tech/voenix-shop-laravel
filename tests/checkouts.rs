@@ -157,13 +157,8 @@ async fn a_guest_pays_the_cart_at_mollie(app: Application) -> laravel::Result<()
             && body["shippingAddress"].get("phone").is_none()
             && body["metadata"]["orderId"] == order.id
     });
-    mail.assert_queued_where::<OrderConfirmation>(|queued| {
-        queued.has_to("ada@example.com")
-            && queued.subject() == format!("Bestellbestätigung #{}", order.id)
-            && queued.html().is_some_and(|html| {
-                html.contains("24,80 €") && html.contains(&format!("/order/{}", order.access_token))
-            })
-    });
+    // The customer may still abort at Mollie; the confirmation waits for the payment.
+    mail.assert_not_sent::<OrderConfirmation>();
 
     Ok(())
 }
@@ -171,7 +166,7 @@ async fn a_guest_pays_the_cart_at_mollie(app: Application) -> laravel::Result<()
 #[laravel::test(app = app_with_mollie)]
 async fn a_free_order_is_paid_without_mollie(app: Application) -> laravel::Result<()> {
     let _disk = storage::fake("local")?;
-    let _mail = mail::fake();
+    let mail = mail::fake();
     let _http = client::fake().prevent_stray_requests();
     germany().await?;
     let variant = mug_on_sale(1990).await?;
@@ -208,6 +203,12 @@ async fn a_free_order_is_paid_without_mollie(app: Application) -> laravel::Resul
     assert_eq!((redemption.promotion_id, redemption.order_id), (promotion.id, order.id));
     assert_eq!(PromotionReservation::query().count().await?, 0);
     assert_eq!(Cart::find_or_fail(order.cart_id).await?.status, CartStatus::CheckedOut);
+    mail.assert_queued_times::<OrderConfirmation>(1);
+    mail.assert_queued_where::<OrderConfirmation>(|queued| {
+        queued.html().is_some_and(|html| {
+            html.contains("White") && html.contains("19,90 €") && html.contains("Gesamtbetrag: 0,00 €")
+        })
+    });
 
     Ok(())
 }

@@ -53,19 +53,19 @@ Keinem Paket zugeordnet, weil entfallen: 11, 15, 21, 23.
 
 ## A. Zuerst beheben (Geld oder Datenverlust)
 
-- [ ] **1 · Privaten Speicher auf das Volume legen (S)**
+- [x] **1 · Privaten Speicher auf das Volume legen (S)**
   - **Problem:** Die `local`-Disk ist `storage/app/private`. Dort liegen die Druckbilder (`print-images/`, `src/models/print_image.rs:22`) und die Produktions-PDFs (`production-artifacts/{job}/`, `src/models/production_job.rs:101-103`). Das Volume hängt in App, Worker und Scheduler nur an `/app/storage/app/public` (`docs/deployment.md:157,234,242`). Folge: Die Dateien sind nach jedem Deploy weg, und der Scheduler-Container sieht die Druckbilder des Web-Containers nicht.
   - **Soll:** Volume in allen drei Services an `/app/storage/app` mounten. `Dockerfile:25` um `storage/app/private` ergänzen. `docs/deployment.md` anpassen (Diagramm, Abschnitt `storage/`, Service-Tabellen, Checkliste, Fehlertabelle).
   - **Achtung:** Beim Umhängen müssen die vorhandenen Dateien im Volume in einen Unterordner `public/` umziehen. Das Umhängen auf Sliplane macht Joe; die Doku muss den Schritt beschreiben.
   - **Fertig wenn:** Dockerfile und Doku stimmen überein und die Doku den Umzug bestehender Dateien beschreibt.
 
-- [ ] **2 · Timeout für die Bildgenerierung anheben (S)**
+- [x] **2 · Timeout für die Bildgenerierung anheben (S)**
   - **Problem:** `POST /generated-images` (`src/routes/web.rs:72`) wartet bis zu 2 × 120 s auf fal.ai (`src/support/fal.rs`, `TIMEOUT_SECONDS`). Das Framework bricht jede Anfrage nach 30 s mit 503 ab; der Coin ist dann abgebucht und der Erstattungszweig läuft nie.
   - **Quelle:** `Q:backend/src/main.ts:21-24` (255 s).
   - **Soll:** `Timeout::after(...)` von mindestens 250 s auf der Route. Dasselbe für `POST /admin/background-removals`. Die synchronen SPOD-Admin-Routen (`spod-webhook-subscription`, `spod-simulations`) prüfen und bei Bedarf ebenfalls anheben.
   - **Fertig wenn:** Die Routen tragen das Timeout. Ob der Sliplane-Proxy früher abbricht, ist unbekannt und gehört in `docs/deployment.md`.
 
-- [ ] **3 · Bestellbestätigung erst bei Zahlungseingang senden (S)**
+- [x] **3 · Bestellbestätigung erst bei Zahlungseingang senden (S)**
   - **Problem:** Die Mail geht beim Aufgeben der Bestellung raus (`src/support/checkout.rs:239-241`). Wer bei Mollie abbricht, bekommt trotzdem eine Bestätigung.
   - **Quelle:** `Q:backend/src/modules/order/transitions.ts:37-63,102`, Begründung in `Q:docs/dev/backend/packages/order-package.md` („Why the confirmation mail waits for the payment").
   - **Soll:** Den Versand nach `Order::mark_paid` verlegen (`src/models/order.rs:120-147`). Das deckt Webhook, Abgleich, Admin-Nachprüfung und die kostenlose Bestellung ab. Kommentar in `src/mail.rs:61-62` anpassen.
