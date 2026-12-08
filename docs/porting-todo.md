@@ -50,6 +50,8 @@ Gearbeitet wird in den Paketen 1 bis 14 dieser Tabelle, nicht Punkt für Punkt. 
 
 Keinem Paket zugeordnet, weil entfallen: 11, 15, 21, 23.
 
+Noch keinem Paket zugeordnet: 59 (nachgetragen beim Review von Paket 6).
+
 ---
 
 ## A. Zuerst beheben (Geld oder Datenverlust)
@@ -242,6 +244,13 @@ Keinem Paket zugeordnet, weil entfallen: 11, 15, 21, 23.
 - [x] **24 · Session-Lebensdauer 24 h (S)**
   - **Quelle:** `Q:backend/src/platform/auth/cookies.ts:7`.
   - **Soll:** `SESSION_LIFETIME=1440` in `.env.example` und im Env-Block von `docs/deployment.md`.
+
+- [ ] **59 · Fremde Neuregistrierung einer unbestätigten Adresse (S–M)**
+  - **Problem:** Wer eine noch unbestätigte Adresse erneut registriert, ersetzt deren Passwort (`src/http/handlers/registration.rs:31-38`). Ältere Bestätigungslinks bleiben gültig. Klickt der echte Inhaber danach irgendeinen Bestätigungslink, ist das Konto mit dem fremden Passwort aktiv, und der Fremde kann sich anmelden.
+  - **Quelle:** `Q:backend/src/modules/account/repository.ts:104-131` ersetzt das Passwort ebenfalls, löscht dabei aber alle offenen Tokens. Ältere Links wirken dort also nicht mehr; der neue Link führt aber zum selben Ergebnis.
+  - **Ziel:** `src/http/handlers/registration.rs`, `src/http/handlers/email_confirmations.rs`.
+  - **Mindestens:** wie die Quelle, also eine Neuregistrierung macht ältere Bestätigungslinks ungültig. Besser: Das Bestätigen verlangt das Passwort des Kontos. Der echte Inhaber kennt das fremde Passwort nicht und aktiviert das Konto so nicht dafür.
+  - **Fertig wenn:** Tests: Nach einer Neuregistrierung wirkt ein älterer Bestätigungslink nicht mehr; der gewählte Schutz gegen das fremde Passwort ist abgedeckt.
 
 ### SPOD und Produktion
 
