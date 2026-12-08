@@ -59,7 +59,8 @@ export interface SpodSyncProgress extends SpodSyncLists {
 }
 
 export interface SpodSyncReport extends SpodSyncLists {
-    status: 'COMPLETED' | 'FAILED';
+    /** `STOPPED`: the run broke or its worker died; the lists hold what it did until then. */
+    status: 'COMPLETED' | 'FAILED' | 'STOPPED';
     failure: string | null;
     started_at: string;
     finished_at: string;

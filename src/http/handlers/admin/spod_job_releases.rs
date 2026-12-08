@@ -37,9 +37,12 @@ pub async fn store(
     }
     let release = match input.decision {
         Decision::NotCreated => Release::NotCreated,
-        Decision::Created => match input.external_reference.as_deref().map(str::trim) {
-            Some(reference) if !reference.is_empty() => Release::Created {
-                external_reference: reference.to_owned(),
+        Decision::Created => match input.external_reference.as_deref() {
+            Some(reference) if reference.chars().any(char::is_control) => {
+                invalid!(external_reference => "The SPOD order id must not contain control characters.")
+            }
+            Some(reference) if !reference.trim().is_empty() => Release::Created {
+                external_reference: reference.trim().to_owned(),
             },
             _ => invalid!(external_reference => "The SPOD order id is required."),
         },

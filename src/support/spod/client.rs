@@ -1,17 +1,19 @@
 use std::collections::HashMap;
 use std::fmt;
-use std::sync::{LazyLock, Mutex};
-use std::time::{Duration, Instant};
+use std::sync::LazyLock;
+use std::time::Duration;
 
 use laravel::http::client::{Attachment, Client, PendingRequest, Response, reqwest};
 use laravel::prelude::*;
+use laravel::rate_limit::{self, Limit};
 use laravel::stream::TryStreamExt;
+use laravel::time::ExactDuration;
 use serde::de::{DeserializeOwned, Deserializer};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::config::services::Spod as SpodConfig;
-use crate::models::{ProductionDestination, SpodEnvironment};
+use crate::models::{ProductionDestination, SpodEnvironment, sha256_hex};
 
 /// The partner's own maximum page size.
 pub const PAGE_LIMIT: usize = 100;
@@ -26,9 +28,6 @@ const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
 static CLIENT: LazyLock<Client> = LazyLock::new(|| {
     Client::new().configure_transport(|transport| transport.redirect(reqwest::redirect::Policy::none()))
 });
-/// When the next API call may go out. The partner allows 60 calls per minute and account, so every
-/// call of this process books its slot here, whichever destination or run it belongs to.
-static NEXT_CALL: Mutex<Option<Instant>> = Mutex::new(None);
 
 /// The bounded vocabulary of provider-call failures; the codes travel into the sync report.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -260,7 +259,10 @@ impl SpodApi {
 
     /// One paced call. A refusal's body is never read, and nothing the partner wrote is logged.
     async fn send(&self, what: &str, request: PendingRequest) -> SpodResult<Response> {
-        pace().await;
+        if let Err(error) = pace(&self.token).await {
+            tracing::error!(destination = self.destination_id, %error, "SPOD call could not be paced");
+            return Err(SpodError::RateLimited);
+        }
         let response = request
             .header(ACCESS_TOKEN_HEADER, &self.token)
             .timeout(self.timeout_seconds.seconds())
@@ -442,19 +444,20 @@ pub async fn download(url: &str, timeout_seconds: i64) -> SpodResult<Download> {
     Ok(Download { bytes, content_type })
 }
 
-/// Waits for this call's slot, booked behind every call already waiting.
-async fn pace() {
-    let interval = Duration::from_millis(laravel::config().section::<SpodConfig>().request_interval_ms);
-    let wait = {
-        let mut next = NEXT_CALL.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        let now = Instant::now();
-        let slot = next.map_or(now, |next| next.max(now));
-        *next = Some(slot + interval);
-        slot - now
-    };
-    if !wait.is_zero() {
-        laravel::task::sleep(wait).await;
+/// Waits for this call's slot. The partner allows 60 calls per minute and account, and web, worker
+/// and scheduler all call it, so the slots are booked per token in the shared cache.
+async fn pace(token: &str) -> laravel::Result<()> {
+    let interval = laravel::config().section::<SpodConfig>().request_interval_ms;
+    if interval == 0 {
+        return Ok(());
     }
+    let limit = Limit::per(1, ExactDuration::from(Duration::from_millis(interval)));
+    let key = format!("spod-api:{}", sha256_hex(token.as_bytes()));
+    while let Err(throttled) = rate_limit::attempt(&key, limit).await? {
+        laravel::task::sleep(throttled.retry_after()).await;
+    }
+
+    Ok(())
 }
 
 fn unavailable(destination: i64, what: &str, error: &laravel::http::client::Error) -> SpodError {

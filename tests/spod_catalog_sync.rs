@@ -1,9 +1,12 @@
 use app::models::{
     Price, ProductionDestination, SpodAppearance, SpodArticle, SpodImage, SpodImageRole, SpodSizeMeasurement,
-    SpodVariant, Supplier, User, Vat,
+    SpodVariant, Supplier, User, Vat, sha256_hex,
 };
+use app::support::spod::client::SpodApi;
+use app::support::spod::sync::{self, SyncLists, SyncPhase, SyncProgress, SyncState, SyncStatus};
 use laravel::http::client::{self, Request};
 use laravel::model::create;
+use laravel::rate_limit::{self, Limit};
 use laravel::storage;
 use laravel::testing::prelude::*;
 
@@ -23,7 +26,7 @@ fn ruler_positive(t: f64) -> bool {
 
 /// What the partner renders for one design of the calibration pair: the design in a 195 × 260 px
 /// frame at (100, 80) on a grey 400 × 400 mockup.
-fn preview(variant_a: bool) -> Vec<u8> {
+fn preview(variant_a: bool, format: image::ImageFormat) -> client::FakeResponse {
     let edge = 400;
     let mut rgba = Vec::new();
     for y in 0..edge {
@@ -43,14 +46,14 @@ fn preview(variant_a: bool) -> Vec<u8> {
             }
         }
     }
-    let mut bytes = Vec::new();
-    let mut encoder = png::Encoder::new(&mut bytes, edge, edge);
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
-    let mut writer = encoder.write_header().unwrap();
-    writer.write_image_data(&rgba).unwrap();
-    writer.finish().unwrap();
-    bytes
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    image::RgbaImage::from_raw(edge, edge, rgba)
+        .unwrap()
+        .write_to(&mut bytes, format)
+        .unwrap();
+    client::response()
+        .header("content-type", format.to_mime_type())
+        .body(bytes.into_inner())
 }
 
 fn image(bytes: Vec<u8>) -> client::FakeResponse {
@@ -79,8 +82,11 @@ fn article(id: &str, title: &str) -> serde_json::Value {
 
 /// The partner's staging installation with one catalog page, and its image CDN.
 fn spreadconnect(listing: serde_json::Value) -> client::HttpFake {
-    let preview_a = preview(true);
-    let preview_b = preview(false);
+    spreadconnect_rendering(listing, image::ImageFormat::Png)
+}
+
+/// The same, with the previews in `format` whatever the shop asked for.
+fn spreadconnect_rendering(listing: serde_json::Value, format: image::ImageFormat) -> client::HttpFake {
     client::fake()
         .with(&format!("{API}/articles*"), listing)
         .with(
@@ -110,8 +116,8 @@ fn spreadconnect(listing: serde_json::Value) -> client::HttpFake {
                 .push(json!({ "designId": "a" }))
                 .push(json!({ "designId": "b" })),
         )
-        .with("image.test/preview-a,mediaType=png", image(preview_a))
-        .with("image.test/preview-b,mediaType=png", image(preview_b))
+        .with("image.test/preview-a,mediaType=png", preview(true, format))
+        .with("image.test/preview-b,mediaType=png", preview(false, format))
         .with("image.test/*", image(b"picture".to_vec()))
         .prevent_stray_requests()
 }
@@ -215,6 +221,31 @@ async fn a_sync_creates_the_listed_articles_with_their_measured_print_frame(app:
 }
 
 #[laravel::test]
+async fn a_preview_is_measured_whatever_format_the_partner_renders_it_in(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    storage::fake("public")?;
+    create!(Vat::factory() { is_default: true }).await?;
+    let destination = spod_destination().await?;
+    let _http = spreadconnect_rendering(
+        json!({ "count": 1, "items": [article("42", "Shirt")] }),
+        image::ImageFormat::WebP,
+    );
+
+    app.post(format!(
+        "/admin/production-destinations/{}/spod-catalog-sync",
+        destination.id
+    ))
+    .acting_as(&admin)
+    .await
+    .assert_redirect();
+
+    let article = SpodArticle::query().first().await?.unwrap();
+    assert_eq!(article.print_frame().unwrap().width_pct, "48.75".parse()?);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_repeated_sync_reuses_what_it_has_and_deactivates_what_is_gone(app: Application) -> laravel::Result<()> {
     let admin = User::factory().admin().create().await?;
     storage::fake("public")?;
@@ -302,6 +333,111 @@ async fn only_an_idle_spreadconnect_destination_is_synced(app: Application) -> l
     .await
     .assert_inertia()
     .flash("toast", "A sync is already running for this destination.");
+
+    http.assert_nothing_sent();
+
+    Ok(())
+}
+
+fn app_with_pacing() -> Application {
+    app::testing::configure()
+        .with_env("SPOD_REQUEST_INTERVAL_MS", "300")
+        .create()
+}
+
+#[laravel::test(app = app_with_pacing)]
+async fn a_call_waits_for_the_slot_another_process_took_on_the_same_account(_app: Application) -> laravel::Result<()> {
+    let destination = spod_destination().await?;
+    let _http = client::fake()
+        .with(&format!("{API}/articles*"), json!({ "count": 0, "items": [] }))
+        .prevent_stray_requests();
+    let account = format!("spod-api:{}", sha256_hex(b"token"));
+    assert!(
+        rate_limit::attempt(&account, Limit::per(1, 300.milliseconds()))
+            .await?
+            .is_ok()
+    );
+
+    let started = std::time::Instant::now();
+    SpodApi::of(&destination, destination.environment.unwrap())
+        .articles(1, 0)
+        .await
+        .unwrap();
+
+    assert!(started.elapsed() >= std::time::Duration::from_millis(250));
+
+    Ok(())
+}
+
+/// A run one article into a listing of three.
+fn started() -> SyncState {
+    SyncState {
+        progress: Some(SyncProgress {
+            phase: SyncPhase::Articles,
+            started_at: laravel::now().into(),
+            fetched_articles: 3,
+            processed_articles: 1,
+            current_article: Some("Shirt".to_owned()),
+            lists: SyncLists::default(),
+        }),
+        report: None,
+    }
+}
+
+#[laravel::test]
+async fn progress_without_a_held_lock_shows_as_a_stopped_run(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    let destination = spod_destination().await?;
+    laravel::cache::put(&format!("spod-catalog-sync:{}", destination.id), &started(), 1.hours()).await?;
+    let lock = laravel::cache::lock(&format!("spod-catalog-sync-lock:{}", destination.id), 1.minutes())?;
+    assert!(lock.acquire().await?);
+
+    app.get("/admin/production-destinations")
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .equals(&format!("spod_syncs.{}.progress.processed_articles", destination.id), 1);
+
+    lock.release().await?;
+    app.get("/admin/production-destinations")
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .equals(
+            &format!("spod_syncs.{}.progress", destination.id),
+            serde_json::Value::Null,
+        )
+        .equals(&format!("spod_syncs.{}.report.status", destination.id), "STOPPED")
+        .equals(&format!("spod_syncs.{}.report.fetched_articles", destination.id), 3);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_run_that_breaks_releases_its_lock_and_shows_as_stopped(_app: Application) -> laravel::Result<()> {
+    let gone = 404;
+    let lock = laravel::cache::lock(&format!("spod-catalog-sync-lock:{gone}"), 1.minutes())?;
+    assert!(lock.acquire().await?);
+    laravel::cache::put(&format!("spod-catalog-sync:{gone}"), &started(), 1.hours()).await?;
+
+    assert!(sync::run(gone, lock.owner()).await.is_err());
+
+    let state = sync::state(gone).await?;
+    assert!(state.progress.is_none());
+    assert_eq!(state.report.unwrap().status, SyncStatus::Stopped);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_queued_run_whose_lock_expired_does_not_run_beside_a_newer_one(_app: Application) -> laravel::Result<()> {
+    let destination = spod_destination().await?;
+    let http = client::fake();
+    let lock = laravel::cache::lock(&format!("spod-catalog-sync-lock:{}", destination.id), 1.minutes())?;
+    assert!(lock.acquire().await?);
+    lock.force_release().await?;
+
+    assert!(sync::run(destination.id, lock.owner()).await.is_err());
 
     http.assert_nothing_sent();
 

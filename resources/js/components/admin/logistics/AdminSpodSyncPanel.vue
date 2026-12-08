@@ -78,6 +78,10 @@ function progressPercent(running: SpodSyncProgress): number {
             The catalog could not be read to the end, so nothing was written. Reason: {{ report.failure ?? 'UNKNOWN' }}
         </Alert>
 
+        <Alert v-else-if="report?.status === 'STOPPED'" variant="destructive">
+            The sync stopped without a report; see the backend log.
+        </Alert>
+
         <p v-else-if="report" class="text-muted-foreground">
             Read {{ report.fetched_articles }} articles from {{ environment }}.
         </p>

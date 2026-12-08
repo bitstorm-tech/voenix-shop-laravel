@@ -37,7 +37,7 @@ Gearbeitet wird in den Paketen 1 bis 14 dieser Tabelle, nicht Punkt für Punkt. 
 | ✅ | 2 | SPOD-Lagerbestand | 4 | — |
 | ✅ | 3 | Bestellung und Zahlung | 16, 17, 18, 19 | — |
 | ✅ | 4 | Daten und Constraints | 31, 32, 33, 34, 56 | eine gemeinsame Migration für 32 bis 34 |
-| ⬜ | 5 | SPOD-Sync | 25, 26, 27, 28, 29, 30 | — |
+| ✅ | 5 | SPOD-Sync | 25, 26, 27, 28, 29, 30 | — |
 | ⬜ | 6 | Accounts | 20, 22, 24 | — |
 | ⬜ | 7 | Statische Seiten | 5, 6, 13, 14 | 13 und 14 nach 5 |
 | ⬜ | 8 | Rechnung | 7 | — |
@@ -244,32 +244,37 @@ Keinem Paket zugeordnet, weil entfallen: 11, 15, 21, 23.
 
 ### SPOD und Produktion
 
-- [ ] **25 · Katalog-Sync bleibt nach Worker-Abbruch nicht hängen (S)**
+- [x] **25 · Katalog-Sync bleibt nach Worker-Abbruch nicht hängen (S)**
   - **Problem:** Der Zustand wird nur zurückgesetzt, wenn `run` zurückkehrt (`src/support/spod/sync.rs:207-241`). Nach einem Abbruch steht „läuft" 30 Tage im Cache, die Seite fragt alle 2 s nach und der Button bleibt gesperrt (`resources/js/pages/Admin/ProductionDestinations/Index.vue:37-41`).
   - **Soll:** `state()` wertet einen Lauf nur als aktiv, solange die Sperre gehalten wird oder der Fortschritt frisch ist.
   - **Fertig wenn:** Test: Ein Zustand mit Fortschritt, aber ohne Sperre, gilt als nicht laufend.
+  - **Erledigt:** `state()` meldet Fortschritt ohne gehaltene Sperre als Bericht `STOPPED`. Die Sperre lebt 5 min und wird von einem Herzschlag jede Minute erneuert (siehe 29).
 
-- [ ] **26 · Rückmeldung bei gescheitertem Sync, Abbruch beim Herunterfahren (S–M)**
+- [x] **26 · Rückmeldung bei gescheitertem Sync, Abbruch beim Herunterfahren (S–M)**
   - **Quelle:** Meldung „The sync stopped without a report; see the backend log." (`Q:frontend/src/stores/admin/productionDestinations.ts:464-468`); Abbruchsignal durch Client und Sync (`Q:backend/src/modules/spod/client.ts:227-244`, `Q:backend/src/modules/article/spod-article/sync.ts:221-223,668-680`).
   - **Ziel:** `src/support/spod/sync.rs:231-234` setzt bei Fehler auf leer zurück, das Panel verschwindet (`resources/js/components/admin/logistics/AdminSpodSyncPanel.vue:60`).
   - **Fertig wenn:** Ein gescheiterter Lauf zeigt die Meldung. Der Abbruch beim Herunterfahren ist nachrangig, sobald Punkt 25 erledigt ist.
+  - **Erledigt:** Ein Fehler lässt den Fortschritt stehen, den `state()` als `STOPPED` mit der Meldung der Quelle zeigt. Kein eigenes Abbruchsignal: Ein beim Herunterfahren abgebrochener Lauf verliert seine Sperre und erscheint nach spätestens 5 min als gestoppt.
 
-- [ ] **27 · Sync blockiert die Mail-Queue nicht (S)**
+- [x] **27 · Sync blockiert die Mail-Queue nicht (S)**
   - **Problem:** Der Sync läuft bis zu 3 h auf der Standard-Queue mit einem Worker (`docs/deployment.md:235`).
   - **Soll:** Eigene Queue für `src/jobs/sync_spod_catalog.rs` mit eigenem Worker oder höhere Parallelität; `docs/deployment.md` anpassen.
+  - **Erledigt:** Worker läuft mit `queue:work --concurrency=4` (`docs/deployment.md`). **Joe:** Override CMD des Worker-Services auf Sliplane anpassen.
 
-- [ ] **28 · SPOD-Alarm geht ohne Alarmadresse nicht verloren (S)**
+- [x] **28 · SPOD-Alarm geht ohne Alarmadresse nicht verloren (S)**
   - **Problem:** Ohne `OPERATIONS_ALERT_EMAIL` schreibt `alert()` nur ins Log (`src/support/production/spod.rs:658-667`), der Aufrufer setzt trotzdem `blocked_alerted_at`. Die SPOD-Findings sind von der Operations-Mail ausgenommen (`src/models/operations_finding.rs:80-81`), also erfährt niemand davon.
   - **Quelle:** `Q:docs/dev/backend/packages/spod-fulfillment.md:379-401` (Start wird verweigert).
   - **Soll:** Ein SPOD-Ziel lässt sich ohne Alarmadresse nicht speichern, neben der bestehenden Prüfung `refuse_spod_without_webhook`. `blocked_alerted_at` nur setzen, wenn wirklich gesendet wurde.
   - **Fertig wenn:** Test: Speichern ohne Adresse wird abgelehnt.
+  - **Erledigt:** `refuse_unattended_spod` prüft Webhook und Alarmadresse; `alert()` meldet, ob gesendet wurde.
 
-- [ ] **29 · Drei Randfälle im SPOD-Client (je S) — Erst nachweisen**
+- [x] **29 · Drei Randfälle im SPOD-Client (je S) — Erst nachweisen**
   - Die Sync-Sperre läuft nach 15 min ab und wird nur vor jedem Artikel erneuert (`src/support/spod/sync.rs:47,346`).
   - Die Anfrage-Taktung gilt pro Prozess, nicht pro Partnerkonto (`src/support/spod/client.rs:30,423-435`). Mit Punkt 4 fragen Web-, Worker- und Scheduler-Prozess gleichzeitig.
   - Die Kalibrierung liest nur PNG (`src/support/spod/calibration.rs:426-452`); die Quelle liest jedes Format.
+  - **Erledigt:** Sperre: Ein Herzschlag neben dem Lauf erneuert sie jede Minute, unabhängig davon, worauf der Lauf wartet; ist sie abgelaufen, bricht der Lauf ab, statt neben einem neueren zu laufen. Der Herzschlag selbst läuft auf echter Zeit und hat keinen Test; getestet ist der Abbruch bei abgelaufener Sperre. Taktung: über den Rate-Limiter im gemeinsamen Cache, je Token (Test schlug vorher fehl). Kalibrierung: dekodiert über `image` (WebP-Test schlug vorher fehl).
 
-- [ ] **30 · Freigabe lehnt Steuerzeichen in der SPOD-Bestellnummer ab (S)**
+- [x] **30 · Freigabe lehnt Steuerzeichen in der SPOD-Bestellnummer ab (S)**
   - **Quelle:** `releaseInput` in `Q:backend/src/modules/operations/schema.ts`.
   - **Ziel:** `src/http/handlers/admin/spod_job_releases.rs:22`.
 

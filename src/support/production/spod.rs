@@ -503,19 +503,16 @@ async fn record_failure(job_id: i64, code: &str) -> laravel::Result<()> {
             return Ok(());
         }
         update!(order { last_error_code: code }).await?;
-        if alerts {
-            update!(order {
-                blocked_alerted_at: laravel::now()
-            })
-            .await?;
-        }
         if permanent {
             tracing::error!(job_id, code, "SPOD job submission blocked permanently");
         } else {
             tracing::warn!(job_id, code, "SPOD job submission failed");
         }
-        if alerts {
-            alert(job_id, SpodAlertReason::SubmissionBlocked).await?;
+        if alerts && alert(job_id, SpodAlertReason::SubmissionBlocked).await? {
+            update!(order {
+                blocked_alerted_at: laravel::now()
+            })
+            .await?;
         }
 
         Ok(())
@@ -590,7 +587,9 @@ pub async fn record_remote_state(job_id: i64, state: RemoteState) -> laravel::Re
             _ => SpodAlertReason::NeedsAction,
         };
 
-        alert(job_id, reason).await
+        alert(job_id, reason).await?;
+
+        Ok(())
     })
     .await
 }
@@ -654,8 +653,8 @@ pub async fn release(job_id: i64, release: &Release, admin_id: i64) -> laravel::
 }
 
 /// Queues the operations alert in the caller's transaction, so it goes out exactly when the write
-/// that warrants it commits.
-async fn alert(job_id: i64, reason: SpodAlertReason) -> laravel::Result<()> {
+/// that warrants it commits. Answers whether there was anyone to alert.
+async fn alert(job_id: i64, reason: SpodAlertReason) -> laravel::Result<bool> {
     let recipients = laravel::config().section::<Operations>().alert_emails();
     if recipients.is_empty() {
         tracing::error!(
@@ -663,7 +662,7 @@ async fn alert(job_id: i64, reason: SpodAlertReason) -> laravel::Result<()> {
             ?reason,
             "A SPOD job needs an operator, but no alert address is set"
         );
-        return Ok(());
+        return Ok(false);
     }
     let job = ProductionJob::find_or_fail(job_id).await?;
     let reference = ProductionSpodOrder::query()
@@ -674,7 +673,9 @@ async fn alert(job_id: i64, reason: SpodAlertReason) -> laravel::Result<()> {
 
     mail::to(recipients)
         .queue(SpodOpsAlert::new(job_id, job.order_id, reason, reference.as_deref()))
-        .await
+        .await?;
+
+    Ok(true)
 }
 
 #[cfg(test)]

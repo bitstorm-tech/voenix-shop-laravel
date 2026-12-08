@@ -43,8 +43,10 @@ const MEASUREMENT_NAME_MAX: usize = 32;
 const PURCHASE_CENTS_LIMIT: i64 = 10_000_000;
 /// The first value `numeric(6, 1)` cannot hold.
 const MEASUREMENT_MM_LIMIT: f64 = 100_000.0;
-/// How long a run holds its lock without a sign of life; it is refreshed after every article.
-const LOCK_MINUTES: i64 = 15;
+/// How long a run holds its lock without a heartbeat, so a run whose worker died shows as stopped.
+const LOCK_MINUTES: i64 = 5;
+/// How often a living run refreshes its lock, whatever single call it is waiting on.
+const HEARTBEAT_SECONDS: i64 = 60;
 
 /// What the admin polls: whether a run is going on, how far it got, and how the last one ended.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -78,6 +80,8 @@ pub struct SyncProgress {
 pub enum SyncStatus {
     Completed,
     Failed,
+    /// The run broke or its worker died; what it did so far is in the lists, the cause in the log.
+    Stopped,
 }
 
 /// What one run did, as a diff: every article it saw is in exactly one of the five lists. `Failed`
@@ -166,9 +170,25 @@ pub enum StartRefusal {
     AlreadyRunning,
 }
 
-/// The state of the destination's runs.
+/// The state of the destination's runs. Progress without a held lock belongs to a run that broke.
 pub async fn state(destination_id: i64) -> laravel::Result<SyncState> {
-    Ok(cache::get(&state_key(destination_id)).await?.unwrap_or_default())
+    // The lock is read first: a run saves its last state before it releases the lock...
+    let running = cache::lock(&lock_key(destination_id), LOCK_MINUTES.minutes())?
+        .is_locked()
+        .await?;
+    let mut state: SyncState = cache::get(&state_key(destination_id)).await?.unwrap_or_default();
+    if !running && let Some(progress) = state.progress.take() {
+        state.report = Some(SyncReport {
+            status: SyncStatus::Stopped,
+            failure: None,
+            started_at: progress.started_at,
+            finished_at: laravel::now().into(),
+            fetched_articles: progress.fetched_articles,
+            lists: progress.lists,
+        });
+    }
+
+    Ok(state)
 }
 
 /// Starts a run of the destination in the background. A run can outlast any request, so the admin
@@ -203,38 +223,53 @@ pub async fn start(destination: &ProductionDestination) -> laravel::Result<Resul
     Ok(Ok(()))
 }
 
-/// Runs the sync the job was dispatched for and releases the lock `start` took, however it ends.
+/// Runs the sync the job was dispatched for while keeping the lock `start` took, and releases it
+/// however the run ends. A broken run leaves its progress behind, which `state` reports as stopped.
 pub async fn run(destination_id: i64, owner: &str) -> laravel::Result<()> {
     let lock = cache::restore_lock(&lock_key(destination_id), owner)?;
-    let result = async {
-        let destination = ProductionDestination::find_or_fail(destination_id).await?;
-        let environment = destination
-            .environment
-            .ok_or_else(|| laravel::Error::msg("a Spreadconnect destination without an environment"))?;
-        let api = SpodApi::of(&destination, environment);
-        let source = Source {
-            destination_id,
-            environment,
-            supplier_id: destination.supplier_id,
-        };
-        let report = Run::new(&api, &source, &lock).reconcile().await?;
-        save(
-            destination_id,
-            &SyncState {
-                progress: None,
-                report: Some(report),
-            },
-        )
-        .await
-    }
-    .await;
-    if result.is_err() {
-        // A broken run leaves no report, only the error the worker logs.
-        save(destination_id, &SyncState::default()).await?;
-    }
+    let result = laravel::task::select! {
+        biased;
+        lost = keep_alive(&lock) => Err(lost),
+        result = reconcile(destination_id) => result,
+    };
     lock.release().await?;
 
     result
+}
+
+async fn reconcile(destination_id: i64) -> laravel::Result<()> {
+    let destination = ProductionDestination::find_or_fail(destination_id).await?;
+    let environment = destination
+        .environment
+        .ok_or_else(|| laravel::Error::msg("a Spreadconnect destination without an environment"))?;
+    let api = SpodApi::of(&destination, environment);
+    let source = Source {
+        destination_id,
+        environment,
+        supplier_id: destination.supplier_id,
+    };
+    let report = Run::new(&api, &source).reconcile().await?;
+
+    save(
+        destination_id,
+        &SyncState {
+            progress: None,
+            report: Some(report),
+        },
+    )
+    .await
+}
+
+/// Refreshes the lock until the run ends, and gives up once it expired: a job that waited in the
+/// queue longer than the lock lives must not run beside a newer one.
+async fn keep_alive(lock: &cache::Lock) -> laravel::Error {
+    loop {
+        match lock.refresh_for(LOCK_MINUTES.minutes()).await {
+            Ok(true) => laravel::task::sleep(HEARTBEAT_SECONDS.seconds()).await,
+            Ok(false) => return laravel::Error::msg("the catalog sync lost its lock"),
+            Err(error) => return error,
+        }
+    }
 }
 
 async fn save(destination_id: i64, state: &SyncState) -> laravel::Result<()> {
@@ -260,7 +295,6 @@ struct ResolvedColor {
 struct Run<'a> {
     api: &'a SpodApi,
     source: &'a Source,
-    lock: &'a cache::Lock,
     calibrator: Calibrator<'a>,
     started_at: Timestamp,
     phase: SyncPhase,
@@ -275,11 +309,10 @@ struct Run<'a> {
 }
 
 impl<'a> Run<'a> {
-    fn new(api: &'a SpodApi, source: &'a Source, lock: &'a cache::Lock) -> Self {
+    fn new(api: &'a SpodApi, source: &'a Source) -> Self {
         Self {
             api,
             source,
-            lock,
             calibrator: Calibrator::new(api),
             started_at: laravel::now().into(),
             phase: SyncPhase::Listing,
@@ -341,9 +374,8 @@ impl<'a> Run<'a> {
         }
     }
 
-    /// Shows the progress to the admin and keeps the lock alive.
+    /// Shows the progress to the admin.
     async fn publish(&self) -> laravel::Result<()> {
-        self.lock.refresh_for(LOCK_MINUTES.minutes()).await?;
         let progress = SyncProgress {
             phase: self.phase,
             started_at: self.started_at,

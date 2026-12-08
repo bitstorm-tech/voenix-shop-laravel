@@ -11,7 +11,6 @@
 //!   the full design frame to sub-pixel precision even when large parts of the design are hidden.
 
 use std::collections::HashMap;
-use std::io::Cursor;
 
 use base64::Engine;
 use laravel::numeric::Decimal;
@@ -422,33 +421,12 @@ pub fn measure_print_frame(
     })
 }
 
-/// A PNG as width, height and RGBA bytes, whatever colour type and depth it was written with.
+/// An image as width, height and RGBA bytes, whatever format, colour type and depth it was
+/// written with.
 fn rgba_of(bytes: &[u8]) -> Option<(usize, usize, Vec<u8>)> {
-    let mut decoder = png::Decoder::new(Cursor::new(bytes));
-    decoder.set_transformations(png::Transformations::normalize_to_color8());
-    let mut reader = decoder.read_info().ok()?;
-    let mut buffer = vec![0; reader.output_buffer_size()?];
-    let info = reader.next_frame(&mut buffer).ok()?;
-    let pixels = &buffer[..info.buffer_size()];
-    let rgba = match info.color_type {
-        png::ColorType::Rgba => pixels.to_vec(),
-        png::ColorType::Rgb => pixels
-            .as_chunks::<3>()
-            .0
-            .iter()
-            .flat_map(|&[r, g, b]| [r, g, b, 255])
-            .collect(),
-        png::ColorType::GrayscaleAlpha => pixels
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .flat_map(|&[l, a]| [l, l, l, a])
-            .collect(),
-        png::ColorType::Grayscale => pixels.iter().flat_map(|&p| [p, p, p, 255]).collect(),
-        png::ColorType::Indexed => return None,
-    };
+    let rgba = image::load_from_memory(bytes).ok()?.into_rgba8();
 
-    Some((info.width as usize, info.height as usize, rgba))
+    Some((rgba.width() as usize, rgba.height() as usize, rgba.into_raw()))
 }
 
 fn has_visible_neighbour(visible: &[bool], width: usize, height: usize, x: usize, y: usize) -> bool {

@@ -31,6 +31,13 @@ fn spod(supplier: &Supplier) -> serde_json::Value {
     })
 }
 
+/// SPOD jobs that block wait for an operator, so a SPOD destination needs someone to alert.
+fn app_with_alerts() -> Application {
+    app::testing::configure()
+        .with_env("OPERATIONS_ALERT_EMAIL", "ops@example.com")
+        .create()
+}
+
 fn with(mut body: serde_json::Value, changes: serde_json::Value) -> serde_json::Value {
     body.as_object_mut()
         .unwrap()
@@ -128,7 +135,7 @@ async fn an_administrator_adds_an_sftp_destination_with_an_encrypted_password(ap
     Ok(())
 }
 
-#[laravel::test]
+#[laravel::test(app = app_with_alerts)]
 async fn an_administrator_adds_a_spod_destination(app: Application) -> laravel::Result<()> {
     let admin = User::factory().admin().create().await?;
     let supplier = Supplier::factory().create().await?;
@@ -144,6 +151,22 @@ async fn an_administrator_adds_a_spod_destination(app: Application) -> laravel::
         json!({ "channel": "SPOD", "environment": "STAGING", "host": null, "timeout_seconds": 60 }),
     )
     .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_spod_destination_needs_an_alert_address(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    let supplier = Supplier::factory().create().await?;
+
+    app.post("/admin/production-destinations")
+        .acting_as(&admin)
+        .json(spod(&supplier))
+        .await
+        .assert_invalid_messages(&[("channel", "OPERATIONS_ALERT_EMAIL")]);
+
+    app.assert_database_empty("production_destinations").await;
 
     Ok(())
 }
@@ -198,7 +221,7 @@ async fn each_channel_requires_its_own_settings_and_refuses_the_others(app: Appl
     Ok(())
 }
 
-#[laravel::test]
+#[laravel::test(app = app_with_alerts)]
 async fn a_new_destination_needs_its_secret(app: Application) -> laravel::Result<()> {
     let admin = User::factory().admin().create().await?;
     let supplier = Supplier::factory().create().await?;
@@ -281,7 +304,7 @@ async fn channel_and_supplier_are_fixed_once_created(app: Application) -> larave
     Ok(())
 }
 
-#[laravel::test]
+#[laravel::test(app = app_with_alerts)]
 async fn a_supplier_has_at_most_one_enabled_spod_destination(app: Application) -> laravel::Result<()> {
     let admin = User::factory().admin().create().await?;
     let supplier = Supplier::factory().create().await?;

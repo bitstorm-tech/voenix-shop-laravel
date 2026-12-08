@@ -352,6 +352,27 @@ async fn a_spod_job_is_ordered_once_and_confirmed(_app: Application) -> laravel:
     Ok(())
 }
 
+#[laravel::test]
+async fn a_blocked_spod_job_stays_unalerted_while_nobody_could_be_told(_app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("local")?;
+    let mail = mail::fake();
+    spod_order().await?;
+    let _http = client::fake()
+        .prevent_stray_requests()
+        .with(&format!("{SPOD}/productTypes/812"), json!({}))
+        .with(&format!("{SPOD}/designs/upload"), json!({ "designId": "design-1" }))
+        .with(&format!("{SPOD}/orders"), 400);
+
+    production::run().await?;
+
+    let remote = ProductionSpodOrder::query().first().await?.unwrap();
+    assert_eq!(remote.last_error_code.as_deref(), Some("ORDER_CREATE_REJECTED"));
+    assert_eq!(remote.blocked_alerted_at, None);
+    assert!(mail.queued::<SpodOpsAlert>().is_empty());
+
+    Ok(())
+}
+
 #[laravel::test(app = app_with_alerts)]
 async fn two_unanswered_creations_quarantine_the_job_until_an_admin_releases_it(
     app: Application,
@@ -392,6 +413,15 @@ async fn two_unanswered_creations_quarantine_the_job_until_an_admin_releases_it(
         .json(json!({ "decision": "CREATED", "external_reference": "4711", "confirmation": "ORD-0" }))
         .await
         .assert_invalid(&["confirmation"]);
+    app.post(format!("/admin/production-jobs/{}/spod-release", job.id))
+        .acting_as(&admin)
+        .json(json!({
+            "decision": "CREATED",
+            "external_reference": "47\u{0}11",
+            "confirmation": format!("ORD-{}-JOB-{}", order.id, job.id),
+        }))
+        .await
+        .assert_invalid_messages(&[("external_reference", "control characters")]);
     app.post(format!("/admin/production-jobs/{}/spod-release", job.id))
         .acting_as(&admin)
         .json(json!({

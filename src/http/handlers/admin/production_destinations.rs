@@ -8,6 +8,7 @@ use laravel::prelude::*;
 use laravel::validation::{Sometimes, invalid};
 use serde::Serialize;
 
+use crate::config::services::Operations;
 use crate::http::handlers::admin::spod_webhook_subscriptions;
 use crate::models::{
     ProductionChannel, ProductionDestination, ProductionDestinationPolicy, SpodEnvironment, Supplier, User,
@@ -98,7 +99,7 @@ pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
 }
 
 pub async fn store(Valid(input): Valid<ProductionDestinationInput>) -> laravel::Result<Redirect> {
-    refuse_spod_without_webhook(input.channel)?;
+    refuse_unattended_spod(input.channel)?;
     if input.secret.is_missing() {
         match input.channel {
             ProductionChannel::Sftp => invalid!(secret => "The password is required."),
@@ -123,7 +124,7 @@ pub async fn update(
     if input.supplier_id != destination.supplier_id {
         invalid!(supplier_id => "The supplier cannot be changed after creation.");
     }
-    refuse_spod_without_webhook(input.channel)?;
+    refuse_unattended_spod(input.channel)?;
 
     or_spod_taken(update!(destination { ..input }).await)?;
 
@@ -147,11 +148,17 @@ pub async fn destroy(user: Authenticated<User>, destination: ProductionDestinati
     Ok(redirect!(index))
 }
 
-/// A SPOD job is shipped by the partner's webhook alone, so a SPOD destination without one would
-/// produce orders nobody ever marks shipped.
-fn refuse_spod_without_webhook(channel: ProductionChannel) -> laravel::Result<()> {
-    if channel == ProductionChannel::Spod && webhook::url().is_none() {
+/// A SPOD job is shipped by the partner's webhook alone, and a blocked one waits for an operator the
+/// alert mail calls; without either, orders would sit unnoticed.
+fn refuse_unattended_spod(channel: ProductionChannel) -> laravel::Result<()> {
+    if channel != ProductionChannel::Spod {
+        return Ok(());
+    }
+    if webhook::url().is_none() {
         invalid!(channel => "SPOD needs PRODUCTION_SPOD_WEBHOOK_SECRET (at least 32 characters) to be configured.");
+    }
+    if laravel::config().section::<Operations>().alert_emails().is_empty() {
+        invalid!(channel => "SPOD needs OPERATIONS_ALERT_EMAIL to be configured.");
     }
 
     Ok(())

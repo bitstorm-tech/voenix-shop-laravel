@@ -205,7 +205,7 @@ INERTIA_SSR=false
 - Mails (Bestätigungs-Links, Passwort-Reset, Lieferanten-Einladungen) gehen über Sweego und werden vom Queue-Worker verschickt. Die Absenderadresse muss in Sweego als Domain verifiziert sein. Mit `MAIL_MAILER=log` werden Mails nur geloggt – dann kann sich niemand registrieren, weil der Bestätigungslink nie ankommt.
 - `GENERATOR_API_KEY` ist der fal.ai-Key für die Bildgenerierung und die Hintergrundentfernung im Admin. `GENERATOR_DUMMY_MODE=true` gibt stattdessen jedes Bild unverändert zurück (nur lokal). `GENERATOR_GLOBAL_MAX_PER_HOUR` (Default 200) begrenzt die Generierungen aller Besucher zusammen.
 - `MOLLIE_API_KEY` ist der Mollie-Key (`test_...` zum Ausprobieren). Mollie ruft den Webhook unter `APP_URL/api/payments/webhook/<MOLLIE_WEBHOOK_SECRET>` auf; ist das Secret kürzer als 16 Zeichen, wird jeder Webhook mit `403` abgelehnt und Zahlungen kommen nur über den Abgleich des Schedulers an.
-- `OPERATIONS_ALERT_EMAIL` (kommagetrennt) bekommt eine Mail bei jeder neuen Magic-Coins-Anfrage. Bleibt die Variable leer, erscheint die Anfrage nur im Admin.
+- `OPERATIONS_ALERT_EMAIL` (kommagetrennt) bekommt eine Mail bei jeder neuen Magic-Coins-Anfrage und bei jedem SPOD-Job, der einen Menschen braucht. Bleibt die Variable leer, erscheint die Anfrage nur im Admin, und es lässt sich kein SPOD-Ziel speichern.
 - Änderungen an Variablen wirken erst nach **Save and redeploy**.
 
 **Deploy** starten. Der erste Build dauert wegen des Rust-Release-Builds einige Minuten; Fortschritt im Dashboard oder mit `sliplane logs <service> --follow`.
@@ -259,10 +259,12 @@ Ohne Worker bleiben Mails und ein gestarteter SPOD-Katalog-Sync in der Queue lie
 | --- | --- |
 | Expose Service | aus |
 | Volume | dasselbe Volume wie die App (`voenix-uploads`), ebenfalls an `/app/storage/app` |
-| Override CMD | `./voenix-shop queue:work` |
+| Override CMD | `./voenix-shop queue:work --concurrency=4` |
 | Umgebungsvariablen | dieselben wie die App |
 
-Ein Deploy startet auch den Worker neu, damit er den neuen Code ausführt. Ein laufender Sync (Timeout bis 3 Stunden) wird dabei abgebrochen – Deploys also nicht mitten in einen Sync legen.
+`--concurrency=4` lässt den Worker vier Jobs gleichzeitig bearbeiten. Ein Katalog-Sync belegt einen Platz bis zu 3 Stunden; ohne die Parallelität warteten Bestätigungs- und Reset-Mails so lange hinter ihm.
+
+Ein Deploy startet auch den Worker neu, damit er den neuen Code ausführt. Ein laufender Sync wird dabei abgebrochen; nach spätestens fünf Minuten zeigt der Admin ihn als gestoppt, und er lässt sich neu starten. Deploys also nicht mitten in einen Sync legen.
 
 ### Scheduler
 
