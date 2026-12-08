@@ -1,0 +1,12 @@
+User-agent: *
+Disallow: /admin
+Disallow: /supplier
+Disallow: /production-jobs
+Disallow: /api/
+Disallow: /cart
+Disallow: /checkout
+Disallow: /order
+Disallow: /profile
+Disallow: /editor
+
+Sitemap: https://voenix.shop/sitemap.xml

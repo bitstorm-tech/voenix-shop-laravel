@@ -39,7 +39,7 @@ Gearbeitet wird in den Paketen 1 bis 14 dieser Tabelle, nicht Punkt für Punkt. 
 | ✅ | 4 | Daten und Constraints | 31, 32, 33, 34, 56 | eine gemeinsame Migration für 32 bis 34 |
 | ✅ | 5 | SPOD-Sync | 25, 26, 27, 28, 29, 30 | — |
 | ✅ | 6 | Accounts | 20, 22, 24 | — |
-| ⬜ | 7 | Statische Seiten | 5, 6, 13, 14 | 13 und 14 nach 5 |
+| ✅ | 7 | Statische Seiten | 5, 6, 13, 14 | 13 und 14 nach 5 |
 | ⬜ | 8 | Rechnung | 7 | — |
 | ⬜ | 9 | Admin-PDFs und Mail-Outbox | 9, 10 | — |
 | ⬜ | 10 | Plattform | 38, 39, 40, 41, 42, 43, 44 | — |
@@ -91,13 +91,13 @@ Noch keinem Paket zugeordnet: 59 (nachgetragen beim Review von Paket 6).
 
 ## B. Fehlende Features
 
-- [ ] **5 · Statische Seiten (L)**
+- [x] **5 · Statische Seiten (L)**
   - **Problem:** `/about`, `/faq`, `/terms`, `/shipping`, `/returns`, `/payment`, `/imprint` fehlen. Footer (`resources/js/components/shop/Footer.vue:82,99`), Checkout und Warenkorb verlinken sie bereits und laufen auf 404.
   - **Quelle:** `Q:frontend/src/views/shop/{About,Faq,Terms,Shipping,Returns,Payment,Imprint}View.vue`.
   - **Soll:** Routen und Inertia-Seiten. Die Texte `footerPages.*` liegen bereits in `resources/js/i18n/locales/`. Die Versandseite bekommt die Länder als Prop: Deutschland zuerst, der Rest nach lokalisiertem Namen sortiert, je Land Versandkosten und Freigrenze. Seitentitel in `PAGE_TITLE_KEYS` ergänzen (`resources/js/layouts/ShopLayout.vue`).
   - **Fertig wenn:** Jede Seite antwortet 200 und kein Link in Footer, Checkout oder Warenkorb führt mehr auf 404.
 
-- [ ] **6 · Datenschutzseite mit iubenda-Texten (M)**
+- [x] **6 · Datenschutzseite mit iubenda-Texten (M)**
   - **Quelle:** `Q:backend/src/modules/legal/index.ts:8-84`, `Q:frontend/src/lib/legalDocument.ts:9-24`, `Q:frontend/src/views/shop/PrivacyView.vue`.
   - **Regeln der Quelle:**
     - Der Server holt `https://www.iubenda.com/api/privacy-policy/48736531/no-markup` und `…/48736531/cookie-policy/no-markup`. Keine Weiterleitungen, 10 s Timeout, die Antwort muss `{success: true, content: <nicht leer>}` sein.
@@ -179,15 +179,17 @@ Noch keinem Paket zugeordnet: 59 (nachgetragen beim Review von Paket 6).
     - Das Framework bringt kein MCP mit. Der Endpunkt spricht JSON-RPC mit `initialize`, `tools/list` und `tools/call`.
   - **Fertig wenn:** Tests decken ab: ungültiges Token 401; Nicht-Admin 403; ein Token kann keine Tokens anlegen oder widerrufen und erreicht keine Bestellrouten; fremde `Origin` 403; `admin_read` liefert die Länderliste; `admin_write` legt ein Land an.
 
-- [ ] **13 · Alte WordPress-Weiterleitungen (S)** — nach Punkt 5
+- [x] **13 · Alte WordPress-Weiterleitungen (S)** — nach Punkt 5
   - **Quelle:** `Q:backend/src/platform/http/legacy-redirects.ts:12-44`.
   - **Soll:** 301 nur für GET und HEAD, Groß-/Kleinschreibung egal, Schrägstrich am Ende egal, Query bleibt erhalten, nie auf sich selbst. Zuordnung: `/impressum`→`/imprint`, `/widerruf`→`/returns`, `/versand`→`/shipping`, `/zahlung`→`/payment`, `/faq/`→`/faq`, `/ueber-uns`→`/about`, `/tassenuebersicht`→`/`, `/firmenkunden`→`/about`, `/pdf/agbs.pdf`→`/terms`.
   - **Fertig wenn:** Ein Test prüft jede Zuordnung samt Query.
+  - **Umgesetzt:** als globale Middleware, weil der Router `/faq/` selbst als `/faq` beantwortet.
 
-- [ ] **14 · SEO-Dateien (S)** — nach Punkt 5
+- [x] **14 · SEO-Dateien (S)** — nach Punkt 5
   - **Quelle:** `Q:frontend/public/{robots.txt,sitemap.xml,favicon.svg}`, `Q:frontend/index.html:5-20`.
   - **Soll:** Dateien nach `public/` übernehmen, Meta-Description, Open-Graph-Tags und Icon in `resources/views/app.html`.
   - **Fertig wenn:** `/robots.txt`, `/sitemap.xml` und `/favicon.svg` antworten 200 und die Sitemap nur existierende Seiten nennt.
+  - **Umgesetzt:** Die Head-Tags kommen als Defaults aus `with_head` in `src/app.rs`, nicht aus `app.html`. Die PWA-Tags der Quelle entfallen mit Punkt 11.
 
 - [x] **15 · Kampagnenseite `/royal-dog` — entfällt**
   - Entschieden (E2): nicht portieren. Das gilt auch für das Kampagnen-Ziel des Header-Logos (`Q:frontend/src/stores/shop/campaign.ts`).

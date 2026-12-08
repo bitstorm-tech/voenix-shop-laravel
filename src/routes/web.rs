@@ -16,8 +16,8 @@ use crate::http::handlers::admin::{
 use crate::http::handlers::{
     cart_items, cart_order_items, cart_promotions, carts, checkouts, editor, email_changes, email_confirmations,
     generated_images, home, magic_coin_request, new_passwords, order_confirmations, order_links, order_payments,
-    orders, password_reset_links, passwords, print_images, production_job_documents, production_job_shipments,
-    production_jobs, products, profile, registration, session, wizard,
+    orders, password_reset_links, passwords, print_images, privacy, production_job_documents, production_job_shipments,
+    production_jobs, products, profile, registration, session, shipping, wizard,
 };
 use crate::http::middleware::throttle_all_generations;
 
@@ -33,6 +33,14 @@ pub fn routes(route: &mut Router) {
     route.get("/wizard", wizard::show);
     route.get("/editor", editor::show);
     route.get("/editor/{draft}", editor::show);
+    route.inertia("/about", "Shop/About");
+    route.inertia("/faq", "Shop/Faq");
+    route.inertia("/terms", "Shop/Terms");
+    route.inertia("/returns", "Shop/Returns");
+    route.inertia("/payment", "Shop/Payment");
+    route.inertia("/imprint", "Shop/Imprint");
+    route.get("/shipping", shipping::show);
+    route.get("/privacy", privacy::show);
     route.post("/cart/items", cart_items::store);
     route.patch("/cart/items/{cart_item}", cart_items::update);
     route.delete("/cart/items/{cart_item}", cart_items::destroy);

@@ -1,13 +1,17 @@
 use laravel::config::mail::MailerConfig;
 use laravel::foundation::ApplicationBuilder;
+use laravel::head::{Head, Icon, ImageType, OgType};
 use laravel::http::middleware::TrimStrings;
 use laravel::{Application, inertia, model};
 
 use crate::config::services::Sweego;
-use crate::http::middleware::{HandleInertiaRequests, example_middleware};
+use crate::http::middleware::{HandleInertiaRequests, example_middleware, redirect_legacy_pages};
 use crate::models::User;
 use crate::routes;
 use crate::support::sweego::SweegoTransport;
+
+const DESCRIPTION: &str =
+    "Dein Foto, von KI neu interpretiert und auf Tassen und T-Shirts gedruckt. Personalisierte Geschenke von Voenix.";
 
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
@@ -23,6 +27,19 @@ pub fn configure() -> ApplicationBuilder {
                 Ok(SweegoTransport { api_key })
             });
         })
+        .with_head(|head, _| {
+            head.defaults(
+                Head::new()
+                    .description(DESCRIPTION)
+                    .og_type(OgType::Website)
+                    .og_site_name("Voenix")
+                    .og_title("Voenix Shop")
+                    .og_locale("de_DE")
+                    .icon(Icon::new("/favicon.svg").mime(ImageType::Svg))
+                    .apple_touch_icon(Icon::new("/favicon.svg"))
+                    .theme_color("#ffffff"),
+            );
+        })
         .with_auth(|auth, _| {
             auth.session::<model::Users<User>>();
         })
@@ -34,6 +51,7 @@ pub fn configure() -> ApplicationBuilder {
                 .health("/up");
         })
         .with_middleware(|middleware, _| {
+            middleware.append(redirect_legacy_pages);
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests))
                     .append(example_middleware);
