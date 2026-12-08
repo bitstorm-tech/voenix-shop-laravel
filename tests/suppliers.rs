@@ -46,7 +46,7 @@ async fn only_administrators_manage_suppliers(app: Application) -> laravel::Resu
 #[laravel::test]
 async fn an_administrator_sees_the_suppliers_by_name_with_their_country(app: Application) -> laravel::Result<()> {
     let admin = User::factory().admin().create().await?;
-    let germany = create!(Country::factory() { name: "Germany", code: "DE" }).await?;
+    let germany = Country::shipping_to("DE").await?.unwrap();
     create!(Supplier::factory() { name: "Zeta" }).await?;
     create!(Supplier::factory() { name: "Acme", country_id: germany.id }).await?;
 
@@ -60,8 +60,8 @@ async fn an_administrator_sees_the_suppliers_by_name_with_their_country(app: App
         .equals("suppliers.0.country.code", "DE")
         .equals("suppliers.1.name", "Zeta")
         .equals("suppliers.1.country", serde_json::Value::Null)
-        .has_count("countries", 1)
-        .equals("countries.0.id", germany.id);
+        .has_count("countries", 8)
+        .equals("countries.3.id", germany.id);
 
     Ok(())
 }
@@ -69,7 +69,7 @@ async fn an_administrator_sees_the_suppliers_by_name_with_their_country(app: App
 #[laravel::test]
 async fn an_administrator_adds_a_supplier(app: Application) -> laravel::Result<()> {
     let admin = User::factory().admin().create().await?;
-    let germany = create!(Country::factory() { name: "Germany", code: "DE" }).await?;
+    let germany = Country::shipping_to("DE").await?.unwrap();
 
     app.post("/admin/suppliers")
         .acting_as(&admin)

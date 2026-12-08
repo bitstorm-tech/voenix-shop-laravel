@@ -12,6 +12,7 @@ use crate::http::handlers::admin::spod_webhook_subscriptions;
 use crate::models::{
     ProductionChannel, ProductionDestination, ProductionDestinationPolicy, SpodEnvironment, Supplier, User,
 };
+use crate::support::constraints;
 use crate::support::production::webhook::{self, SubscriptionStatus};
 use crate::support::spod::client::SpodApi;
 use crate::support::spod::sync;
@@ -136,7 +137,7 @@ pub async fn destroy(user: Authenticated<User>, destination: ProductionDestinati
 
     let toast = format!("{} was deleted.", destination.label);
     match destination.delete().await {
-        Err(error) if db::is_foreign_key_violation(&error) => {
+        Err(error) if constraints::is_foreign_key_violation(&error) => {
             invalid!(destination => "This destination is in use and cannot be deleted. Disable it instead.")
         }
         result => result?,

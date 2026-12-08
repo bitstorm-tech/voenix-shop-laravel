@@ -6,6 +6,7 @@ use laravel::validation::invalid;
 
 use super::prompt_slots;
 use crate::models::{PromptSlot, PromptSlotPolicy, PromptSlotVariant, User};
+use crate::support::constraints;
 
 #[laravel::input(fills = PromptSlotVariant)]
 #[validate(authorize(PromptSlotPolicy::manage))]
@@ -60,7 +61,7 @@ pub async fn destroy(user: Authenticated<User>, variant: PromptSlotVariant) -> l
 
     let toast = format!("{} was deleted.", variant.name);
     match variant.delete().await {
-        Err(error) if db::is_foreign_key_violation(&error) => {
+        Err(error) if constraints::is_foreign_key_violation(&error) => {
             invalid!(prompt_slot_variant => "This prompt slot variant is used by prompts and cannot be deleted.")
         }
         result => result?,

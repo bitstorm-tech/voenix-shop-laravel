@@ -1,4 +1,5 @@
 use app::models::{ArticleCategory, ArticleSubcategory, User};
+use laravel::db;
 use laravel::http::client::Attachment;
 use laravel::model::create;
 use laravel::storage;
@@ -39,6 +40,13 @@ async fn assert_positions(app: &Application, table: &str, rows: &[(i64, i32)]) {
         app.assert_database_has(table, json!({ "id": id, "position": position }))
             .await;
     }
+}
+
+/// A test never commits, so the deferred position constraints are checked here instead.
+async fn check_deferred_constraints() -> laravel::Result<()> {
+    db::query!("SET CONSTRAINTS ALL IMMEDIATE").statement().await?;
+
+    Ok(())
 }
 
 #[laravel::test]
@@ -290,6 +298,30 @@ async fn an_administrator_moves_a_category(app: Application) -> laravel::Result<
         .json(json!({ "position": 0 }))
         .await
         .assert_invalid(&["position"]);
+    check_deferred_constraints().await?;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn two_categories_never_share_a_position(_app: Application) -> laravel::Result<()> {
+    create!(ArticleCategory::factory() { name: "Mugs", position: 1 }).await?;
+    create!(ArticleCategory::factory() { name: "Shirts", position: 1 }).await?;
+
+    let error = check_deferred_constraints().await.unwrap_err();
+    assert!(db::is_unique_violation(&error));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn two_subcategories_of_one_category_never_share_a_position(_app: Application) -> laravel::Result<()> {
+    let [mugs] = <[_; 1]>::try_from(categories(&["Mugs"]).await?).unwrap();
+    subcategories(&mugs, &["Espresso"]).await?;
+    create!(ArticleSubcategory::factory() { article_category: &mugs, name: "Latte", position: 1 }).await?;
+
+    let error = check_deferred_constraints().await.unwrap_err();
+    assert!(db::is_unique_violation(&error));
 
     Ok(())
 }
@@ -534,6 +566,7 @@ async fn an_administrator_moves_a_subcategory_inside_its_category(app: Applicati
         &[(espresso.id, 1), (long.id, 1), (polo.id, 2), (tank.id, 3)],
     )
     .await;
+    check_deferred_constraints().await?;
 
     Ok(())
 }

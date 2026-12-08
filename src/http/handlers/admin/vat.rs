@@ -6,6 +6,7 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 
 use crate::models::{User, Vat, VatPolicy};
+use crate::support::constraints;
 
 #[laravel::input(fills = Vat)]
 #[validate(authorize(VatPolicy::manage))]
@@ -69,7 +70,7 @@ pub async fn destroy(user: Authenticated<User>, vat: Vat) -> laravel::Result<Red
 
     let toast = format!("{} was deleted.", vat.name);
     match vat.delete().await {
-        Err(error) if db::is_foreign_key_violation(&error) => {
+        Err(error) if constraints::is_foreign_key_violation(&error) => {
             invalid!(vat => "This VAT entry is still used by prices and cannot be deleted.")
         }
         result => result?,

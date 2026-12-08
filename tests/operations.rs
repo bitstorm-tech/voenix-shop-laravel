@@ -19,13 +19,16 @@ async fn a_stalled_request_is_recorded_mailed_once_and_resolved(app: Application
     let mail = mail::fake();
     let request = ProductionRequest::factory().create().await?;
 
+    assert!(operations::last_scan_at().await?.is_none());
     operations::scan().await?;
     assert_eq!(OperationsFinding::open_count().await?, 0);
-    assert!(operations::last_scan_at().await?.is_some());
+    let first_scan_at = operations::last_scan_at().await?.unwrap();
 
     app.travel(16.minutes());
     operations::scan().await?;
     operations::scan().await?;
+    assert!(operations::last_scan_at().await?.unwrap() > first_scan_at);
+    app.assert_database_count("operations_last_scan", 1).await;
 
     let finding = OperationsFinding::query().first().await?.unwrap();
     assert_eq!(

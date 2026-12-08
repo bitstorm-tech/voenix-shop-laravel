@@ -6,6 +6,7 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 
 use crate::models::{ArticleCategory, ArticleCategoryPolicy, ArticleSubcategory, User};
+use crate::support::constraints;
 
 #[laravel::input(fills = ArticleCategory)]
 #[validate(authorize(ArticleCategoryPolicy::manage))]
@@ -75,7 +76,7 @@ pub async fn destroy(user: Authenticated<User>, category: ArticleCategory) -> la
     })
     .await;
     match deleted {
-        Err(error) if db::is_foreign_key_violation(&error) => invalid!(
+        Err(error) if constraints::is_foreign_key_violation(&error) => invalid!(
             article_category => "This article category still has subcategories or articles and cannot be deleted."
         ),
         result => result?,

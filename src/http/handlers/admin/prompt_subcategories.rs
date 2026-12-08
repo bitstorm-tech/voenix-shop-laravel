@@ -6,6 +6,7 @@ use laravel::validation::invalid;
 
 use super::prompt_categories;
 use crate::models::{PromptCategory, PromptCategoryPolicy, PromptSubcategory, User};
+use crate::support::constraints;
 
 #[laravel::input(fills = PromptSubcategory)]
 #[validate(authorize(PromptCategoryPolicy::manage))]
@@ -71,7 +72,7 @@ pub async fn destroy(user: Authenticated<User>, subcategory: PromptSubcategory) 
         };
         let category_id = subcategory.prompt_category_id;
         match subcategory.delete().await {
-            Err(error) if db::is_foreign_key_violation(&error) => {
+            Err(error) if constraints::is_foreign_key_violation(&error) => {
                 invalid!(prompt_subcategory => "This prompt subcategory is used by prompts and cannot be deleted.")
             }
             result => result?,
@@ -107,7 +108,7 @@ fn or_taken<T>(result: laravel::Result<T>) -> laravel::Result<T> {
         Err(error) if db::is_unique_violation(&error) => {
             invalid!(name => "A prompt subcategory with this name already exists in this category.")
         }
-        Err(error) if db::is_foreign_key_violation(&error) => {
+        Err(error) if constraints::is_foreign_key_violation(&error) => {
             invalid!(prompt_category_id => "This prompt subcategory is used by prompts and cannot be moved to another category.")
         }
         result => result,

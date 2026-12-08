@@ -8,6 +8,7 @@ use laravel::time::Timestamp;
 use laravel::validation::invalid;
 
 use crate::models::{DiscountType, Promotion, PromotionPolicy, User};
+use crate::support::constraints;
 
 #[laravel::input(fills = Promotion)]
 #[validate(authorize(PromotionPolicy::manage))]
@@ -123,7 +124,7 @@ pub async fn destroy(user: Authenticated<User>, promotion: Promotion) -> laravel
 
     let toast = format!("{} was deleted.", promotion.name);
     match promotion.delete().await {
-        Err(error) if db::is_foreign_key_violation(&error) => {
+        Err(error) if constraints::is_foreign_key_violation(&error) => {
             invalid!(promotion => "This Promotion has been redeemed and can no longer be deleted.")
         }
         result => result?,

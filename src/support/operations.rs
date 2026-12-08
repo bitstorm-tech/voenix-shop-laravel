@@ -3,16 +3,13 @@
 //! records which payments and production rows stand still and mails the operations mailbox about
 //! the findings no alert named yet.
 
-use laravel::prelude::*;
 use laravel::time::Timestamp;
-use laravel::{cache, mail};
+use laravel::{db, mail};
 
 use crate::config::services::Operations;
 use crate::mail::OperationsAlert;
 use crate::models::OperationsFinding;
 use crate::support::{payments, production};
-
-const LAST_SCAN_KEY: &str = "operations:last-scan-at";
 
 pub async fn scan() -> laravel::Result<()> {
     payments::reconcile().await?;
@@ -21,15 +18,13 @@ pub async fn scan() -> laravel::Result<()> {
     let mut findings = payments::findings(now).await?;
     findings.extend(production::findings::findings(now).await?);
     let recorded = OperationsFinding::record(&findings, now).await?;
-    // shortcut: the time lives in the cache, so clearing it reads as "no scan yet" until the next scan.
-    cache::put(LAST_SCAN_KEY, now, 30.days()).await?;
 
     alert(&recorded.unalerted, &recorded.new_ids, now).await
 }
 
 /// When the last scan recorded its findings; `None` before the first one.
 pub async fn last_scan_at() -> laravel::Result<Option<Timestamp>> {
-    cache::get(LAST_SCAN_KEY).await
+    db::table("operations_last_scan").value("finished_at").await
 }
 
 /// A finding is marked alerted only once its mail is queued, so a failure alerts again next scan.

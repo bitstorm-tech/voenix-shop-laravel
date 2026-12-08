@@ -6,6 +6,7 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 
 use crate::models::{PromptCategory, PromptCategoryPolicy, PromptSubcategory, User};
+use crate::support::constraints;
 
 #[laravel::input(fills = PromptCategory)]
 #[validate(authorize(PromptCategoryPolicy::manage))]
@@ -73,7 +74,7 @@ pub async fn destroy(user: Authenticated<User>, category: PromptCategory) -> lar
     })
     .await;
     match deleted {
-        Err(error) if db::is_foreign_key_violation(&error) => invalid!(
+        Err(error) if constraints::is_foreign_key_violation(&error) => invalid!(
             prompt_category => "This prompt category still has subcategories or prompts and cannot be deleted."
         ),
         result => result?,

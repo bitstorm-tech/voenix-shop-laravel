@@ -43,9 +43,12 @@ pub struct CountryFactory;
 
 impl CountryFactory {
     fn definition(fake: &mut Faker) -> impl IntoCreate<Country> {
+        // A user-assigned code, so a factory country never meets the ones the migration ships to...
+        let letter = char::from(b'A' + fake.unique().number(0..=25) as u8);
+
         create!(Country {
-            name: fake.country(),
-            code: fake.country_code(),
+            name: format!("Testland {letter}"),
+            code: format!("X{letter}"),
             shipping_cost_cents: 490,
             free_shipping_threshold_cents: 5000,
         })

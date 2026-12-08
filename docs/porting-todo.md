@@ -36,7 +36,7 @@ Gearbeitet wird in den Paketen 1 bis 14 dieser Tabelle, nicht Punkt für Punkt. 
 | ✅ | 1 | Sofort-Fixes | 1, 2, 3 | Punkt 1: Joe hängt das Volume um |
 | ✅ | 2 | SPOD-Lagerbestand | 4 | — |
 | ✅ | 3 | Bestellung und Zahlung | 16, 17, 18, 19 | — |
-| ⬜ | 4 | Daten und Constraints | 31, 32, 33, 34, 56 | eine gemeinsame Migration für 32 bis 34 |
+| ✅ | 4 | Daten und Constraints | 31, 32, 33, 34, 56 | eine gemeinsame Migration für 32 bis 34 |
 | ⬜ | 5 | SPOD-Sync | 25, 26, 27, 28, 29, 30 | — |
 | ⬜ | 6 | Accounts | 20, 22, 24 | — |
 | ⬜ | 7 | Statische Seiten | 5, 6, 13, 14 | 13 und 14 nach 5 |
@@ -275,28 +275,28 @@ Keinem Paket zugeordnet, weil entfallen: 11, 15, 21, 23.
 
 ### Daten
 
-- [ ] **31 · Löschen hinter `RESTRICT`-Fremdschlüsseln (S) — Erst nachweisen**
+- [x] **31 · Löschen hinter `RESTRICT`-Fremdschlüsseln (S) — Erst nachweisen**
   - **Problem:** PostgreSQL 18 meldet einen blockierten `RESTRICT`-Delete als SQLSTATE `23001`. `db::is_foreign_key_violation` erkennt nur `23503`. Statt „wird noch verwendet" käme ein 500er.
   - **Quelle:** `Q:backend/src/platform/db/postgres-write.ts:1-4`.
   - **Ziel:** zwölf Aufrufstellen in `src`, betroffen unter anderem `src/http/handlers/admin/promotions.rs:125-129` und `suppliers.rs:83-88`.
   - **Soll:** Ein gemeinsamer Helfer, der beide Codes erkennt, an allen Stellen.
   - **Fertig wenn:** Test: Eine Promotion löschen, die eine Bestellung nennt, ergibt die Meldung statt 500.
 
-- [ ] **32 · Eindeutige Positionen (S) — Erst nachweisen**
+- [x] **32 · Eindeutige Positionen (S) — Erst nachweisen**
   - **Quelle:** `UNIQUE(position) DEFERRABLE INITIALLY DEFERRED` auf Artikelkategorien, Tassen, SPOD-Artikeln, Prompt-Slots, Prompt-Kategorien und Prompts; `UNIQUE(category_id, position)` auf beiden Subkategorie-Tabellen (`Q:backend/migrations/V13…:83,105,167`, `V14…:49,88,108,140`, `V29…:98`).
   - **Achtung:** Die Constraints müssen aufgeschoben prüfbar sein, sonst scheitert das Umsortieren mitten in der Transaktion.
 
-- [ ] **33 · Fehlende Constraints (S)**
+- [x] **33 · Fehlende Constraints (S)**
   - Eindeutiger Index auf `LOWER(email)` für `users` (`Q:backend/migrations/V11…:42-43`).
   - Check auf `order_items`: Breiten und Höhen > 0, Rand ≥ 0 (`V16…:143-153`, `V48…:45-53`).
   - Checks auf `spod_size_measurements`: `spod_size_id > 0`, `name <> ''` (`V36…:23-24`).
 
-- [ ] **34 · Zeitpunkt des letzten Operations-Scans in die Datenbank (S)**
+- [x] **34 · Zeitpunkt des letzten Operations-Scans in die Datenbank (S)**
   - **Quelle:** `Q:backend/src/modules/operations/repository.ts:94`, `V35`.
   - **Ziel:** `src/support/operations.rs:15,25` (Cache mit 30 Tagen, als `shortcut:` vermerkt).
   - **Soll:** In derselben Transaktion wie die Findings schreiben.
 
-- [ ] **56 · Länder per Migration anlegen (S)**
+- [x] **56 · Länder per Migration anlegen (S)**
   - **Entschieden (E7):** Die Länder kommen aus einer Migration, nicht aus dem Seeder.
   - **Problem:** Eine migrierte, aber nicht geseedete Datenbank hat kein Versandland. Der Seeder legt außerdem `admin@example.com` mit Standardpasswort an und darf in Produktion nicht laufen.
   - **Soll:** Eine Migration legt die acht Länder mit den Werten aus `database/seeders/mod.rs:20-29` an (Versandkosten/Freigrenze in Cent: DE 599/5000; FR, IT, ES 799/10000; AT, BE, NL, SE 699/7500). Der Seeder legt keine Länder mehr an und liest Deutschland für die Lieferanten aus der Tabelle.

@@ -1,4 +1,4 @@
-use app::models::{DiscountType, Promotion, PromotionRedemption, User};
+use app::models::{DiscountType, Order, Promotion, PromotionRedemption, User};
 use laravel::model::create;
 use laravel::numeric::Decimal;
 use laravel::testing::prelude::*;
@@ -301,6 +301,23 @@ async fn an_administrator_deletes_an_unredeemed_promotion(app: Application) -> l
         .assert_invalid(&["promotion"]);
 
     app.assert_database_has("promotions", json!({ "id": redeemed.id }))
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_promotion_an_order_names_is_not_deleted(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    let promotion = Promotion::factory().create().await?;
+    create!(Order::factory() { promotion_id: promotion.id }).await?;
+
+    app.delete(format!("/admin/promotions/{}", promotion.id))
+        .acting_as(&admin)
+        .await
+        .assert_invalid(&["promotion"]);
+
+    app.assert_database_has("promotions", json!({ "id": promotion.id }))
         .await;
 
     Ok(())

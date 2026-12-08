@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use laravel::auth::policy;
-use laravel::db;
+use laravel::db::{self, values};
 use laravel::model::{create, model, update};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
@@ -106,7 +106,7 @@ impl OperationsFinding {
 
     /// Records what one scan reported, in one transaction: a new finding is inserted, an open one
     /// gets its attempts and error code refreshed and keeps `first_seen_at` and `since`, and every
-    /// open finding the scan did not report is resolved.
+    /// open finding the scan did not report is resolved. The scan time is stored with them.
     pub async fn record(findings: &[Finding], now: Timestamp) -> laravel::Result<Recorded> {
         db::transaction(async |_| {
             let mut open: HashMap<_, _> = Self::query()
@@ -167,6 +167,9 @@ impl OperationsFinding {
                 .into_iter()
                 .filter(|row| row.kind.is_mailed())
                 .collect();
+            db::table("operations_last_scan")
+                .upsert([values! { id: 1, finished_at: now }], ["id"], ["finished_at"])
+                .await?;
 
             Ok(Recorded { unalerted, new_ids })
         })

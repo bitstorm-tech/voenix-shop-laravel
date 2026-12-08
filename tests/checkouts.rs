@@ -7,7 +7,7 @@ use app::models::{
 use laravel::http::Method;
 use laravel::http::client::{self, Attachment};
 use laravel::mail;
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::numeric::Decimal;
 use laravel::storage;
 use laravel::testing::TestResponse;
@@ -33,13 +33,16 @@ fn mollie_payment(id: &str, status: &str, value: &str) -> Value {
 }
 
 async fn germany() -> laravel::Result<Country> {
-    create!(Country::factory() {
-        name: "Deutschland",
-        code: "DE",
+    let mut germany = Country::shipping_to("DE")
+        .await?
+        .expect("the migration ships to Germany");
+    update!(germany {
         shipping_cost_cents: 490,
         free_shipping_threshold_cents: 5000,
     })
-    .await
+    .await?;
+
+    Ok(germany)
 }
 
 async fn mug_on_sale(price_cents: i32) -> laravel::Result<MugVariant> {
@@ -303,7 +306,7 @@ async fn a_checkout_that_cannot_succeed_writes_nothing(app: Application) -> lara
     let cart = guest_cart(&app, &variant, 1).await;
     app.post("/checkout")
         .with_cookies_from(&cart)
-        .json(json!({ "shipping_address": address("FR") }))
+        .json(json!({ "shipping_address": address("DK") }))
         .await
         .assert_invalid(&["shipping_address.country"]);
     app.post("/checkout")

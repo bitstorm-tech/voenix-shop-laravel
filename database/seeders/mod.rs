@@ -16,29 +16,8 @@ pub async fn database() -> laravel::Result<()> {
 
     create!(User::factory().admin() { email: "admin@example.com" }).await?;
 
-    // Master data as on the production system (2026-12-02).
-    let mut germany = None;
-    for (name, code, shipping_cost_cents, free_shipping_threshold_cents) in [
-        ("Germany", "DE", 599, 5000),
-        ("France", "FR", 799, 10000),
-        ("Italy", "IT", 799, 10000),
-        ("Austria", "AT", 699, 7500),
-        ("Belgium", "BE", 699, 7500),
-        ("Netherlands", "NL", 699, 7500),
-        ("Spain", "ES", 799, 10000),
-        ("Sweden", "SE", 699, 7500),
-    ] {
-        let country = create!(Country {
-            name,
-            code,
-            shipping_cost_cents,
-            free_shipping_threshold_cents,
-        })
-        .await?;
-        if code == "DE" {
-            germany = Some(country.id);
-        }
-    }
+    // Master data as on the production system (2026-12-02); the countries come from a migration.
+    let germany = Country::shipping_to("DE").await?.map(|country| country.id);
 
     create!(Vat {
         name: "MWST Germany Standard",

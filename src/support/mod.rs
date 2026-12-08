@@ -1,6 +1,7 @@
 pub mod cart;
 pub mod catalog;
 pub mod checkout;
+pub mod constraints;
 pub mod example_images;
 pub mod fal;
 pub mod guest;

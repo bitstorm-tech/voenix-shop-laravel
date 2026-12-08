@@ -240,7 +240,7 @@ Migrationen laufen automatisch bei jedem Containerstart der App (`CMD` im Docker
 
 ### Seeder – einmalig und mit Vorsicht
 
-Der Default-Seeder in `database/seeders/mod.rs` legt die Stammdaten an (Länder, MwSt., Kategorien, Prompt-Slots), aber auch `test@example.com` und `admin@example.com` mit dem Factory-Passwort. Er ist nicht idempotent: ein zweiter Lauf scheitert am Unique-Index auf `email`.
+Der Default-Seeder in `database/seeders/mod.rs` legt die Stammdaten an (MwSt., Lieferanten, Kategorien, Prompt-Slots; die acht Versandländer kommen schon aus einer Migration), aber auch `test@example.com` und `admin@example.com` mit dem Factory-Passwort. Er ist nicht idempotent: ein zweiter Lauf scheitert am Unique-Index auf `email`.
 
 1. Shell im laufenden Container öffnen (SSH muss für den Service aktiviert sein):
 

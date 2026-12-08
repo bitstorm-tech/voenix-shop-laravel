@@ -1,5 +1,5 @@
 use app::mail::{EmailChangeConfirmation, EmailChangeNotice};
-use app::models::{Country, User};
+use app::models::User;
 use laravel::mail;
 use laravel::testing::prelude::*;
 
@@ -19,7 +19,6 @@ fn address(city: &str) -> serde_json::Value {
 #[laravel::test]
 async fn a_customer_sees_the_profile_with_the_shipping_countries(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    Country::factory().create().await?;
 
     app.get("/profile")
         .acting_as(&user)
@@ -28,7 +27,7 @@ async fn a_customer_sees_the_profile_with_the_shipping_countries(app: Applicatio
         .component("Profile/Edit")
         .equals("profile.email", user.email.as_str())
         .missing("profile.password")
-        .has_count("countries", 1);
+        .has_count("countries", 8);
 
     Ok(())
 }

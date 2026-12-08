@@ -1,4 +1,3 @@
-use laravel::db;
 use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
@@ -6,6 +5,7 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 
 use crate::models::{Country, Supplier, SupplierPolicy, User};
+use crate::support::constraints;
 
 #[laravel::input(fills = Supplier)]
 #[validate(authorize(SupplierPolicy::manage))]
@@ -81,7 +81,7 @@ pub async fn destroy(user: Authenticated<User>, supplier: Supplier) -> laravel::
 
     let toast = format!("{} was deleted.", supplier.name);
     match supplier.delete().await {
-        Err(error) if db::is_foreign_key_violation(&error) => {
+        Err(error) if constraints::is_foreign_key_violation(&error) => {
             invalid!(supplier => "This supplier is still used by mugs, production destinations or supplier logins and cannot be deleted.")
         }
         result => result?,
