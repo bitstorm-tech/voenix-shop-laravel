@@ -117,8 +117,53 @@ async fn a_new_address_takes_effect_once_confirmed_from_its_inbox(app: Applicati
         .await
         .assert_inertia()
         .component("Auth/ConfirmChangeEmail")
-        .equals("outcome", "confirmed");
+        .equals("outcome", "pending");
+    assert_eq!(User::find_or_fail(user.id).await?.email, user.email);
+
+    app.put(&link).await.assert_redirect();
+    app.get(&link).await.assert_inertia().equals("outcome", "confirmed");
     assert_eq!(User::find_or_fail(user.id).await?.email, "new@example.com");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_the_latest_change_link_works_and_only_once(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let user = User::factory().create().await?;
+    let request_change = |email: &'static str| {
+        app.post("/profile/email")
+            .acting_as(&user)
+            .form(json!({ "new_email": email, "current_password": "password" }))
+    };
+
+    request_change("first@example.com").await;
+    request_change("second@example.com").await;
+    let links: Vec<String> = mail
+        .queued::<EmailChangeConfirmation>()
+        .iter()
+        .map(|queued| queued.mailable().url.clone())
+        .collect();
+
+    app.get(&links[0])
+        .await
+        .assert_inertia()
+        .equals("outcome", "invalidLink");
+    app.put(&links[0]).await.assert_redirect();
+    assert_eq!(User::find_or_fail(user.id).await?.email, user.email);
+
+    app.put(&links[1]).await.assert_redirect();
+    assert_eq!(User::find_or_fail(user.id).await?.email, "second@example.com");
+
+    let user = User::find_or_fail(user.id).await?;
+    app.post("/profile/email")
+        .acting_as(&user)
+        .form(json!({ "new_email": "third@example.com", "current_password": "password" }))
+        .await;
+    let third = mail.queued::<EmailChangeConfirmation>()[2].mailable().url.clone();
+    app.put(&third).await.assert_redirect();
+    app.put(&links[1]).await.assert_redirect();
+    assert_eq!(User::find_or_fail(user.id).await?.email, "third@example.com");
 
     Ok(())
 }
@@ -162,6 +207,7 @@ async fn a_confirmation_fails_when_the_address_was_taken_meanwhile(app: Applicat
 
     let link = mail.queued::<EmailChangeConfirmation>()[0].mailable().url.clone();
     app.get(&link).await.assert_inertia().equals("outcome", "failed");
+    app.put(&link).await.assert_redirect();
     assert_eq!(User::find_or_fail(user.id).await?.email, user.email);
 
     Ok(())

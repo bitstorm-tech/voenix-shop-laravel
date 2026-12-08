@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { Check, X } from 'lucide-vue-next';
+import { usePage } from '@inertiajs/vue3';
+import { Check, MailCheck, X } from 'lucide-vue-next';
 import { useI18n } from 'vue-i18n';
 import AuthCard from '@/components/auth/AuthCard.vue';
 import AuthStatus from '@/components/auth/AuthStatus.vue';
@@ -9,16 +10,27 @@ defineOptions({ layout: ShopLayout });
 
 /** `failed` means the new address got an account of its own after the change was requested. */
 defineProps<{
-    outcome: 'confirmed' | 'invalidLink' | 'failed';
+    outcome: 'pending' | 'confirmed' | 'invalidLink' | 'failed';
 }>();
 
 const { t } = useI18n();
+const page = usePage();
 </script>
 
 <template>
     <AuthCard>
         <AuthStatus
-            v-if="outcome === 'confirmed'"
+            v-if="outcome === 'pending'"
+            :icon="MailCheck"
+            :title="t('auth.confirmChangeEmail.pending.title')"
+            :message="t('auth.confirmChangeEmail.pending.message')"
+            :action-label="t('auth.confirmChangeEmail.pending.button')"
+            :action-to="page.url"
+            action-method="put"
+        />
+
+        <AuthStatus
+            v-else-if="outcome === 'confirmed'"
             :icon="Check"
             :title="t('auth.confirmChangeEmail.success.title')"
             :message="t('auth.confirmChangeEmail.success.message')"

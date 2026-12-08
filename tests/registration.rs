@@ -47,7 +47,11 @@ async fn a_visitor_registers_and_signs_in_once_the_address_is_confirmed(app: App
         .await
         .assert_inertia()
         .component("Auth/ConfirmEmail")
-        .equals("confirmed", true);
+        .equals("outcome", "pending");
+    assert!(!taylor_in_database().await?.has_verified_email());
+
+    app.put(&link).await.assert_redirect();
+    app.get(&link).await.assert_inertia().equals("outcome", "confirmed");
     assert!(taylor_in_database().await?.has_verified_email());
 
     app.post("/login")
@@ -70,7 +74,8 @@ async fn a_confirmation_link_is_refused_once_tampered_with_or_expired(app: Appli
         .assert_not_found();
 
     app.travel(25.hours());
-    app.get(&link).await.assert_inertia().equals("confirmed", false);
+    app.get(&link).await.assert_inertia().equals("outcome", "invalidLink");
+    app.put(&link).await.assert_redirect();
     assert!(!taylor_in_database().await?.has_verified_email());
 
     Ok(())
@@ -113,7 +118,7 @@ async fn registering_an_unconfirmed_address_again_replaces_its_password(app: App
 
     app.assert_database_count("users", 1).await;
     let link = mail.queued::<AccountConfirmation>()[0].mailable().url.clone();
-    app.get(&link).await.assert_ok();
+    app.put(&link).await.assert_redirect();
     app.post("/login")
         .form(json!({ "email": "taylor@example.com", "password": "a-long-secret" }))
         .await

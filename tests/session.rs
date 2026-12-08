@@ -50,6 +50,54 @@ async fn a_customer_logs_in_to_the_shop(app: Application) -> laravel::Result<()>
 }
 
 #[laravel::test]
+async fn a_login_returns_to_the_shop_page_it_was_sent_from(app: Application) -> laravel::Result<()> {
+    let customer = User::factory().create().await?;
+
+    app.get("/login?redirect=/wizard")
+        .await
+        .assert_inertia()
+        .equals("redirect", "/wizard");
+    app.get("/register?redirect=/wizard")
+        .await
+        .assert_inertia()
+        .equals("redirect", "/wizard");
+
+    app.post("/login")
+        .form(json!({ "email": customer.email, "password": "password", "redirect": "/wizard" }))
+        .await
+        .assert_redirect_to("/wizard")
+        .assert_authenticated_as(&customer);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_login_ignores_a_redirect_to_another_site(app: Application) -> laravel::Result<()> {
+    let customer = User::factory().create().await?;
+
+    for (redirect, query) in [
+        ("https://evil.example", "https%3A%2F%2Fevil.example"),
+        ("//evil.example", "%2F%2Fevil.example"),
+        ("/\\evil.example", "%2F%5Cevil.example"),
+        ("/\t/evil.example", "%2F%09%2Fevil.example"),
+        ("wizard", "wizard"),
+    ] {
+        app.get(format!("/login?redirect={query}"))
+            .await
+            .assert_inertia()
+            .equals("redirect", serde_json::Value::Null);
+
+        app.post("/login")
+            .form(json!({ "email": customer.email, "password": "password", "redirect": redirect }))
+            .await
+            .assert_invalid(&["redirect"])
+            .assert_guest();
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn an_unknown_address_and_a_wrong_password_fail_alike(app: Application) -> laravel::Result<()> {
     let customer = User::factory().create().await?;
 

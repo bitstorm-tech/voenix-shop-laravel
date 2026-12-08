@@ -86,7 +86,9 @@ pub fn routes(route: &mut Router) {
         .middleware(slow());
 
     route.get("/confirm-email/{user}", email_confirmations::show);
+    route.put("/confirm-email/{user}", email_confirmations::update);
     route.get("/confirm-change-email/{user}", email_changes::show);
+    route.put("/confirm-change-email/{user}", email_changes::update);
 
     route.middleware(Authenticate).group(|route| {
         route.post("/logout", session::destroy);

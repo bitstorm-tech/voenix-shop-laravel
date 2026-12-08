@@ -1,11 +1,12 @@
 use laravel::hash::Password;
 use laravel::head::{self, Head};
-use laravel::inertia::{self, Page};
+use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::validation::invalid;
 
 use crate::http::handlers::email_confirmations;
+use crate::http::handlers::session::RedirectTarget;
 use crate::models::User;
 
 #[laravel::input]
@@ -18,10 +19,11 @@ pub struct Registration {
     pub password: Password,
 }
 
-pub async fn create() -> Page {
+/// Passes `redirect` on to the login links, for signing in once the address is confirmed.
+pub async fn create(Query(target): Query<RedirectTarget>) -> Page {
     head::merge(Head::new().title("Registrieren"));
 
-    inertia::render("Auth/Register", ())
+    inertia::render("Auth/Register", props! { redirect => target.redirect })
 }
 
 /// The new account signs in only once its address is confirmed.

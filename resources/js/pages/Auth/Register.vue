@@ -10,13 +10,17 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PasswordInput } from '@/components/ui/password-input';
 import { translateMessage } from '@/i18n';
+import { withRedirect } from '@/lib/redirect';
 import ShopLayout from '@/layouts/ShopLayout.vue';
 
 defineOptions({ layout: ShopLayout });
 
-defineProps<{
+const props = defineProps<{
     status: string | null;
+    redirect: string | null;
 }>();
+
+const loginUrl = withRedirect('/login', props.redirect);
 
 const { t } = useI18n();
 </script>
@@ -29,7 +33,7 @@ const { t } = useI18n();
             :title="t('auth.register.success.title')"
             :message="t('auth.register.success.message')"
             :action-label="t('auth.register.success.loginLink')"
-            action-to="/login"
+            :action-to="loginUrl"
             action-variant="outline"
         />
 
@@ -95,7 +99,7 @@ const { t } = useI18n();
 
                 <p class="text-center text-sm leading-6 text-muted-foreground sm:text-base">
                     {{ t('auth.register.hasAccount') }}
-                    <Link href="/login" class="text-primary hover:text-primary-hover hover:underline">
+                    <Link :href="loginUrl" class="text-primary hover:text-primary-hover hover:underline">
                         {{ t('auth.register.loginLink') }}
                     </Link>
                 </p>

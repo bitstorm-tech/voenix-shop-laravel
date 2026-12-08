@@ -14,6 +14,8 @@ pub struct User {
     pub id: i64,
     pub email: String,
     pub email_verified_at: Option<Timestamp>,
+    #[serde(skip)]
+    pub pending_email: Option<String>,
     #[default]
     pub is_admin: bool,
     #[default]

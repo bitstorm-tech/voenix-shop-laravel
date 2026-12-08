@@ -166,7 +166,11 @@
             }
         },
         "confirmEmail": {
-            "loading": "E-Mail wird bestätigt...",
+            "pending": {
+                "title": "E-Mail bestätigen",
+                "message": "Bestätige deine E-Mail-Adresse, um dein Konto zu aktivieren.",
+                "button": "E-Mail-Adresse bestätigen"
+            },
             "success": {
                 "title": "E-Mail bestätigt!",
                 "message": "Dein Konto wurde erfolgreich aktiviert. Du kannst dich jetzt anmelden.",
@@ -180,7 +184,11 @@
             }
         },
         "confirmChangeEmail": {
-            "loading": "E-Mail-Änderung wird bestätigt...",
+            "pending": {
+                "title": "Neue E-Mail-Adresse bestätigen",
+                "message": "Bestätige die neue Adresse, um deine E-Mail-Adresse zu ändern.",
+                "button": "Änderung bestätigen"
+            },
             "success": {
                 "title": "E-Mail-Adresse geändert!",
                 "message": "Deine E-Mail-Adresse wurde erfolgreich geändert. Bitte melde dich mit deiner neuen E-Mail-Adresse an.",

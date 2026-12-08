@@ -28,24 +28,39 @@ pub async fn store(Valid(form): Valid<ConfirmationRequest>) -> laravel::Result<R
     Ok(Redirect::back().with("status", "auth.resendConfirmation.success"))
 }
 
-/// Opens the mailed link, which works without signing in.
-pub async fn show(mut user: User, request: Request) -> laravel::Result<Page> {
-    let confirmed = request.has_valid_signature();
+/// Opens the mailed link, which works without signing in. Opening it confirms nothing, so a mail
+/// scanner following it cannot activate an account someone else registered.
+pub async fn show(user: User, request: Request) -> Page {
+    let outcome = outcome(&user, &request);
 
-    if confirmed && !user.has_verified_email() {
-        update!(user {
+    head::merge(Head::new().title("E-Mail bestätigen"));
+
+    inertia::render("Auth/ConfirmEmail", props! { outcome })
+}
+
+pub async fn update(user: User, request: Request) -> laravel::Result<Redirect> {
+    if outcome(&user, &request) == "pending" {
+        update!(User::query().filter(User::id.eq(user.id) & User::email_verified_at.is_null()) {
             email_verified_at: laravel::now()
         })
         .await?;
     }
 
-    head::merge(Head::new().title("E-Mail bestätigen"));
-
-    Ok(inertia::render("Auth/ConfirmEmail", props! { confirmed }))
+    Ok(Redirect::to(request.uri().to_string()))
 }
 
 pub async fn send(user: &User) -> laravel::Result<()> {
     let url = url::temporary_signed_route(show, 24.hours(), user.id)?;
 
     mail::to(user).queue(AccountConfirmation { url }).await
+}
+
+fn outcome(user: &User, request: &Request) -> &'static str {
+    if !request.has_valid_signature() {
+        "invalidLink"
+    } else if user.has_verified_email() {
+        "confirmed"
+    } else {
+        "pending"
+    }
 }

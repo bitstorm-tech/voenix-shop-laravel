@@ -30,11 +30,17 @@ pub struct EmailChangeLink {
     pub email: String,
 }
 
-/// The address changes only once the link mailed to the new address is opened.
+/// The address changes only once the link mailed to the new address is confirmed. A new request
+/// replaces the pending address, so only the latest link counts.
 pub async fn store(
-    Authenticated(user): Authenticated<User>,
+    Authenticated(mut user): Authenticated<User>,
     Valid(form): Valid<EmailChange>,
 ) -> laravel::Result<Redirect> {
+    update!(user {
+        pending_email: Some(form.new_email.clone())
+    })
+    .await?;
+
     let url = url::temporary_signed_route(
         show,
         24.hours(),
@@ -56,24 +62,43 @@ pub async fn store(
     Ok(Redirect::back().with("status", "profile.changeEmail.success"))
 }
 
-/// Opens the mailed link, which works without signing in.
-pub async fn show(mut user: User, Query(link): Query<EmailChangeLink>, request: Request) -> laravel::Result<Page> {
-    let outcome = if !request.has_valid_signature() {
-        "invalidLink"
-    } else if user.email == link.email {
-        "confirmed"
-    } else if User::query().filter(User::email.eq(&link.email)).exists().await? {
-        "failed"
-    } else {
-        update!(user {
-            email: &link.email,
-            email_verified_at: laravel::now()
-        })
-        .await?;
-        "confirmed"
-    };
+/// Opens the mailed link, which works without signing in. Opening it changes nothing, so a mail
+/// scanner following it cannot confirm the change.
+pub async fn show(user: User, Query(link): Query<EmailChangeLink>, request: Request) -> laravel::Result<Page> {
+    let outcome = outcome(&user, &link.email, &request).await?;
 
     head::merge(Head::new().title("E-Mail-Adresse ändern"));
 
     Ok(inertia::render("Auth/ConfirmChangeEmail", props! { outcome }))
+}
+
+/// Confirms the pending address once; the filter on it keeps two confirmations from both applying.
+pub async fn update(user: User, Query(link): Query<EmailChangeLink>, request: Request) -> laravel::Result<Redirect> {
+    if outcome(&user, &link.email, &request).await? == "pending" {
+        update!(User::query().filter(User::id.eq(user.id) & User::pending_email.eq(&link.email)) {
+            email: &link.email,
+            email_verified_at: laravel::now(),
+            pending_email: None::<String>,
+        })
+        .await?;
+    }
+
+    Ok(Redirect::to(request.uri().to_string()))
+}
+
+/// `failed` means the new address got an account of its own after the change was requested.
+async fn outcome(user: &User, email: &str, request: &Request) -> laravel::Result<&'static str> {
+    Ok(if !request.has_valid_signature() {
+        "invalidLink"
+    } else if user.pending_email.as_deref() != Some(email) {
+        if user.email == email {
+            "confirmed"
+        } else {
+            "invalidLink"
+        }
+    } else if User::query().filter(User::email.eq(email)).exists().await? {
+        "failed"
+    } else {
+        "pending"
+    })
 }

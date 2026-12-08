@@ -166,7 +166,11 @@
             }
         },
         "confirmEmail": {
-            "loading": "Confirming your email...",
+            "pending": {
+                "title": "Confirm your email",
+                "message": "Confirm your email address to activate your account.",
+                "button": "Confirm email address"
+            },
             "success": {
                 "title": "Email confirmed!",
                 "message": "Your account has been activated. You can now sign in.",
@@ -180,7 +184,11 @@
             }
         },
         "confirmChangeEmail": {
-            "loading": "Confirming email change...",
+            "pending": {
+                "title": "Confirm your new email address",
+                "message": "Confirm the new address to change your email address.",
+                "button": "Confirm change"
+            },
             "success": {
                 "title": "Email address changed!",
                 "message": "Your email address has been updated. Please sign in with your new email.",

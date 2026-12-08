@@ -1,10 +1,10 @@
 use laravel::auth::Auth;
 use laravel::hash::Password;
 use laravel::head::{self, Head};
-use laravel::inertia::{self, Page};
+use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
-use laravel::validation::invalid;
+use laravel::validation::{Field, RuleError, ValidationRule, invalid};
 
 use crate::http::handlers::admin::countries;
 use crate::http::handlers::home;
@@ -19,13 +19,42 @@ pub struct Credentials {
     pub email: String,
     #[validate(required)]
     pub password: Password,
+    #[validate(ShopPath)]
+    pub redirect: Option<String>,
+}
+
+/// Where to go after signing in, such as back to the wizard; a foreign address is dropped.
+#[laravel::query]
+pub struct RedirectTarget {
+    #[validate(ShopPath)]
+    pub redirect: Option<String>,
+}
+
+/// A path within the shop. Browsers read `//host` and `/\host` as another site, and drop tabs and
+/// line breaks before doing so...
+pub struct ShopPath;
+
+impl ValidationRule for ShopPath {
+    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        match field.value.and_then(|value| value.as_str()) {
+            Some(path)
+                if path.starts_with('/')
+                    && !path.starts_with("//")
+                    && !path.chars().any(|c| c == '\\' || c.is_control()) =>
+            {
+                Ok(())
+            }
+            Some(_) => Err(field.reject("The :attribute must be a path within the shop.")),
+            None => Ok(()),
+        }
+    }
 }
 
 #[laravel::auth::page(login)]
-pub async fn create() -> Page {
+pub async fn create(Query(target): Query<RedirectTarget>) -> Page {
     head::merge(Head::new().title("Anmelden"));
 
-    inertia::render("Auth/Login", ())
+    inertia::render("Auth/Login", props! { redirect => target.redirect })
 }
 
 /// Wrong passwords lock the account for a while, whichever address they come from; the error
@@ -50,7 +79,9 @@ pub async fn store(auth: Auth<User>, Valid(credentials): Valid<Credentials>) -> 
     rate_limit::clear(&key).await?;
     auth.login(&user).await?;
 
-    Ok(if user.is_admin {
+    Ok(if let Some(path) = credentials.redirect {
+        Redirect::to(path)
+    } else if user.is_admin {
         Redirect::intended(countries::index, ())
     } else if user.supplier_id.is_some() {
         Redirect::intended(production_jobs::index, ())

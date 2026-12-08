@@ -38,7 +38,7 @@ Gearbeitet wird in den Paketen 1 bis 14 dieser Tabelle, nicht Punkt für Punkt. 
 | ✅ | 3 | Bestellung und Zahlung | 16, 17, 18, 19 | — |
 | ✅ | 4 | Daten und Constraints | 31, 32, 33, 34, 56 | eine gemeinsame Migration für 32 bis 34 |
 | ✅ | 5 | SPOD-Sync | 25, 26, 27, 28, 29, 30 | — |
-| ⬜ | 6 | Accounts | 20, 22, 24 | — |
+| ✅ | 6 | Accounts | 20, 22, 24 | — |
 | ⬜ | 7 | Statische Seiten | 5, 6, 13, 14 | 13 und 14 nach 5 |
 | ⬜ | 8 | Rechnung | 7 | — |
 | ⬜ | 9 | Admin-PDFs und Mail-Outbox | 9, 10 | — |
@@ -218,7 +218,7 @@ Keinem Paket zugeordnet, weil entfallen: 11, 15, 21, 23.
 
 ### Accounts
 
-- [ ] **20 · Login wertet `?redirect=` aus (S)**
+- [x] **20 · Login wertet `?redirect=` aus (S)**
   - **Quelle:** `Q:frontend/src/views/auth/LoginView.vue:46-61`, `Q:frontend/src/components/shop/wizard/MagicCoinsExhaustedDialog.vue:45-50`.
   - **Ziel:** `src/http/handlers/session.rs:53-59`, Registrierung, `resources/js/components/shop/wizard/MagicCoinsExhaustedDialog.vue:159,165`.
   - **Soll:** Nur Pfade innerhalb des Shops annehmen, keine fremden Adressen.
@@ -227,18 +227,19 @@ Keinem Paket zugeordnet, weil entfallen: 11, 15, 21, 23.
 - [x] **21 · Lebensdauer von Reset- und Einladungslinks — entfällt**
   - Entschieden (E3): 60 min reichen. Die Quelle nutzt 24 h; die Mailtexte im Ziel nennen bereits 60 min.
 
-- [ ] **22 · Bestätigungslinks einmalig und ersetzbar machen (S–M)**
+- [x] **22 · Bestätigungslinks einmalig und ersetzbar machen (S–M)**
   - **Problem:** Die Links sind signierte URLs mit 24 h Gültigkeit. Ein älterer Link zur E-Mail-Änderung gilt weiter, nachdem ein neuer angefordert wurde. Die Änderung passiert beim bloßen Öffnen per GET, ein Link-Scanner kann sie auslösen.
   - **Quelle:** `Q:backend/src/modules/account/repository.ts:337-361,579-606` (ein Token je Nutzer und Zweck, ein neuer ersetzt den alten, Einlösen löscht ihn).
   - **Ziel:** `src/http/handlers/email_changes.rs:38-42,59-74`, `src/http/handlers/email_confirmations.rs:48`.
   - **Vorschlag:** Die gewünschte neue Adresse am Nutzer speichern und den Link dagegen prüfen; GET zeigt eine Bestätigungsseite, erst POST ändert.
   - **Fertig wenn:** Tests: Ein älterer Link wirkt nach einem neueren nicht mehr; ein eingelöster Link wirkt kein zweites Mal; GET ändert nichts.
+  - **Umgesetzt:** Spalte `users.pending_email`; GET zeigt einen Bestätigen-Button, PUT auf dieselbe signierte URL ändert. „Ersetzbar" gilt nur für die E-Mail-Änderung. Ältere Links zur Kontobestätigung bleiben gültig, bis das Konto bestätigt ist; sie bestätigen dieselbe Adresse, das ist harmlos.
 
 - [x] **23 · Client-IP für Rate-Limits — kein Handlungsbedarf**
   - Entschieden (E4): Der Sliplane-Proxy setzt nur die echte IP des Aufrufers; das hat ein früherer Test bestätigt. `trust_proxies(["*"])` in `src/app.rs:44` ist damit richtig.
   - Der Hinweis in `docs/deployment.md`, das sei ungeprüft, wird mit Punkt 44 korrigiert.
 
-- [ ] **24 · Session-Lebensdauer 24 h (S)**
+- [x] **24 · Session-Lebensdauer 24 h (S)**
   - **Quelle:** `Q:backend/src/platform/auth/cookies.ts:7`.
   - **Soll:** `SESSION_LIFETIME=1440` in `.env.example` und im Env-Block von `docs/deployment.md`.
 

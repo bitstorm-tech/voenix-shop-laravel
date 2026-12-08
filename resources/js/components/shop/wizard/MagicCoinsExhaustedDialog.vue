@@ -14,6 +14,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import type { CustomerMagicCoinRequestStatus } from '@/lib/magicCoins';
+import { withRedirect } from '@/lib/redirect';
 import { xsrfToken } from '@/lib/xsrf';
 import type { SharedProps } from '@/types/shop';
 
@@ -156,13 +157,13 @@ watch(
             <DialogFooter class="flex-col gap-2 sm:flex-row sm:justify-end">
                 <template v-if="!isAuthenticated">
                     <Button as-child variant="outline">
-                        <Link href="/register" @click="close">
+                        <Link :href="withRedirect('/register', page.url)" @click="close">
                             <UserPlus class="size-4" />
                             {{ t('magicCoins.dialog.registerButton') }}
                         </Link>
                     </Button>
                     <Button as-child>
-                        <Link href="/login" @click="close">
+                        <Link :href="withRedirect('/login', page.url)" @click="close">
                             <LogIn class="size-4" />
                             {{ t('magicCoins.dialog.loginButton') }}
                         </Link>

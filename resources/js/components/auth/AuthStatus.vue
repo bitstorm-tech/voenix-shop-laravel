@@ -12,12 +12,14 @@ const props = withDefaults(
         actionTo?: string;
         actionLabel?: string;
         actionVariant?: 'default' | 'outline';
+        actionMethod?: 'get' | 'put';
     }>(),
     {
         variant: 'success',
         actionTo: undefined,
         actionLabel: undefined,
         actionVariant: 'default',
+        actionMethod: 'get',
     },
 );
 
@@ -38,7 +40,7 @@ const iconWrapperClass = computed(() =>
             {{ message }}
         </p>
         <Button v-if="actionTo && actionLabel" as-child :variant="actionVariant" size="lg" class="mt-6 w-full">
-            <Link :href="actionTo">
+            <Link :href="actionTo" :method="actionMethod" :as="actionMethod === 'get' ? 'a' : 'button'">
                 {{ actionLabel }}
             </Link>
         </Button>

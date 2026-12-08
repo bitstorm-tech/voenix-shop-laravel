@@ -10,12 +10,14 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PasswordInput } from '@/components/ui/password-input';
 import { translateMessage } from '@/i18n';
+import { withRedirect } from '@/lib/redirect';
 import ShopLayout from '@/layouts/ShopLayout.vue';
 
 defineOptions({ layout: ShopLayout });
 
 defineProps<{
     status: string | null;
+    redirect: string | null;
 }>();
 
 const EMAIL_NOT_CONFIRMED = 'auth.login.errors.emailNotConfirmed';
@@ -36,6 +38,8 @@ const email = shallowRef('');
             :reset-on-error="['password']"
             class="space-y-6"
         >
+            <input v-if="redirect" type="hidden" name="redirect" :value="redirect" />
+
             <ResendConfirmationAlert
                 v-if="errors.email === EMAIL_NOT_CONFIRMED || status === 'auth.resendConfirmation.success'"
                 :email="email"
@@ -90,7 +94,10 @@ const email = shallowRef('');
 
             <p class="text-center text-sm leading-6 text-muted-foreground sm:text-base">
                 {{ t('auth.login.noAccount') }}
-                <Link href="/register" class="text-primary hover:text-primary-hover hover:underline">
+                <Link
+                    :href="withRedirect('/register', redirect)"
+                    class="text-primary hover:text-primary-hover hover:underline"
+                >
                     {{ t('auth.login.registerLink') }}
                 </Link>
             </p>
