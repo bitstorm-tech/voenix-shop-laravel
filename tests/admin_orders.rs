@@ -74,6 +74,13 @@ async fn the_order_list_filters_by_email_and_shows_where_each_order_stands(app: 
         .equals("orders.0.order_id", shipping.id)
         .equals("orders.0.shipping_status", "OPEN")
         .equals("orders.0.open_findings", 1);
+    app.get(format!("/admin/orders?order={}", shipping.id))
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .has_count("orders", 1)
+        .equals("order", shipping.id)
+        .equals("orders.0.order_id", shipping.id);
 
     Ok(())
 }

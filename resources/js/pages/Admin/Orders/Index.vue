@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { shallowRef } from 'vue';
+import { computed, shallowRef } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { Search } from 'lucide-vue-next';
 import AdminOrdersTable from '@/components/admin/orders/AdminOrdersTable.vue';
@@ -16,14 +16,27 @@ defineOptions({ layout: AdminLayout });
 const props = defineProps<{
     orders: AdminOrderRow[];
     email: string | null;
+    order: number | null;
 }>();
 
 const emailInput = shallowRef(props.email ?? '');
+const orderInput = shallowRef(props.order === null ? '' : String(props.order));
 const isLoading = shallowRef(false);
 
+/** Accepts the order number as the producer sees it (`ORD-42`) or just its digits. */
+const orderId = computed(() => /^(?:ORD-)?(\d{1,15})$/i.exec(orderInput.value.trim())?.[1] ?? null);
+const isOrderInvalid = computed(() => orderInput.value.trim() !== '' && orderId.value === null);
+
 function filterOrders() {
+    const query: Record<string, string> = {};
     const email = emailInput.value.trim();
-    router.get('/admin/orders', email === '' ? {} : { email }, {
+    if (email !== '') {
+        query.email = email;
+    }
+    if (orderId.value !== null) {
+        query.order = orderId.value;
+    }
+    router.get('/admin/orders', query, {
         preserveState: true,
         onStart: () => (isLoading.value = true),
         onFinish: () => (isLoading.value = false),
@@ -36,8 +49,8 @@ function filterOrders() {
         <AdminPageHeader title="Orders" breakpoint="lg" />
 
         <p class="max-w-2xl text-sm text-muted-foreground">
-            The 50 newest orders, or every order of one e-mail address. Open an order to read its timeline: payments,
-            production, its history, and its open findings.
+            The 50 newest orders, every order of one e-mail address, or one order by its number. Open an order to read
+            its timeline: payments, production, its history, its open findings, and its production documents.
         </p>
 
         <Card class="p-4">
@@ -57,7 +70,16 @@ function filterOrders() {
                     />
                 </FormField>
 
-                <Button type="submit" class="sm:w-auto" :disabled="isLoading">
+                <FormField
+                    class="sm:w-48"
+                    label="Order number"
+                    for="order-list-number"
+                    :error="isOrderInvalid ? 'Enter a number such as 42 or ORD-42.' : null"
+                >
+                    <Input id="order-list-number" v-model="orderInput" autocomplete="off" placeholder="ORD-42" />
+                </FormField>
+
+                <Button type="submit" class="sm:w-auto" :disabled="isLoading || isOrderInvalid">
                     <Search class="size-4" />
                     Show orders
                 </Button>

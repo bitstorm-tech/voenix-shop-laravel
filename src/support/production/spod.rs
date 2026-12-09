@@ -6,7 +6,6 @@
 use std::collections::HashMap;
 
 use laravel::db::{self, values};
-use laravel::mail;
 use laravel::model::update;
 
 use super::print_image::{self, MAX_EDGE_PIXELS, MinimumPixels};
@@ -14,8 +13,8 @@ use super::{ProductionItem, ProductionOrder};
 use crate::config::services::Operations;
 use crate::mail::{SpodAlertReason, SpodOpsAlert};
 use crate::models::{
-    CreateState, OrderEvent, OrderEventKind, ProductionChannel, ProductionDestination, ProductionJob,
-    ProductionJobItem, ProductionSpodDesign, ProductionSpodOrder, RemoteState,
+    CreateState, MailKind, OrderEvent, OrderEventKind, OutboxMail, ProductionChannel, ProductionDestination,
+    ProductionJob, ProductionJobItem, ProductionSpodDesign, ProductionSpodOrder, RemoteState,
 };
 use crate::support::catalog::SpodProduct;
 use crate::support::spod::client::{
@@ -652,7 +651,7 @@ pub async fn release(job_id: i64, release: &Release, admin_id: i64) -> laravel::
     .await
 }
 
-/// Queues the operations alert in the caller's transaction, so it goes out exactly when the write
+/// Writes the operations alert to the outbox in the caller's transaction, so it goes out exactly when the write
 /// that warrants it commits. Answers whether there was anyone to alert.
 async fn alert(job_id: i64, reason: SpodAlertReason) -> laravel::Result<bool> {
     let recipients = laravel::config().section::<Operations>().alert_emails();
@@ -671,9 +670,13 @@ async fn alert(job_id: i64, reason: SpodAlertReason) -> laravel::Result<bool> {
         .await?
         .and_then(|order| order.external_reference);
 
-    mail::to(recipients)
-        .queue(SpodOpsAlert::new(job_id, job.order_id, reason, reference.as_deref()))
-        .await?;
+    OutboxMail::enqueue(
+        MailKind::SpodOpsAlert,
+        &recipients,
+        Some(job.order_id),
+        SpodOpsAlert::new(job_id, job.order_id, reason, reference.as_deref()),
+    )
+    .await?;
 
     Ok(true)
 }

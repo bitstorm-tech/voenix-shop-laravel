@@ -41,7 +41,7 @@ Gearbeitet wird in den Paketen 1 bis 14 dieser Tabelle, nicht Punkt für Punkt. 
 | ✅ | 6 | Accounts | 20, 22, 24 | — |
 | ✅ | 7 | Statische Seiten | 5, 6, 13, 14 | 13 und 14 nach 5 |
 | ✅ | 8 | Rechnung | 7 | — |
-| ⬜ | 9 | Admin-PDFs und Mail-Outbox | 9, 10 | — |
+| ✅ | 9 | Admin-PDFs und Mail-Outbox | 9, 10 | — |
 | ⬜ | 10 | Plattform | 38, 39, 40, 41, 42, 43, 44 | — |
 | ⬜ | 11 | UI-Kleinkram | 45 bis 55 | — |
 | ⬜ | 12 | Bilder | 36, 35, 37, 8 | in dieser Reihenfolge; Punkt 8 baut auf dem Derivat-Cache aus 35 auf |
@@ -129,14 +129,15 @@ Noch keinem Paket zugeordnet: 59 (nachgetragen beim Review von Paket 6).
   - **Ziel:** Ordner-Konstanten in `src/models/{article_subcategory,mug_variant,spod_article,prompt,print_image}.rs`, Navigation in `resources/js/components/admin/adminNavigation.ts`, `ConfirmDeleteDialog` und `AdminPageHeader` sind vorhanden.
   - **Fertig wenn:** Tests decken ab: junge Datei wird nicht gelistet, referenzierte nicht gelöscht, verwaiste gelöscht samt Zeile.
 
-- [ ] **9 · Admin-Produktions-PDFs pro Bestellung (S–M)**
+- [x] **9 · Admin-Produktions-PDFs pro Bestellung (S–M)**
   - **Problem:** Admins können nur das gespeicherte PDF eines bereits generierten SFTP-Jobs laden. Für Diagnose vor der Generierung und für SPOD-Zeilen gibt es nichts.
   - **Quelle:** `Q:backend/src/modules/order/routes.ts:90-156`, `Q:backend/src/modules/production/pdf/generator.ts:24-47`, `Q:frontend/src/components/admin/orders/AdminProductionPdf{Section,List,LookupForm}.vue`.
   - **Soll:** Frisch aus der aktuellen Bestellung rendern, ein Dokument je Lieferant. Datenprobleme (`MISSING_IMAGE`, `UNREADABLE_IMAGE`, `INVALID_SOURCE`) als Meldung statt Download. Abschnitt auf `resources/js/pages/Admin/Orders/Show.vue`, Suchformular nach Bestellnummer auf `Index.vue`.
   - **Ziel:** `pdf::render` in `src/support/production/pdf.rs:72` existiert und hat bisher nur einen Aufrufer.
   - **Fertig wenn:** Test lädt das PDF einer bezahlten Bestellung je Lieferant und sieht die Meldung bei fehlendem Bild.
+  - **Umgesetzt:** Gerendert wird nur das angeforderte Dokument, nicht der ganze Satz; die Lieferantenliste auf der Bestellseite kommt ohne Rendern aus. Datenprobleme kommen als Toast zurück. Die Suche nach Bestellnummer filtert die Bestellliste (`?order=42`, auch `ORD-42`), statt die PDFs direkt auf `Index.vue` zu zeigen.
 
-- [ ] **10 · Mail-Outbox: Zustellung abgesichert, sichtbar und robust (M–L)**
+- [x] **10 · Mail-Outbox: Zustellung abgesichert, sichtbar und robust (M–L)**
   - **Problem:**
     - Das Framework reiht eine Mail erst nach dem Commit in die Queue ein. Scheitert das Einreihen, bleibt die Geschäftsänderung ohne Mail bestehen (Framework-Doku `queues.md`, „Database transactions").
     - Eine endgültig gescheiterte Mail liegt nur in `failed_jobs`. Die Bestell-Timeline zeigt keine Mails.
@@ -156,6 +157,7 @@ Noch keinem Paket zugeordnet: 59 (nachgetragen beim Review von Paket 6).
   - **Achtung:** Der gespeicherte Inhalt kann Links mit Token enthalten. Verschlüsselt ablegen oder nach dem Senden leeren.
   - **Ziel:** alle Aufrufe von `mail::to(` in `src`, `src/mail.rs`, `src/console/mod.rs`, `src/models/operations_finding.rs:15-28`, `src/support/operations.rs:17-25`, `src/support/orders.rs:150-158`, `resources/js/pages/Admin/Orders/Show.vue`.
   - **Fertig wenn:** Tests decken ab: Ein Rollback verwirft die Mail. Eine committete, ungesendete Mail geht beim nächsten Lauf raus. Eine gescheiterte Mail erzeugt ein Finding. Die Timeline listet die Mails der Bestellung. Wiederholungen folgen dem Plan der Quelle.
+  - **Umgesetzt:** Tabelle `outbox_mails`, Inhalt als `Encrypted<MailContent>` und nach dem Senden geleert. Der Task `outbox` läuft jede Minute. Der Operations-Alarm wird jetzt zusammen mit `alerted_at` in einer Transaktion geschrieben. Eine hängende Operations-Mail wird gelistet, aber nicht gemailt. Tests prüfen Geschäftsmails über die Outbox-Zeilen (`app::testing::outbox`), nicht mehr über `mail::fake`.
 
 - [x] **11 · PWA — entfällt**
   - Die Quelle entfernt die PWA (Entscheidung von Joe am 2026-12-04; der PR dazu war da noch offen, auf `main` steht der PWA-Code also eventuell noch). Nicht portieren.

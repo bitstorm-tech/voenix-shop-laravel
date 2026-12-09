@@ -12,6 +12,7 @@ mod operations_finding;
 mod order;
 mod order_event;
 mod order_item;
+mod outbox_mail;
 mod payment;
 mod price;
 mod print_image;
@@ -54,6 +55,7 @@ pub use operations_finding::{Finding, FindingKind, OperationsFinding, Operations
 pub use order::{Order, OrderAddress, OrderFactory, OrderPolicy, OrderStatus, PaidOutcome};
 pub use order_event::{ActorType, OrderEvent, OrderEventKind, PaidBy, PaymentCause};
 pub use order_item::{OrderItem, OrderItemFactory};
+pub use outbox_mail::{MailContent, MailKind, OutboxMail};
 pub use payment::{Payment, PaymentAdjustments, PaymentFactory, PaymentStatus};
 pub use price::{CalculationMode, DiscountType, Price, PriceFactory, PricePolicy, PurchaseActiveRow, SalesActiveRow};
 pub use print_image::{PrintImage, PrintImageFactory};

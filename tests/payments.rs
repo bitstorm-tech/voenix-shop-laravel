@@ -1,9 +1,9 @@
-use app::mail::OrderConfirmation;
 use app::models::{
-    Cart, CartStatus, Order, OrderEvent, OrderStatus, Payment, PaymentStatus, Promotion, PromotionRedemption,
+    Cart, CartStatus, MailKind, Order, OrderEvent, OrderStatus, Payment, PaymentStatus, Promotion, PromotionRedemption,
     PromotionReservation,
 };
 use app::support::payments;
+use app::testing::{outbox, outbox_html};
 use laravel::http::client;
 use laravel::mail;
 use laravel::model::create;
@@ -57,7 +57,7 @@ async fn kinds() -> laravel::Result<Vec<String>> {
 #[laravel::test(app = app_with_mollie)]
 async fn a_paid_report_pays_the_order_and_redeems_its_coupon(app: Application) -> laravel::Result<()> {
     let (order, payment) = order_paying_with_coupon().await?;
-    let mail = mail::fake();
+    let _mail = mail::fake();
     let _http = client::fake().prevent_stray_requests().with(
         "api.mollie.com/v2/payments/tr_paying",
         reported("tr_paying", "paid", "24.80"),
@@ -71,14 +71,20 @@ async fn a_paid_report_pays_the_order_and_redeems_its_coupon(app: Application) -
     assert_eq!(PromotionRedemption::query().count().await?, 1);
     assert_eq!(PromotionReservation::query().count().await?, 0);
     assert_eq!(kinds().await?, ["ORDER_PAID", "PAYMENT_STATUS_CHANGED"]);
-    mail.assert_queued_times::<OrderConfirmation>(1);
-    mail.assert_queued_where::<OrderConfirmation>(|queued| {
-        queued.has_to(&order.email)
-            && queued.subject() == format!("Bestellbestätigung #{}", order.id)
-            && queued
-                .html()
-                .is_some_and(|html| html.contains(&format!("/order/{}", order.access_token)))
-    });
+    let confirmations = outbox(MailKind::OrderConfirmation).await?;
+    assert_eq!(confirmations.len(), 1);
+    assert_eq!(
+        (confirmations[0].recipients.as_str(), confirmations[0].order_id),
+        (order.email.as_str(), Some(order.id))
+    );
+    assert_eq!(
+        confirmations[0]
+            .content
+            .as_ref()
+            .map(|content| content.subject.as_str()),
+        Some(format!("Bestellbestätigung #{}", order.id).as_str())
+    );
+    assert!(outbox_html(&confirmations[0]).contains(&format!("/order/{}", order.access_token)));
 
     Ok(())
 }
@@ -86,7 +92,7 @@ async fn a_paid_report_pays_the_order_and_redeems_its_coupon(app: Application) -
 #[laravel::test(app = app_with_mollie)]
 async fn a_paid_report_with_another_amount_needs_a_human(app: Application) -> laravel::Result<()> {
     let (order, payment) = order_paying_with_coupon().await?;
-    let mail = mail::fake();
+    let _mail = mail::fake();
     let _http = client::fake()
         .prevent_stray_requests()
         .with("api.mollie.com/*", reported("tr_paying", "paid", "1.00"));
@@ -96,7 +102,7 @@ async fn a_paid_report_with_another_amount_needs_a_human(app: Application) -> la
     assert_eq!(Order::find_or_fail(order.id).await?.status, OrderStatus::Pending);
     assert_eq!(Payment::find_or_fail(payment.id).await?.status, PaymentStatus::Paid);
     assert_eq!(PromotionRedemption::query().count().await?, 0);
-    mail.assert_not_sent::<OrderConfirmation>();
+    assert!(outbox(MailKind::OrderConfirmation).await?.is_empty());
 
     Ok(())
 }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, shallowRef } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
-import { CreditCard, RefreshCw } from 'lucide-vue-next';
+import { CreditCard, Download, RefreshCw } from 'lucide-vue-next';
 import OperationsFindingsTable from '@/components/admin/operations/OperationsFindingsTable.vue';
 import OrderTimelineOrder from '@/components/admin/orders/OrderTimelineOrder.vue';
 import OrderTimelineProduction from '@/components/admin/orders/OrderTimelineProduction.vue';
@@ -18,7 +18,11 @@ import { orderNumber } from '@/types/production';
 
 defineOptions({ layout: AdminLayout });
 
-const props = defineProps<{ timeline: OrderTimeline }>();
+const props = defineProps<{
+    timeline: OrderTimeline;
+    /** The suppliers a production PDF can be rendered for now; `null` when the lines cannot be laid out. */
+    production_supplier_ids: number[] | null;
+}>();
 
 const page = usePage();
 const isRechecking = shallowRef(false);
@@ -122,6 +126,29 @@ function reload() {
         <h2 class="pt-2 text-lg font-semibold">Production</h2>
         <OrderTimelineProduction :request="timeline.production_request" :jobs="timeline.production_jobs" />
 
+        <h2 class="pt-2 text-lg font-semibold">Production documents</h2>
+        <Card v-if="production_supplier_ids === null" class="p-4 text-sm text-muted-foreground">
+            The order carries production data no document can be laid out from.
+        </Card>
+        <Card v-else class="space-y-3 p-4">
+            <p class="text-sm text-muted-foreground">
+                Rendered from the order as it is now, one document per supplier. Nothing is stored and nothing is sent.
+            </p>
+            <div class="flex flex-wrap gap-2">
+                <Button
+                    v-for="supplierId in production_supplier_ids"
+                    :key="supplierId"
+                    as="a"
+                    :href="`/admin/orders/${orderId}/production-pdfs/${supplierId}`"
+                    variant="outline"
+                    size="sm"
+                >
+                    <Download class="size-4" />
+                    Supplier {{ supplierId }}
+                </Button>
+            </div>
+        </Card>
+
         <h2 class="pt-2 text-lg font-semibold">History</h2>
         <Card v-if="timeline.events.length === 0" class="p-4 text-sm text-muted-foreground">
             No event was recorded for this order.
@@ -146,6 +173,46 @@ function reload() {
                         <TableCell>{{ actor(event) }}</TableCell>
                         <TableCell class="text-muted-foreground">{{ event.cause ?? '—' }}</TableCell>
                         <TableCell class="text-muted-foreground">{{ details(event) || '—' }}</TableCell>
+                    </TableRow>
+                </TableBody>
+            </Table>
+        </Card>
+
+        <h2 class="pt-2 text-lg font-semibold">Mails</h2>
+        <Card v-if="timeline.mails.length === 0" class="p-4 text-sm text-muted-foreground">
+            No mail was written about this order.
+        </Card>
+        <Card v-else class="overflow-x-auto">
+            <Table>
+                <TableHeader>
+                    <TableRow>
+                        <TableHead>Mail</TableHead>
+                        <TableHead>Recipient</TableHead>
+                        <TableHead>Queued</TableHead>
+                        <TableHead>Sent</TableHead>
+                        <TableHead>Attempts</TableHead>
+                        <TableHead>Error code</TableHead>
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    <TableRow v-for="mail in timeline.mails" :key="mail.id">
+                        <TableCell class="font-medium">{{ mail.kind }}</TableCell>
+                        <TableCell>{{ mail.recipients }}</TableCell>
+                        <TableCell class="whitespace-nowrap text-muted-foreground">
+                            {{ formatAdminStamp(mail.created_at) }}
+                        </TableCell>
+                        <TableCell class="whitespace-nowrap text-muted-foreground">
+                            <template v-if="mail.sent_at">{{ formatAdminStamp(mail.sent_at) }}</template>
+                            <template v-else-if="mail.failed_permanently_at">
+                                Failed {{ formatAdminStamp(mail.failed_permanently_at) }}
+                            </template>
+                            <template v-else-if="mail.next_attempt_at">
+                                Retry {{ formatAdminStamp(mail.next_attempt_at) }}
+                            </template>
+                            <template v-else>Due</template>
+                        </TableCell>
+                        <TableCell>{{ mail.attempt_count }}</TableCell>
+                        <TableCell class="text-muted-foreground">{{ mail.last_error_code ?? '—' }}</TableCell>
                     </TableRow>
                 </TableBody>
             </Table>

@@ -57,7 +57,7 @@ pub async fn run() -> laravel::Result<()> {
 
 type Share<'a> = (i64, Vec<&'a ProductionItem>);
 
-fn shares_by_supplier(order: &ProductionOrder) -> Option<Vec<Share<'_>>> {
+pub(super) fn shares_by_supplier(order: &ProductionOrder) -> Option<Vec<Share<'_>>> {
     let mut shares: Vec<Share<'_>> = Vec::new();
     for item in &order.items {
         let supplier_id = item.supplier_id?;

@@ -1,12 +1,14 @@
-use laravel::{db, mail};
+use laravel::db;
 
 use super::sftp;
 use crate::mail::ProducerPdfNotification;
-use crate::models::{Order, ProductionDelivery, ProductionDestination, ProductionJob, ProductionJobItem};
+use crate::models::{
+    MailKind, Order, OutboxMail, ProductionDelivery, ProductionDestination, ProductionJob, ProductionJobItem,
+};
 
 /// Pushes every generated artifact to its destinations, one attempt per open delivery and scan.
 /// `delivered_at` is set only after the server accepted the file, and the producer's mail is
-/// queued in the same commit: delivered and notified are one fact. A failure keeps the row open
+/// written to the outbox in the same commit: delivered and notified are one fact. A failure keeps the row open
 /// with a bounded code, and one destination's failure never holds up a sibling.
 pub async fn run() -> laravel::Result<()> {
     let deliveries = ProductionDelivery::query()
@@ -79,7 +81,13 @@ async fn deliver(delivery: &ProductionDelivery, job: &ProductionJob) -> laravel:
             item_count,
         )?;
 
-        mail::to(email).queue(notification).await
+        OutboxMail::enqueue(
+            MailKind::ProducerPdfNotification,
+            &[email],
+            Some(order.id),
+            notification,
+        )
+        .await
     })
     .await?;
 

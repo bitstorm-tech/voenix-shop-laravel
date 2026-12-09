@@ -7,8 +7,8 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 
 use crate::models::{
-    CartOwner, OperationsFinding, Order, OrderEvent, OrderItem, OrderStatus, Payment, PaymentStatus, ProductionJob,
-    ProductionRequest,
+    CartOwner, OperationsFinding, Order, OrderEvent, OrderItem, OrderStatus, OutboxMail, Payment, PaymentStatus,
+    ProductionJob, ProductionRequest,
 };
 use crate::support::catalog::ArticleType;
 use crate::support::production;
@@ -145,7 +145,7 @@ pub struct AdminOrderRow {
 }
 
 /// Everything known about one order: the order with its lines and every payment attempt, its
-/// production, its history, and its open findings.
+/// production, its history, its mails, and its open findings.
 #[derive(Serialize)]
 pub struct Timeline {
     pub order: Order,
@@ -154,15 +154,19 @@ pub struct Timeline {
     pub production_request: Option<ProductionRequest>,
     pub production_jobs: Vec<ProductionJob>,
     pub events: Vec<OrderEvent>,
+    pub mails: Vec<OutboxMail>,
     pub findings: Vec<OperationsFinding>,
 }
 
-/// The newest orders; with `email` only those placed with exactly that address, in any case. The
-/// payment status is the stored one; Mollie is not asked.
-pub async fn admin_list(email: Option<&str>) -> laravel::Result<Vec<AdminOrderRow>> {
+/// The newest orders; with `email` only those placed with exactly that address, in any case, and
+/// with `order_id` only that one. The payment status is the stored one; Mollie is not asked.
+pub async fn admin_list(email: Option<&str>, order_id: Option<i64>) -> laravel::Result<Vec<AdminOrderRow>> {
     let mut query = Order::query();
     if let Some(email) = email {
         query = query.filter(db::raw!("lower(email) = lower({email})"));
+    }
+    if let Some(order_id) = order_id {
+        query = query.filter(Order::id.eq(order_id));
     }
     let orders = query
         .order_by(Order::created_at.desc())
@@ -220,6 +224,7 @@ pub async fn timeline(order_id: i64) -> laravel::Result<Timeline> {
             .order_by(OrderEvent::id)
             .get()
             .await?,
+        mails: OutboxMail::of_order(order_id).await?,
         findings: OperationsFinding::open_of_order(order_id).await?,
     })
 }

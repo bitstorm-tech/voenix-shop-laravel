@@ -15,6 +15,7 @@ pub mod mug_variant_example_images;
 pub mod mugs;
 pub mod operations;
 pub mod order_payment_rechecks;
+pub mod order_production_pdfs;
 pub mod orders;
 pub mod price_calculations;
 pub mod production_destinations;

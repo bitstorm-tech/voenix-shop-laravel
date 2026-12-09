@@ -89,6 +89,12 @@ impl ProductionOrder {
             .collect()
     }
 
+    /// The suppliers the lines go to today, in the order they first appear; `None` while a line
+    /// goes to none.
+    pub fn supplier_ids(&self) -> Option<Vec<i64>> {
+        Some(split::shares_by_supplier(self)?.into_iter().map(|(id, _)| id).collect())
+    }
+
     async fn read(order_id: i64) -> laravel::Result<Option<Self>> {
         let Some(order) = Order::find(order_id).await? else {
             return Ok(None);

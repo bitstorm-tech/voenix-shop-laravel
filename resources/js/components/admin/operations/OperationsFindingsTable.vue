@@ -29,6 +29,8 @@ const KIND_LABELS: Record<FindingKind, string> = {
     SPOD_REMOTE_ATTENTION: 'SPOD order needs attention',
     SHIPMENT_OVERDUE: 'Not shipped for seven days',
     SUPPLIER_WITHOUT_DESTINATION: 'Supplier without enabled destination',
+    EMAIL_STALLED: 'Mail not delivered',
+    EMAIL_FAILED_PERMANENTLY: 'Mail failed permanently',
 };
 </script>
 

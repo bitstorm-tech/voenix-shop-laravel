@@ -1,7 +1,8 @@
-use app::mail::{MagicCoinRequestAlert, MagicCoinsGranted};
-use app::models::{MagicCoinBalance, MagicCoinRequest, MagicCoinRequestBlock, MagicCoinRequestStatus, User};
+use app::models::{
+    MagicCoinBalance, MagicCoinRequest, MagicCoinRequestBlock, MagicCoinRequestStatus, MailKind, OutboxMail, User,
+};
+use app::testing::{outbox, outbox_html};
 use laravel::http::client::{self, Attachment};
-use laravel::mail;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
@@ -33,7 +34,6 @@ async fn balance_of(user: &User) -> laravel::Result<Option<i32>> {
 
 #[laravel::test(app = app_with_operations_mailbox)]
 async fn a_customer_out_of_coins_asks_for_more(app: Application) -> laravel::Result<()> {
-    let mail = mail::fake();
     let customer = customer_without_coins().await?;
 
     app.get("/magic-coin-request")
@@ -62,21 +62,17 @@ async fn a_customer_out_of_coins_asks_for_more(app: Application) -> laravel::Res
     let request = MagicCoinRequest::query().first_or_fail().await?;
     assert_eq!(request.user_id, customer.id);
     assert_eq!(request.status, MagicCoinRequestStatus::Pending);
-    mail.assert_queued_times::<MagicCoinRequestAlert>(1);
-    mail.assert_queued_where::<MagicCoinRequestAlert>(|queued| {
-        queued.has_to("ops@example.com")
-            && queued.has_to("alerts@example.com")
-            && queued.mailable().user_email == customer.email
-            && queued.mailable().request_id == request.id
-            && queued.mailable().url.ends_with("/admin/magic-coin-requests")
-    });
+    let alerts = outbox(MailKind::MagicCoinRequestAlert).await?;
+    assert_eq!(alerts.len(), 1);
+    assert_eq!(alerts[0].recipients, "ops@example.com,alerts@example.com");
+    let html = outbox_html(&alerts[0]);
+    assert!(html.contains(&customer.email) && html.contains("/admin/magic-coin-requests"));
 
     Ok(())
 }
 
 #[laravel::test]
 async fn only_a_customer_whose_coins_are_used_up_may_ask(app: Application) -> laravel::Result<()> {
-    let mail = mail::fake();
     let newcomer = User::factory().create().await?;
     let spender = User::factory().create().await?;
     create!(MagicCoinBalance {
@@ -109,7 +105,7 @@ async fn only_a_customer_whose_coins_are_used_up_may_ask(app: Application) -> la
         .assert_exact_json(json!({ "status": "BLOCKED" }));
 
     app.assert_database_count("magic_coin_requests", 0).await;
-    mail.assert_nothing_sent();
+    assert_eq!(OutboxMail::query().count().await?, 0);
 
     Ok(())
 }
@@ -195,7 +191,6 @@ async fn an_administrator_sees_requests_with_their_signals(app: Application) -> 
 
 #[laravel::test]
 async fn an_administrator_approves_a_request(app: Application) -> laravel::Result<()> {
-    let mail = mail::fake();
     let admin = User::factory().admin().create().await?;
     let customer = customer_without_coins().await?;
     let request = create!(MagicCoinRequest::factory() { user: &customer }).await?;
@@ -227,8 +222,9 @@ async fn an_administrator_approves_a_request(app: Application) -> laravel::Resul
     assert_eq!(request.decided_by_user_id, Some(admin.id));
     assert!(request.decided_at.is_some());
     assert_eq!(balance_of(&customer).await?, Some(25));
-    mail.assert_queued_times::<MagicCoinsGranted>(1);
-    mail.assert_queued_where::<MagicCoinsGranted>(|queued| queued.has_to(&customer.email));
+    let granted = outbox(MailKind::MagicCoinsGranted).await?;
+    assert_eq!(granted.len(), 1);
+    assert_eq!(granted[0].recipients, customer.email);
 
     app.post(format!("/admin/magic-coin-requests/{}/approval", request.id))
         .acting_as(&admin)
@@ -242,7 +238,6 @@ async fn an_administrator_approves_a_request(app: Application) -> laravel::Resul
 
 #[laravel::test]
 async fn an_administrator_rejects_a_request_and_may_block_the_customer(app: Application) -> laravel::Result<()> {
-    let mail = mail::fake();
     let admin = User::factory().admin().create().await?;
     let gentle = customer_without_coins().await?;
     let pushy = customer_without_coins().await?;
@@ -281,7 +276,7 @@ async fn an_administrator_rejects_a_request_and_may_block_the_customer(app: Appl
     )
     .await;
     app.assert_database_count("magic_coin_request_blocks", 1).await;
-    mail.assert_nothing_sent();
+    assert_eq!(OutboxMail::query().count().await?, 0);
 
     app.post("/magic-coin-request")
         .acting_as(&gentle)
@@ -297,7 +292,6 @@ async fn an_administrator_rejects_a_request_and_may_block_the_customer(app: Appl
 
 #[laravel::test]
 async fn an_administrator_grants_coins_directly(app: Application) -> laravel::Result<()> {
-    let mail = mail::fake();
     let admin = User::factory().admin().create().await?;
     let waiting = customer_without_coins().await?;
     let request = create!(MagicCoinRequest::factory() { user: &waiting }).await?;
@@ -331,7 +325,7 @@ async fn an_administrator_grants_coins_directly(app: Application) -> laravel::Re
         json!({ "id": request.id, "status": "APPROVED", "granted_coins": 5, "decided_by_user_id": admin.id }),
     )
     .await;
-    mail.assert_queued_times::<MagicCoinsGranted>(2);
+    assert_eq!(outbox(MailKind::MagicCoinsGranted).await?.len(), 2);
 
     Ok(())
 }

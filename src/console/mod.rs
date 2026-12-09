@@ -3,7 +3,7 @@ mod inspire;
 use laravel::prelude::*;
 use laravel::schedule::{self, Schedule};
 
-use crate::support::{operations, production, spod};
+use crate::support::{operations, outbox, production, spod};
 
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule) {
@@ -20,6 +20,11 @@ fn schedule(schedule: &mut Schedule) {
         .every_minute()
         .name("production")
         .without_overlapping_for(2.hours());
+    schedule
+        .call(outbox::send_due)
+        .every_minute()
+        .name("outbox")
+        .without_overlapping_for(30.minutes());
     schedule
         .call(spod::stock::scan)
         .every_five_minutes()

@@ -7,9 +7,9 @@ use crate::http::handlers::admin::{
     article_categories, article_category_positions, article_subcategories, article_subcategory_example_images,
     article_subcategory_positions, background_removals, countries, magic_coin_grants, magic_coin_request_approvals,
     magic_coin_request_blocks, magic_coin_request_rejections, magic_coin_requests, mug_positions,
-    mug_variant_example_images, mugs, operations, order_payment_rechecks, price_calculations, production_destinations,
-    promotions, prompt_categories, prompt_category_positions, prompt_example_images, prompt_positions,
-    prompt_slot_variants, prompt_slots, prompt_subcategories, prompt_subcategory_positions, prompts,
+    mug_variant_example_images, mugs, operations, order_payment_rechecks, order_production_pdfs, price_calculations,
+    production_destinations, promotions, prompt_categories, prompt_category_positions, prompt_example_images,
+    prompt_positions, prompt_slot_variants, prompt_slots, prompt_subcategories, prompt_subcategory_positions, prompts,
     spod_article_positions, spod_articles, spod_catalog_syncs, spod_job_releases, spod_simulations,
     spod_webhook_subscriptions, supplier_logins, suppliers, vat,
 };
@@ -217,6 +217,10 @@ pub fn routes(route: &mut Router) {
             route.get("/orders", crate::http::handlers::admin::orders::index);
             route.get("/orders/{order}", crate::http::handlers::admin::orders::show);
             route.post("/orders/{order}/payment-recheck", order_payment_rechecks::store);
+            route.get(
+                "/orders/{order}/production-pdfs/{supplier}",
+                order_production_pdfs::show,
+            );
             route.get("/operations", operations::index);
         });
     });

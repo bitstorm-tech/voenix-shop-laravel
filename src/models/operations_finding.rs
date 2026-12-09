@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::models::User;
 
-/// What stands still. Each owning area reports its own kinds: payments, then production.
+/// What stands still. Each owning area reports its own kinds: payments, production, then mail.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum FindingKind {
@@ -25,6 +25,8 @@ pub enum FindingKind {
     SpodRemoteAttention,
     ShipmentOverdue,
     SupplierWithoutDestination,
+    EmailStalled,
+    EmailFailedPermanently,
 }
 
 /// The row a finding is about.
@@ -36,6 +38,7 @@ pub enum SubjectType {
     Job,
     Delivery,
     Supplier,
+    Email,
 }
 
 /// One stalled row as a scan reports it.
@@ -96,6 +99,8 @@ impl FindingKind {
             Self::SpodRemoteAttention => "SPOD-Auftrag braucht Aufmerksamkeit",
             Self::ShipmentOverdue => "Versand seit über sieben Tagen überfällig",
             Self::SupplierWithoutDestination => "Lieferant ohne aktive Destination",
+            Self::EmailStalled => "Mail wird nicht zugestellt",
+            Self::EmailFailedPermanently => "Mail endgültig gescheitert",
         }
     }
 }

@@ -10,6 +10,7 @@ pub mod iubenda;
 pub mod mollie;
 pub mod operations;
 pub mod orders;
+pub mod outbox;
 pub mod payments;
 pub mod pricing;
 pub mod production;

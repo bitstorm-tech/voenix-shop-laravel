@@ -1,14 +1,14 @@
 use std::collections::HashMap;
 
+use laravel::db;
 use laravel::model::update;
 use laravel::time::Timestamp;
-use laravel::{db, mail};
 use serde::Serialize;
 
 use crate::mail::ShippingNotification;
 use crate::models::{
-    ActorType, Order, OrderEvent, OrderEventKind, PackingLine, ProductionChannel, ProductionJob, ProductionJobItem,
-    ProductionRequest, ShippingCarrier,
+    ActorType, MailKind, Order, OrderEvent, OrderEventKind, OutboxMail, PackingLine, ProductionChannel, ProductionJob,
+    ProductionJobItem, ProductionRequest, ShippingCarrier,
 };
 
 /// Who reported a package sent: a supplier login (scoped to its supplier), an admin, or the
@@ -94,8 +94,7 @@ pub async fn ship(job_id: i64, reporter: Reporter, shipment: &Shipment) -> larav
             },
         )
         .await?;
-        mail::to(order.email.as_str())
-            .queue(ShippingNotification {
+        let notification = ShippingNotification {
                 order_id: order.id,
                 first_name: order.shipping_address.first_name.clone(),
                 items: items.iter().map(PackingLine::from).collect(),
@@ -108,8 +107,14 @@ pub async fn ship(job_id: i64, reporter: Reporter, shipment: &Shipment) -> larav
                     .carrier
                     .and_then(|carrier| carrier.tracking_url(shipment.tracking_number.as_deref())),
                 url: laravel::url::to(&format!("/order/{}", order.access_token)),
-            })
-            .await?;
+        };
+        OutboxMail::enqueue(
+            MailKind::ShippingNotification,
+            &[order.email.as_str()],
+            Some(order.id),
+            notification,
+        )
+        .await?;
 
         Ok(ShipOutcome::Shipped)
     })

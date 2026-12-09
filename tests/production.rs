@@ -1,15 +1,14 @@
-use app::mail::{ProducerPdfNotification, ShippingNotification, SpodOpsAlert};
 use app::models::{
-    CreateState, Mug, MugVariant, Order, OrderEvent, OrderItem, PaidBy, PrintImage, ProductionChannel,
+    CreateState, MailKind, Mug, MugVariant, Order, OrderEvent, OrderItem, PaidBy, PrintImage, ProductionChannel,
     ProductionDelivery, ProductionDestination, ProductionJob, ProductionJobItem, ProductionRequest,
     ProductionSpodOrder, RemoteState, ShippingCarrier, SpodAppearance, SpodArticle, SpodVariant, Supplier, User,
     sha256_hex,
 };
 use app::support::catalog::ArticleType;
 use app::support::production;
+use app::testing::{outbox, outbox_html};
 use laravel::db;
 use laravel::http::client;
-use laravel::mail;
 use laravel::model::{create, update};
 use laravel::storage;
 use laravel::testing::prelude::*;
@@ -72,7 +71,6 @@ async fn prepared_job(supplier: &Supplier) -> laravel::Result<ProductionJob> {
 #[laravel::test]
 async fn a_paid_order_is_split_rendered_and_its_upload_retried(_app: Application) -> laravel::Result<()> {
     let _disk = storage::fake("local")?;
-    let mail = mail::fake();
     let supplier = Supplier::factory().create().await?;
     let destination = create!(ProductionDestination::factory() {
         supplier: &supplier,
@@ -121,7 +119,7 @@ async fn a_paid_order_is_split_rendered_and_its_upload_retried(_app: Application
     );
     assert!(delivery.delivered_at.is_none());
     // The upload itself needs a live SFTP server; the producer hears of an accepted upload only.
-    assert!(mail.queued::<ProducerPdfNotification>().is_empty());
+    assert!(outbox(MailKind::ProducerPdfNotification).await?.is_empty());
 
     production::run().await?;
     assert_eq!(ProductionJob::query().count().await?, 1);
@@ -149,7 +147,6 @@ async fn a_line_without_a_supplier_holds_the_whole_order(_app: Application) -> l
 
 #[laravel::test]
 async fn a_supplier_ships_its_own_job_and_the_customer_hears_of_it(app: Application) -> laravel::Result<()> {
-    let mail = mail::fake();
     let supplier = Supplier::factory().create().await?;
     let login = User::factory().supplier_login(supplier.id).create().await?;
     let job = prepared_job(&supplier).await?;
@@ -192,13 +189,13 @@ async fn a_supplier_ships_its_own_job_and_the_customer_hears_of_it(app: Applicat
         (Some(ShippingCarrier::Dhl), Some("00340"), Some(login.id))
     );
     let order = Order::find_or_fail(job.order_id).await?;
-    let notifications = mail.queued::<ShippingNotification>();
+    let notifications = outbox(MailKind::ShippingNotification).await?;
     assert_eq!(notifications.len(), 1);
-    assert!(notifications[0].has_to(&order.email));
     assert_eq!(
-        notifications[0].mailable().tracking_url.as_deref(),
-        Some("https://www.dhl.de/de/privatkunden/pakete-empfangen/verfolgen.html?piececode=00340")
+        (notifications[0].recipients.as_str(), notifications[0].order_id),
+        (order.email.as_str(), Some(order.id))
     );
+    assert!(outbox_html(&notifications[0]).contains("verfolgen.html?piececode=00340"));
     let event = OrderEvent::first_where(OrderEvent::order_id.eq(order.id))
         .await?
         .unwrap();
@@ -210,7 +207,6 @@ async fn a_supplier_ships_its_own_job_and_the_customer_hears_of_it(app: Applicat
 
 #[laravel::test]
 async fn a_person_cannot_ship_a_job_before_its_document_exists(app: Application) -> laravel::Result<()> {
-    let mail = mail::fake();
     let admin = User::factory().admin().create().await?;
     let job = ProductionJob::factory().create().await?;
 
@@ -226,7 +222,7 @@ async fn a_person_cannot_ship_a_job_before_its_document_exists(app: Application)
         .assert_redirect();
 
     assert!(ProductionJob::find_or_fail(job.id).await?.shipped_at.is_none());
-    mail.assert_nothing_sent();
+    assert!(outbox(MailKind::ShippingNotification).await?.is_empty());
 
     Ok(())
 }
@@ -355,7 +351,6 @@ async fn a_spod_job_is_ordered_once_and_confirmed(_app: Application) -> laravel:
 #[laravel::test]
 async fn a_blocked_spod_job_stays_unalerted_while_nobody_could_be_told(_app: Application) -> laravel::Result<()> {
     let _disk = storage::fake("local")?;
-    let mail = mail::fake();
     spod_order().await?;
     let _http = client::fake()
         .prevent_stray_requests()
@@ -368,7 +363,7 @@ async fn a_blocked_spod_job_stays_unalerted_while_nobody_could_be_told(_app: App
     let remote = ProductionSpodOrder::query().first().await?.unwrap();
     assert_eq!(remote.last_error_code.as_deref(), Some("ORDER_CREATE_REJECTED"));
     assert_eq!(remote.blocked_alerted_at, None);
-    assert!(mail.queued::<SpodOpsAlert>().is_empty());
+    assert!(outbox(MailKind::SpodOpsAlert).await?.is_empty());
 
     Ok(())
 }
@@ -378,7 +373,6 @@ async fn two_unanswered_creations_quarantine_the_job_until_an_admin_releases_it(
     app: Application,
 ) -> laravel::Result<()> {
     let _disk = storage::fake("local")?;
-    let mail = mail::fake();
     let admin = User::factory().admin().create().await?;
     let (order, _) = spod_order().await?;
     let http = client::fake()
@@ -399,7 +393,7 @@ async fn two_unanswered_creations_quarantine_the_job_until_an_admin_releases_it(
         (remote.create_state, remote.create_ambiguous_count),
         (CreateState::OutcomeUnknown, 2)
     );
-    assert_eq!(mail.queued::<SpodOpsAlert>().len(), 1);
+    assert_eq!(outbox(MailKind::SpodOpsAlert).await?.len(), 1);
     assert_eq!(
         http.recorded()
             .iter()
@@ -452,7 +446,6 @@ async fn two_unanswered_creations_quarantine_the_job_until_an_admin_releases_it(
 
 #[laravel::test(app = app_with_alerts)]
 async fn the_partners_webhook_ships_and_cancels_spod_jobs(app: Application) -> laravel::Result<()> {
-    let mail = mail::fake();
     let job = create!(ProductionJob::factory() { fulfillment_channel: ProductionChannel::Spod }).await?;
     create!(ProductionSpodOrder {
         production_job_id: job.id,
@@ -472,7 +465,7 @@ async fn the_partners_webhook_ships_and_cancels_spod_jobs(app: Application) -> l
         ProductionSpodOrder::query().first().await?.unwrap().remote_state,
         Some(RemoteState::Cancelled)
     );
-    assert_eq!(mail.queued::<SpodOpsAlert>().len(), 1);
+    assert_eq!(outbox(MailKind::SpodOpsAlert).await?.len(), 1);
 
     app.post(WEBHOOK)
         .json(json!({
@@ -505,7 +498,7 @@ async fn the_partners_webhook_ships_and_cancels_spod_jobs(app: Application) -> l
             Some("Deutsche Post")
         )
     );
-    assert_eq!(mail.queued::<ShippingNotification>().len(), 1);
+    assert_eq!(outbox(MailKind::ShippingNotification).await?.len(), 1);
 
     Ok(())
 }
@@ -539,6 +532,81 @@ async fn the_customer_sees_each_package_of_a_paid_order(_app: Application) -> la
     .await?;
     let json = serde_json::to_value(app::support::orders::view(order).await?)?;
     assert_eq!(json["shipping_status"], "SHIPPED");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_admin_renders_each_suppliers_pdf_from_the_order_as_it_is_now(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("local")?;
+    let admin = User::factory().admin().create().await?;
+    let supplier = Supplier::factory().create().await?;
+    let order = mug_order(Some(supplier.id), 1).await?;
+    let url = format!("/admin/orders/{}/production-pdfs/{}", order.id, supplier.id);
+
+    app.get(format!("/admin/orders/{}", order.id))
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .equals("production_supplier_ids", json!([supplier.id]));
+    let download = app.get(&url).acting_as(&admin).await;
+    download
+        .assert_ok()
+        .assert_download(&format!("ORD-{}-supplier-{}.pdf", order.id, supplier.id))
+        .assert_header("cache-control", "no-store");
+    assert!(download.text().starts_with("%PDF"));
+    assert_eq!(
+        ProductionJob::query().count().await?,
+        0,
+        "nothing is generated or stored"
+    );
+
+    let (spod, _) = spod_order().await?;
+    let spod_supplier = SpodArticle::query().first().await?.unwrap().supplier_id;
+    let download = app
+        .get(format!("/admin/orders/{}/production-pdfs/{spod_supplier}", spod.id))
+        .acting_as(&admin)
+        .await;
+    download.assert_ok();
+    assert!(download.text().starts_with("%PDF"));
+
+    app.get(format!("/admin/orders/{}/production-pdfs/{}", order.id, spod_supplier))
+        .acting_as(&admin)
+        .await
+        .assert_not_found();
+    app.get(&url)
+        .acting_as(&User::factory().create().await?)
+        .await
+        .assert_forbidden();
+
+    let line = OrderItem::query()
+        .filter(OrderItem::order_id.eq(order.id))
+        .first()
+        .await?
+        .unwrap();
+    storage::delete(&PrintImage::find_or_fail(line.print_image_id).await?.path()).await?;
+    app.get(&url)
+        .acting_as(&admin)
+        .header("referer", format!("/admin/orders/{}", order.id))
+        .follow_redirects()
+        .await
+        .assert_inertia()
+        .component("Admin/Orders/Show")
+        .flash("toast", "An ordered item has no usable production image.");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_order_with_a_line_without_a_supplier_offers_no_production_pdf(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("local")?;
+    let order = mug_order(None, 1).await?;
+
+    app.get(format!("/admin/orders/{}", order.id))
+        .acting_as(&User::factory().admin().create().await?)
+        .await
+        .assert_inertia()
+        .equals("production_supplier_ids", json!(null));
 
     Ok(())
 }

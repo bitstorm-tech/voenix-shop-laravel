@@ -11,7 +11,9 @@ export type FindingKind =
     | 'SPOD_QUARANTINED'
     | 'SPOD_REMOTE_ATTENTION'
     | 'SHIPMENT_OVERDUE'
-    | 'SUPPLIER_WITHOUT_DESTINATION';
+    | 'SUPPLIER_WITHOUT_DESTINATION'
+    | 'EMAIL_STALLED'
+    | 'EMAIL_FAILED_PERMANENTLY';
 
 /**
  * A row of the pipeline that stands still (or a supplier without an enabled destination), the order
@@ -20,7 +22,7 @@ export type FindingKind =
 export interface OperationsFinding {
     id: number;
     kind: FindingKind;
-    subject_type: 'PAYMENT' | 'REQUEST' | 'JOB' | 'DELIVERY' | 'SUPPLIER';
+    subject_type: 'PAYMENT' | 'REQUEST' | 'JOB' | 'DELIVERY' | 'SUPPLIER' | 'EMAIL';
     subject_id: number;
     order_id: number | null;
     since: string;

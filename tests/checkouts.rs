@@ -1,9 +1,10 @@
-use app::mail::OrderConfirmation;
+use app::models::MailKind;
 use app::models::{
     ArticleCategory, Cart, CartStatus, Country, DiscountType, Mug, MugVariant, Order, OrderEvent, OrderItem,
     OrderStatus, Payment, PaymentStatus, Price, Promotion, PromotionRedemption, PromotionReservation, SpodArticle,
     SpodVariant, User,
 };
+use app::testing::{outbox, outbox_html};
 use laravel::http::Method;
 use laravel::http::client::{self, Attachment};
 use laravel::mail;
@@ -90,7 +91,7 @@ async fn only_order() -> laravel::Result<Order> {
 #[laravel::test(app = app_with_mollie)]
 async fn a_guest_pays_the_cart_at_mollie(app: Application) -> laravel::Result<()> {
     let _disk = storage::fake("local")?;
-    let mail = mail::fake();
+    let _mail = mail::fake();
     germany().await?;
     let variant = mug_on_sale(1990).await?;
     let cart = guest_cart(&app, &variant, 1).await;
@@ -163,7 +164,7 @@ async fn a_guest_pays_the_cart_at_mollie(app: Application) -> laravel::Result<()
             && body["metadata"]["orderId"] == order.id
     });
     // The customer may still abort at Mollie; the confirmation waits for the payment.
-    mail.assert_not_sent::<OrderConfirmation>();
+    assert!(outbox(MailKind::OrderConfirmation).await?.is_empty());
 
     Ok(())
 }
@@ -171,7 +172,7 @@ async fn a_guest_pays_the_cart_at_mollie(app: Application) -> laravel::Result<()
 #[laravel::test(app = app_with_mollie)]
 async fn a_free_order_is_paid_without_mollie(app: Application) -> laravel::Result<()> {
     let _disk = storage::fake("local")?;
-    let mail = mail::fake();
+    let _mail = mail::fake();
     let _http = client::fake().prevent_stray_requests();
     germany().await?;
     let variant = mug_on_sale(1990).await?;
@@ -208,12 +209,10 @@ async fn a_free_order_is_paid_without_mollie(app: Application) -> laravel::Resul
     assert_eq!((redemption.promotion_id, redemption.order_id), (promotion.id, order.id));
     assert_eq!(PromotionReservation::query().count().await?, 0);
     assert_eq!(Cart::find_or_fail(order.cart_id).await?.status, CartStatus::CheckedOut);
-    mail.assert_queued_times::<OrderConfirmation>(1);
-    mail.assert_queued_where::<OrderConfirmation>(|queued| {
-        queued.html().is_some_and(|html| {
-            html.contains("White") && html.contains("19,90 €") && html.contains("Gesamtbetrag: 0,00 €")
-        })
-    });
+    let confirmations = outbox(MailKind::OrderConfirmation).await?;
+    assert_eq!(confirmations.len(), 1);
+    let html = outbox_html(&confirmations[0]);
+    assert!(html.contains("White") && html.contains("19,90 €") && html.contains("Gesamtbetrag: 0,00 €"));
 
     Ok(())
 }

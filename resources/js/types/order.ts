@@ -175,5 +175,20 @@ export interface OrderTimeline {
     } | null;
     production_jobs: TimelineJob[];
     events: OrderEvent[];
+    mails: OutboxMail[];
     findings: OperationsFinding[];
+}
+
+/** A mail about the order, sent from the outbox; its content is never shown. */
+export interface OutboxMail {
+    id: number;
+    kind: string;
+    /** Comma-separated addresses. */
+    recipients: string;
+    created_at: string;
+    sent_at: string | null;
+    attempt_count: number;
+    next_attempt_at: string | null;
+    failed_permanently_at: string | null;
+    last_error_code: string | null;
 }

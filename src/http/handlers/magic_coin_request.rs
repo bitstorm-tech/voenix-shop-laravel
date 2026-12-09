@@ -1,5 +1,4 @@
 use laravel::db;
-use laravel::mail;
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::url;
@@ -8,7 +7,7 @@ use serde_json::json;
 use crate::config::services::Operations;
 use crate::http::handlers::admin::magic_coin_requests;
 use crate::mail::MagicCoinRequestAlert;
-use crate::models::{MagicCoinRequest, MagicCoinRequestState, User};
+use crate::models::{MagicCoinRequest, MagicCoinRequestState, MailKind, OutboxMail, User};
 
 /// What the out-of-coins dialog offers the signed-in customer.
 pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<Response> {
@@ -60,11 +59,11 @@ async fn alert_operations(request: &MagicCoinRequest, user: &User) -> laravel::R
         return Ok(());
     }
 
-    mail::to(recipients)
-        .queue(MagicCoinRequestAlert {
-            request_id: request.id,
-            user_email: user.email.clone(),
-            url: url::route(magic_coin_requests::index, ())?,
-        })
-        .await
+    let alert = MagicCoinRequestAlert {
+        request_id: request.id,
+        user_email: user.email.clone(),
+        url: url::route(magic_coin_requests::index, ())?,
+    };
+
+    OutboxMail::enqueue(MailKind::MagicCoinRequestAlert, &recipients, None, alert).await
 }

@@ -1,6 +1,5 @@
 use laravel::db;
 use laravel::inertia;
-use laravel::mail;
 use laravel::model::update;
 use laravel::prelude::*;
 use laravel::url;
@@ -9,7 +8,9 @@ use laravel::validation::invalid;
 use crate::http::handlers::admin::magic_coin_requests;
 use crate::http::handlers::home;
 use crate::mail::MagicCoinsGranted;
-use crate::models::{MagicCoinBalance, MagicCoinRequest, MagicCoinRequestPolicy, MagicCoinRequestStatus, User};
+use crate::models::{
+    MagicCoinBalance, MagicCoinRequest, MagicCoinRequestPolicy, MagicCoinRequestStatus, MailKind, OutboxMail, User,
+};
 
 #[laravel::input]
 #[validate(authorize(MagicCoinRequestPolicy::manage))]
@@ -64,5 +65,11 @@ pub async fn store(
 pub async fn notify_granted(user: &User) -> laravel::Result<()> {
     let url = url::route(home::show, ())?;
 
-    mail::to(user).queue(MagicCoinsGranted { url }).await
+    OutboxMail::enqueue(
+        MailKind::MagicCoinsGranted,
+        &[user.email.as_str()],
+        None,
+        MagicCoinsGranted { url },
+    )
+    .await
 }

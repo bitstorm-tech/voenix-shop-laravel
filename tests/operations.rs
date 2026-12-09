@@ -1,10 +1,9 @@
-use app::mail::OperationsAlert;
 use app::models::{
-    FindingKind, OperationsFinding, Order, OrderStatus, Payment, PaymentStatus, ProductionDestination, ProductionJob,
-    ProductionRequest, Supplier,
+    FindingKind, MailKind, OperationsFinding, Order, OrderStatus, Payment, PaymentStatus, ProductionDestination,
+    ProductionJob, ProductionRequest, Supplier,
 };
 use app::support::{operations, payments, production};
-use laravel::mail;
+use app::testing::{outbox, outbox_html};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
@@ -16,7 +15,6 @@ fn app_with_alerts() -> Application {
 
 #[laravel::test(app = app_with_alerts)]
 async fn a_stalled_request_is_recorded_mailed_once_and_resolved(app: Application) -> laravel::Result<()> {
-    let mail = mail::fake();
     let request = ProductionRequest::factory().create().await?;
 
     assert!(operations::last_scan_at().await?.is_none());
@@ -36,14 +34,14 @@ async fn a_stalled_request_is_recorded_mailed_once_and_resolved(app: Application
         (FindingKind::ProductionRequestStalled, Some(request.order_id), Some(0))
     );
     assert!(finding.alerted_at.is_some());
-    mail.assert_queued_times::<OperationsAlert>(1);
-    mail.assert_queued_where::<OperationsAlert>(|queued| {
-        queued.has_to("ops@example.com")
-            && queued.subject() == "Betrieb: 1 neuer Befund"
-            && queued
-                .html()
-                .is_some_and(|html| html.contains(&format!("/admin/orders/{}", request.order_id)))
-    });
+    let alerts = outbox(MailKind::OperationsAlert).await?;
+    assert_eq!(alerts.len(), 1);
+    assert_eq!(alerts[0].recipients, "ops@example.com");
+    assert_eq!(
+        alerts[0].content.as_ref().map(|content| content.subject.as_str()),
+        Some("Betrieb: 1 neuer Befund")
+    );
+    assert!(outbox_html(&alerts[0]).contains(&format!("/admin/orders/{}", request.order_id)));
 
     request.mark_processed().await?;
     operations::scan().await?;
@@ -57,7 +55,6 @@ async fn a_stalled_request_is_recorded_mailed_once_and_resolved(app: Application
 
 #[laravel::test]
 async fn without_an_alert_address_a_finding_stays_unalerted(app: Application) -> laravel::Result<()> {
-    let mail = mail::fake();
     ProductionRequest::factory().create().await?;
 
     app.travel(16.minutes());
@@ -65,7 +62,7 @@ async fn without_an_alert_address_a_finding_stays_unalerted(app: Application) ->
 
     let finding = OperationsFinding::query().first().await?.unwrap();
     assert!(finding.alerted_at.is_none());
-    mail.assert_nothing_sent();
+    assert!(outbox(MailKind::OperationsAlert).await?.is_empty());
 
     Ok(())
 }

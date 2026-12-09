@@ -32,3 +32,22 @@ pub fn configure() -> ApplicationBuilder {
         ])
         .refresh_database()
 }
+
+/// The outbox mails of one kind, oldest first.
+pub async fn outbox(kind: crate::models::MailKind) -> laravel::Result<Vec<crate::models::OutboxMail>> {
+    use crate::models::OutboxMail;
+
+    OutboxMail::query()
+        .filter(OutboxMail::kind.eq(kind))
+        .order_by(OutboxMail::id)
+        .get()
+        .await
+}
+
+/// The rendered HTML of an unsent outbox mail.
+pub fn outbox_html(mail: &crate::models::OutboxMail) -> &str {
+    mail.content
+        .as_ref()
+        .and_then(|content| content.html.as_deref())
+        .unwrap_or_default()
+}
