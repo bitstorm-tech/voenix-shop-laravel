@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ExternalLink, Loader2, Paintbrush, ShoppingCart, Truck } from 'lucide-vue-next';
+import { ExternalLink, FileDown, Loader2, Paintbrush, ShoppingCart, Truck } from 'lucide-vue-next';
 import { Button } from '@/components/ui/button';
 import { formatPrice } from '@/lib/formatPrice';
 import type { Order, OrderItem } from '@/types/order';
@@ -181,7 +181,18 @@ function getItemUnitPrice(item: OrderItem) {
                 <span>{{ t('orders.total') }}</span>
                 <span class="tabular-nums">{{ formatPrice(order.total) }}</span>
             </div>
-            <!-- shortcut: no invoice download until the invoice PDF is ported with production. -->
+            <Button
+                v-if="!readonly && order.status === 'PAID'"
+                as="a"
+                variant="outline"
+                size="sm"
+                class="mt-2 self-start sm:self-end"
+                :href="`/orders/${order.order_id}/invoice`"
+                data-testid="order-invoice"
+            >
+                <FileDown class="size-4" />
+                {{ t('orders.downloadInvoice') }}
+            </Button>
         </div>
     </div>
 </template>

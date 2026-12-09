@@ -15,9 +15,9 @@ use crate::http::handlers::admin::{
 };
 use crate::http::handlers::{
     cart_items, cart_order_items, cart_promotions, carts, checkouts, editor, email_changes, email_confirmations,
-    generated_images, home, magic_coin_request, new_passwords, order_confirmations, order_links, order_payments,
-    orders, password_reset_links, passwords, print_images, privacy, production_job_documents, production_job_shipments,
-    production_jobs, products, profile, registration, session, shipping, wizard,
+    generated_images, home, magic_coin_request, new_passwords, order_confirmations, order_invoices, order_links,
+    order_payments, orders, password_reset_links, passwords, print_images, privacy, production_job_documents,
+    production_job_shipments, production_jobs, products, profile, registration, session, shipping, wizard,
 };
 use crate::http::middleware::throttle_all_generations;
 
@@ -65,6 +65,7 @@ pub fn routes(route: &mut Router) {
         route.get("/checkout", checkouts::create);
         route.get("/order-confirmation", order_confirmations::show);
         route.get("/orders", orders::index);
+        route.get("/orders/{id}/invoice", order_invoices::show);
     });
 
     route.middleware(RedirectIfAuthenticated).group(|route| {

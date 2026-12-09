@@ -481,7 +481,7 @@ fn ratio(amount: i64, base: i64) -> i64 {
     }
 }
 
-fn divide_rounded(numerator: i64, denominator: i64) -> i64 {
+pub(crate) fn divide_rounded(numerator: i64, denominator: i64) -> i64 {
     let quotient = numerator / denominator;
     let remainder = numerator % denominator;
 

@@ -1,7 +1,9 @@
 use app::models::{
-    CartItem, Mug, MugVariant, Order, OrderItem, OrderStatus, Payment, PaymentStatus, Price, PrintImage, User,
+    CartItem, Mug, MugVariant, Order, OrderEvent, OrderEventKind, OrderItem, OrderStatus, PaidBy, Payment,
+    PaymentStatus, Price, PrintImage, User,
 };
 use app::support::catalog::ArticleType;
+use app::support::invoice::{self, VatRate};
 use laravel::http::client;
 use laravel::model::{create, update};
 use laravel::storage;
@@ -161,6 +163,117 @@ async fn an_ordered_line_goes_back_into_the_cart_at_todays_price(app: Applicatio
         .acting_as(&customer)
         .await
         .assert_invalid_messages(&[("order_item", "CART_IMAGE_UNAVAILABLE")]);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_the_owner_downloads_the_invoice_of_a_paid_order(app: Application) -> laravel::Result<()> {
+    let (mut order, token) = guest_order().await?;
+    let invoice_url = format!("/orders/{}/invoice", order.id);
+
+    app.get(&invoice_url)
+        .cookie("voenix_guest", &token)
+        .await
+        .assert_not_found();
+
+    update!(order {
+        status: OrderStatus::Paid
+    })
+    .await?;
+    OrderEvent::record(order.id, OrderEventKind::Paid(PaidBy::FreeOrder)).await?;
+    let download = app.get(&invoice_url).cookie("voenix_guest", &token).await;
+    download
+        .assert_ok()
+        .assert_download(&format!("Rechnung-Voenix-Shop-{}.pdf", order.id))
+        .assert_header("content-type", "application/pdf")
+        .assert_header("cache-control", "no-store");
+    assert!(download.text().starts_with("%PDF"));
+
+    app.get(&invoice_url).await.assert_not_found();
+    app.get(&invoice_url)
+        .acting_as(&User::factory().create().await?)
+        .await
+        .assert_not_found();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_vat_of_mixed_rates_adds_up_to_the_total(_app: Application) -> laravel::Result<()> {
+    let order = create!(Order::factory() {
+        subtotal_cents: 5680,
+        shipping_cost_cents: 490,
+        discount_cents: 333,
+        total_cents: 5837,
+    })
+    .await?;
+    let reduced =
+        create!(OrderItem::factory() { order: &order, position: 1, vat_percent: 7, price_cents: 1500 }).await?;
+    let standard = create!(OrderItem::factory() {
+        order: &order,
+        position: 2,
+        vat_percent: 19,
+        quantity: 2,
+        price_cents: 1990,
+        prompt_price_cents: 100,
+    })
+    .await?;
+
+    let breakdown = invoice::vat_breakdown(&order, &[reduced, standard]);
+
+    assert_eq!(
+        breakdown,
+        [
+            VatRate {
+                percent: 19,
+                gross: 4296,
+                net: 3610,
+                tax: 686
+            },
+            VatRate {
+                percent: 7,
+                gross: 1541,
+                net: 1440,
+                tax: 101
+            },
+        ]
+    );
+    assert_eq!(breakdown.iter().map(|rate| rate.gross).sum::<i64>(), order.total_cents);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_free_order_with_two_rates_has_no_negative_vat(_app: Application) -> laravel::Result<()> {
+    let order = create!(Order::factory() {
+        subtotal_cents: 3,
+        shipping_cost_cents: 490,
+        discount_cents: 493,
+        total_cents: 0,
+    })
+    .await?;
+    let reduced = create!(OrderItem::factory() { order: &order, position: 1, vat_percent: 7, price_cents: 1 }).await?;
+    let standard =
+        create!(OrderItem::factory() { order: &order, position: 2, vat_percent: 19, price_cents: 2 }).await?;
+
+    assert_eq!(
+        invoice::vat_breakdown(&order, &[reduced, standard]),
+        [
+            VatRate {
+                percent: 19,
+                gross: 0,
+                net: 0,
+                tax: 0
+            },
+            VatRate {
+                percent: 7,
+                gross: 0,
+                net: 0,
+                tax: 0
+            },
+        ]
+    );
 
     Ok(())
 }

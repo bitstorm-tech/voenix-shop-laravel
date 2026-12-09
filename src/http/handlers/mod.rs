@@ -13,6 +13,7 @@ pub mod home;
 pub mod magic_coin_request;
 pub mod new_passwords;
 pub mod order_confirmations;
+pub mod order_invoices;
 pub mod order_links;
 pub mod order_payments;
 pub mod orders;

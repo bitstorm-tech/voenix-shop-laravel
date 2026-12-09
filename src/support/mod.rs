@@ -5,6 +5,7 @@ pub mod constraints;
 pub mod example_images;
 pub mod fal;
 pub mod guest;
+pub mod invoice;
 pub mod iubenda;
 pub mod mollie;
 pub mod operations;

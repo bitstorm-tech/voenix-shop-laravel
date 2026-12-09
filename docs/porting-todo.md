@@ -40,7 +40,7 @@ Gearbeitet wird in den Paketen 1 bis 14 dieser Tabelle, nicht Punkt für Punkt. 
 | ✅ | 5 | SPOD-Sync | 25, 26, 27, 28, 29, 30 | — |
 | ✅ | 6 | Accounts | 20, 22, 24 | — |
 | ✅ | 7 | Statische Seiten | 5, 6, 13, 14 | 13 und 14 nach 5 |
-| ⬜ | 8 | Rechnung | 7 | — |
+| ✅ | 8 | Rechnung | 7 | — |
 | ⬜ | 9 | Admin-PDFs und Mail-Outbox | 9, 10 | — |
 | ⬜ | 10 | Plattform | 38, 39, 40, 41, 42, 43, 44 | — |
 | ⬜ | 11 | UI-Kleinkram | 45 bis 55 | — |
@@ -106,7 +106,7 @@ Noch keinem Paket zugeordnet: 59 (nachgetragen beim Review von Paket 6).
   - **Ziel:** Route `/privacy`, Framework-Cache, `dompurify` ist bereits Abhängigkeit.
   - **Fertig wenn:** Tests mit gefälschtem HTTP zeigen Erfolg, Auslieferung der alten Kopie bei Ausfall und die Fehlermeldung ohne Kopie.
 
-- [ ] **7 · Rechnungs-PDF für bezahlte Bestellungen (L)**
+- [x] **7 · Rechnungs-PDF für bezahlte Bestellungen (L)**
   - **Quelle:** `Q:backend/src/modules/order/invoice.ts` (Rendern `:84-209`, MwSt.-Aufteilung `:32-56`), `Q:backend/src/modules/order/routes.ts:58-70`, `Q:backend/src/modules/order/repository.ts:287-333,742-756`, `Q:docs/dev/backend/packages/order-package.md:669-700`, Button in `Q:frontend/src/components/shop/orders/OrderDetails.vue:776-788`.
   - **Regeln der Quelle:**
     - Nur der Besitzer der Bestellung und nur bei Status PAID. Alles andere ist dieselbe 404. Die Seite hinter dem Mail-Link bietet keine Rechnung.
@@ -487,6 +487,7 @@ Entschieden (E5): wie die Quelle, alle drei Punkte. Die Kommentare im Ziel („t
     - **Gast-Cookies:** Der Cookie heißt im Ziel anders und ist anders verschlüsselt. Gast-Warenkörbe und Gast-Coins sind nach dem Umschalten nicht mehr zuzuordnen; Gast-Bestellungen bleiben über den Link aus der Mail erreichbar.
     - **Webhooks:** Die Pfade für Mollie (`/api/payments/webhook/{secret}`) und SPOD (`/api/production/webhooks/spod/{secret}`) sind gleich. Mit denselben Secrets und demselben Host bleiben offene Zahlungen und SPOD-Abos gültig.
     - **Sitzungen:** Alle Kunden sind nach dem Umschalten abgemeldet.
+    - **Rechnungen (Punkt 7):** Das Rechnungsdatum ist das letzte `ORDER_PAID`-Ereignis; eine bezahlte Bestellung ohne dieses Ereignis bricht den Download mit 500 ab. `order_events` vollständig übernehmen und danach prüfen, dass jede `PAID`-Bestellung ein `ORDER_PAID` hat.
   - **Fertig wenn:** Ein Probelauf gegen eine Kopie der Produktivdatenbank läuft durch und lässt sich wiederholen. Die Zeilenzahlen je Tabelle stimmen. Eine übernommene Bestellung erscheint im Kundenkonto und im Admin samt Bildern. Ein übernommener Kunde meldet sich mit seinem bisherigen Passwort an (Punkt 58).
 
 ---

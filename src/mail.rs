@@ -277,7 +277,7 @@ fn german_date(order: &Order) -> laravel::Result<String> {
 }
 
 /// Non-negative cents as German money: `123450` is `1.234,50 €`.
-fn euros(cents: i64) -> String {
+pub(crate) fn euros(cents: i64) -> String {
     let digits = (cents / 100).to_string();
     let mut grouped = String::new();
     for (index, digit) in digits.chars().enumerate() {

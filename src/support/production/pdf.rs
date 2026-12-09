@@ -283,7 +283,7 @@ fn centered_block(surface: &mut Surface<'_>, width: f32, height: f32, lines: &[(
     }
 }
 
-fn draw_text(surface: &mut Surface<'_>, text: &str, size: f32) {
+pub(crate) fn draw_text(surface: &mut Surface<'_>, text: &str, size: f32) {
     surface.draw_text(
         Point::from_xy(0.0, 0.0),
         FONT.clone(),
@@ -332,13 +332,13 @@ fn item_image(surface: &mut Surface<'_>, image: Image, item: &ProductionItem, wi
 }
 
 /// The font's vertical metrics per point of size, the descent positive, and its advance widths.
-struct Metrics {
+pub(crate) struct Metrics {
     ascent: f32,
     descent: f32,
 }
 
 impl Metrics {
-    fn width(&self, text: &str, size: f32) -> f32 {
+    pub(crate) fn width(&self, text: &str, size: f32) -> f32 {
         let font = FontRef::new(FONT_BYTES).expect("the bundled font is a valid TrueType font");
         let charmap = font.charmap();
         let advances = font.glyph_metrics(FontSize::unscaled(), LocationRef::default());
@@ -356,7 +356,7 @@ impl Metrics {
     }
 }
 
-fn metrics() -> Metrics {
+pub(crate) fn metrics() -> Metrics {
     let font = FontRef::new(FONT_BYTES).expect("the bundled font is a valid TrueType font");
     let metrics = font.metrics(FontSize::unscaled(), LocationRef::default());
     let units_per_em = f32::from(metrics.units_per_em);
