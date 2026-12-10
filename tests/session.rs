@@ -1,5 +1,6 @@
 use app::models::{PostalAddress, Supplier, User};
 use laravel::db::Json;
+use laravel::hash::PasswordHash;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
@@ -195,6 +196,80 @@ async fn the_menu_knows_the_name_and_the_portals_of_the_user(app: Application) -
     app.get("/supplier")
         .await
         .assert_redirect_to("/supplier/production-jobs");
+
+    Ok(())
+}
+
+/// "old secret" as the TypeScript shop stored it, made with Node's `pbkdf2` and 1000 iterations.
+const LEGACY_HASH: &str = "v1$1000$MDEyMzQ1Njc4OWFiY2RlZg$3Awqj0Sm0lHb04efDFBKyjI3pQa+eJPr/jTnIfDOxKk";
+
+#[laravel::test]
+async fn a_customer_from_the_old_shop_logs_in_with_the_old_password(app: Application) -> laravel::Result<()> {
+    let customer = create!(User::factory() { password: PasswordHash::from(LEGACY_HASH) }).await?;
+
+    app.post("/login")
+        .form(credentials(&customer, "old secret"))
+        .await
+        .assert_redirect_to("/")
+        .assert_authenticated_as(&customer);
+
+    let customer = User::find_or_fail(customer.id).await?;
+    assert!(laravel::hash::check("old secret", &customer.password).await);
+    app.post("/login")
+        .form(credentials(&customer, "old secret"))
+        .await
+        .assert_authenticated_as(&customer);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_wrong_password_for_an_old_hash_counts_as_a_failed_attempt(app: Application) -> laravel::Result<()> {
+    let customer = create!(User::factory() { password: PasswordHash::from(LEGACY_HASH) }).await?;
+
+    for _ in 0..15 {
+        app.post("/login")
+            .form(credentials(&customer, "wrong"))
+            .await
+            .assert_invalid_messages(&[("email", "auth.login.errors.invalid")])
+            .assert_guest();
+    }
+
+    app.post("/login")
+        .form(credentials(&customer, "old secret"))
+        .await
+        .assert_invalid_messages(&[("email", "auth.login.errors.lockedOut")])
+        .assert_guest();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_mangled_old_hash_never_matches(app: Application) -> laravel::Result<()> {
+    let valid = LEGACY_HASH;
+    let truncated = valid[..valid.len() - 4].to_owned();
+    let mangled = [
+        "v1$".to_owned(),
+        "v1$1000$$".to_owned(),
+        valid.replacen("v1$1000", "v1$0", 1),
+        valid.replacen("v1$1000", "v1$+1000", 1),
+        valid.replacen("v1$1000", "v1$9999999999", 1),
+        valid.replacen("v1$", "v2$", 1),
+        format!("{valid}$extra"),
+        format!("{valid}=="),
+        valid.replace('$', "$!"),
+        truncated,
+    ];
+
+    for hash in mangled {
+        let customer = create!(User::factory() { password: PasswordHash::from(hash) }).await?;
+
+        app.post("/login")
+            .form(credentials(&customer, "old secret"))
+            .await
+            .assert_invalid_messages(&[("email", "auth.login.errors.invalid")])
+            .assert_guest();
+    }
 
     Ok(())
 }

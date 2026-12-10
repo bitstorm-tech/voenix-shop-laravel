@@ -1,0 +1,182 @@
+use app::models::{CartItem, Order, ProductionDestination, User};
+use laravel::db;
+use laravel::testing::prelude::*;
+
+const KEY_QUESTION: &str = "PRODUCTION_SECRETS_KEY of the TypeScript shop";
+
+/// The TypeScript shop's schema `voenix` with a small shop in it, as a dump restores it.
+async fn restore_old_shop() -> laravel::Result<()> {
+    let connection = db::default_connection()?;
+    connection
+        .query(include_str!("fixtures/legacy_schema.sql"))
+        .unprepared()
+        .await?;
+    connection
+        .query(include_str!("fixtures/legacy_data.sql"))
+        .unprepared()
+        .await?;
+
+    Ok(())
+}
+
+async fn old_schema_exists() -> laravel::Result<bool> {
+    Ok(db::query!("SELECT to_regclass('voenix.users') IS NOT NULL")
+        .scalar::<bool>()
+        .await?
+        .unwrap_or(false))
+}
+
+#[laravel::test]
+async fn a_customer_of_the_old_shop_finds_her_order_after_the_import(app: Application) -> laravel::Result<()> {
+    restore_old_shop().await?;
+
+    app.command("legacy:import --force")
+        .expects_password(KEY_QUESTION, "legacy-secrets-key")
+        .await
+        .assert_successful()
+        .assert_output_contains("order_items");
+
+    let customer = User::find_or_fail(2).await?;
+    app.post("/login")
+        .form(json!({ "email": "kundin@example.com", "password": "old secret" }))
+        .await
+        .assert_redirect_to("/")
+        .assert_authenticated_as(&customer);
+    app.get("/orders")
+        .acting_as(&customer)
+        .await
+        .assert_inertia()
+        .has_count("orders", 1)
+        .equals("orders.0.order_id", 11000)
+        .equals("orders.0.total", 2489)
+        .equals("orders.0.payment_status", "PAID");
+    app.get("/order/pV8f1oQz3bW6yK2sN9tR4mX7cA0eH5jL1uD8gF3iB6k")
+        .await
+        .assert_inertia()
+        .equals("order.order_id", 11000);
+
+    let admin = User::find_or_fail(1).await?;
+    assert!(admin.is_admin);
+    app.get("/admin/orders/11000")
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .component("Admin/Orders/Show")
+        .equals("timeline.order.shipping_address.city", "Hamburg")
+        .has_count("timeline.order.payments", 1)
+        .has_count("timeline.events", 2);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_import_maps_what_the_two_schemas_store_differently(app: Application) -> laravel::Result<()> {
+    restore_old_shop().await?;
+
+    app.command("legacy:import --force")
+        .expects_password(KEY_QUESTION, "legacy-secrets-key")
+        .await
+        .assert_successful();
+
+    assert_eq!(&*ProductionDestination::find_or_fail(1).await?.secret, "sftp-pass");
+    assert_eq!(&*ProductionDestination::find_or_fail(2).await?.secret, "spod-token");
+
+    let supplier_login = User::find_or_fail(3).await?;
+    assert_eq!(supplier_login.supplier_id, Some(1));
+    assert!(!supplier_login.is_customer);
+    let unconfirmed = User::find_or_fail(4).await?;
+    assert!(unconfirmed.email_verified_at.is_none());
+    let customer = User::find_or_fail(2).await?;
+    assert_eq!(customer.email, "kundin@example.com");
+    assert!(customer.billing_address.is_none());
+
+    let guest_item = CartItem::find_or_fail(2).await?;
+    assert_eq!(
+        (guest_item.mug_variant_id, guest_item.spod_variant_id),
+        (None, Some(201))
+    );
+    assert!(CartItem::find(3).await?.is_none());
+    let findings = db::query!("SELECT string_agg(subject_type, ',') FROM operations_findings")
+        .scalar::<String>()
+        .await?;
+    assert_eq!(findings.as_deref(), Some("PAYMENT"));
+
+    assert_eq!(Order::factory().create().await?.id, 11041);
+    assert!(!old_schema_exists().await?);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_import_needs_the_old_schema_and_a_confirmation(app: Application) -> laravel::Result<()> {
+    app.command("legacy:import --force")
+        .await
+        .assert_exit_code(1)
+        .assert_error_output_contains("Restore the schema `voenix`");
+
+    restore_old_shop().await?;
+    app.command("legacy:import")
+        .expects_confirmation("Replace every shop table of this database?", false)
+        .await
+        .assert_exit_code(1);
+    assert!(old_schema_exists().await?);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_import_changes_nothing_when_the_source_breaks_a_rule_of_this_schema(
+    app: Application,
+) -> laravel::Result<()> {
+    let existing = User::factory().create().await?;
+    restore_old_shop().await?;
+    db::query!(
+        "UPDATE voenix.order_items SET print_image_id = NULL;
+        UPDATE voenix.promotions SET discount_value = 150"
+    )
+    .unprepared()
+    .await?;
+
+    app.command("legacy:import --force")
+        .expects_password(KEY_QUESTION, "legacy-secrets-key")
+        .await
+        .assert_failed()
+        .assert_error_output_contains("order items without a print image: 1")
+        .assert_error_output_contains("promotions above 100 % or with a fractional amount: 1");
+
+    assert!(User::find(existing.id).await?.is_some());
+    assert!(old_schema_exists().await?);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_import_changes_nothing_with_a_wrong_key(app: Application) -> laravel::Result<()> {
+    let existing = User::factory().create().await?;
+    restore_old_shop().await?;
+
+    app.command("legacy:import --force")
+        .expects_password(KEY_QUESTION, "another-key")
+        .await
+        .assert_failed()
+        .assert_error_output_contains("production destination 1 does not open");
+
+    assert!(User::find(existing.id).await?.is_some());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_second_import_replaces_the_first(app: Application) -> laravel::Result<()> {
+    for _ in 0..2 {
+        restore_old_shop().await?;
+        app.command("legacy:import --force")
+            .expects_password(KEY_QUESTION, "legacy-secrets-key")
+            .await
+            .assert_successful();
+    }
+
+    assert_eq!(User::query().count().await?, 4);
+
+    Ok(())
+}

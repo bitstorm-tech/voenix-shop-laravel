@@ -46,7 +46,7 @@ Gearbeitet wird in den Paketen 1 bis 14 dieser Tabelle, nicht Punkt für Punkt. 
 | ✅ | 11 | UI-Kleinkram | 45 bis 55 | — |
 | ✅ | 12 | Bilder | 36, 35, 37, 8 | in dieser Reihenfolge; Punkt 8 baut auf dem Derivat-Cache aus 35 auf |
 | ✅ | 13 | Access-Tokens und MCP | 12 | nach Paket 12, weil die verwaisten Bilder token-offen sind |
-| ⬜ | 14 | Datenübernahme | 58, 57 | zuletzt, wenn das Zielschema steht |
+| ✅ | 14 | Datenübernahme | 58, 57 | zuletzt, wenn das Zielschema steht |
 
 Keinem Paket zugeordnet, weil entfallen: 11, 15, 21, 23.
 
@@ -472,15 +472,16 @@ Entschieden (E5): wie die Quelle, alle drei Punkte. Die Kommentare im Ziel („t
 
 ## G. Datenübernahme
 
-- [ ] **58 · Alte Passwörter beim Login akzeptieren (S–M)**
+- [x] **58 · Alte Passwörter beim Login akzeptieren (S–M)**
   - **Entschieden (E10):** Übernommene Kunden melden sich mit ihrem bisherigen Passwort an; niemand muss es neu setzen.
   - **Quelle:** `Q:backend/src/modules/account/credentials.ts`. Format `v1$<iterationen>$<salt>$<hash>`: PBKDF2-HMAC-SHA256, Salt 16 Bytes, Hash 32 Bytes, beide Base64 ohne Auffüllzeichen. Die Zahl der Iterationen steht im Wert (produktiv 600.000). Ein fehlerhafter oder unbekannter Wert passt nie.
   - **Ziel:** `src/http/handlers/session.rs` prüft über `auth.validate` nur bcrypt.
   - **Soll:** Scheitert die normale Prüfung und beginnt der gespeicherte Wert mit `v1$`, das alte Format in konstanter Zeit prüfen. Bei Erfolg das Passwort sofort als bcrypt speichern und normal anmelden. Die Sperre nach Fehlversuchen gilt unverändert.
   - **Warum nur der Login:** Nach dem Umschalten sind alle abgemeldet. Jeder übernommene Kunde kommt also zuerst durch den Login oder durch „Passwort vergessen"; die Prüfungen des aktuellen Passworts im Profil sehen danach nur noch bcrypt.
   - **Fertig wenn:** Tests decken ab: Login mit einem alten Hash gelingt und stellt auf bcrypt um; ein falsches Passwort scheitert und zählt als Fehlversuch; ein verstümmelter `v1$`-Wert scheitert ohne Fehler.
+  - **Umgesetzt:** in `src/http/handlers/session.rs` mit der Crate `pbkdf2`, die schon im Lockfile lag. Der Test-Hash ist mit Node erzeugt, wie in der Quelle. Ein Login mit altem Hash dauert die bcrypt-Zeit plus PBKDF2; an der Dauer ist also erkennbar, dass ein Konto noch einen alten Hash hat. **Grenze:** Ein altes Passwort über 72 Bytes scheitert schon an der Validierung von `Password` (bcrypt kann es nicht speichern); diese Kunden setzen es über „Passwort vergessen“ neu.
 
-- [ ] **57 · Bestandsdaten der TypeScript-Version übernehmen (L)**
+- [x] **57 · Bestandsdaten der TypeScript-Version übernehmen (L)**
   - **Entschieden (E6):** Die TypeScript-Version ist live; Bestellungen und registrierte Kunden müssen mit.
   - **Zeitpunkt:** zuletzt, wenn das Zielschema steht. Jede spätere Migration ändert sonst das Importziel.
   - **Soll:** Ein wiederholbarer Import aus der Quell-Datenbank (Schema `voenix`) in das Zielschema, in einer Transaktion, dazu die Kopie der Bilddateien und eine kurze Umschalt-Anleitung in `docs/deployment.md`. Vorlage für die Tabellengruppen: `Q:scripts/copy-database.sh`.
@@ -499,6 +500,8 @@ Entschieden (E5): wie die Quelle, alle drei Punkte. Die Kommentare im Ziel („t
     - **Sitzungen:** Alle Kunden sind nach dem Umschalten abgemeldet.
     - **Rechnungen (Punkt 7):** Das Rechnungsdatum ist das letzte `ORDER_PAID`-Ereignis; eine bezahlte Bestellung ohne dieses Ereignis bricht den Download mit 500 ab. `order_events` vollständig übernehmen und danach prüfen, dass jede `PAID`-Bestellung ein `ORDER_PAID` hat.
   - **Fertig wenn:** Ein Probelauf gegen eine Kopie der Produktivdatenbank läuft durch und lässt sich wiederholen. Die Zeilenzahlen je Tabelle stimmen. Eine übernommene Bestellung erscheint im Kundenkonto und im Admin samt Bildern. Ein übernommener Kunde meldet sich mit seinem bisherigen Passwort an (Punkt 58).
+  - **Umgesetzt:** Befehl `legacy:import` (`src/console/legacy_import.rs`, Zuordnung in `legacy_import.sql`). Er liest das per `pg_dump` in die neue Datenbank gespielte Schema `voenix`, prüft die Quellversion V48 und läuft in einer Transaktion: Daten, die eine strengere Regel des Ziels verletzen, werden vorab gesammelt gemeldet; danach Zeilenzahlen je Tabelle abgleichen und das Schema löschen. Die Sequenzen übernehmen den Stand der Quelle, damit auch Nummern gelöschter Bestellungen nicht neu vergeben werden; die Queue-Tabellen werden mit geleert. Die Geheimnisse der Produktionsziele schlüsselt er um (der Befehl fragt nach `PRODUCTION_SECRETS_KEY`). Eine neue Zieltabelle, die der Import nicht kennt, lässt ihn abbrechen. Tests in `tests/legacy_import.rs` mit dem Quellschema als Fixture. Umschalt-Anleitung und Ordnerzuordnung der Dateien in `docs/deployment.md`. Durchgespielt mit einer Beispieldatenbank über `pg_dump | psql` auf PostgreSQL 18; **offen ist der Probelauf gegen die Kopie der Produktivdaten**, den nur Joe machen kann.
+  - **Abweichungen:** Die Länder der Migration werden durch die der Quelle ersetzt (gleiche Codes, Quell-IDs), statt sie abzugleichen; so stimmen die `country_id` der Lieferanten ohne Umrechnung. Warenkorbposten ohne Druckbild und Betriebsbefunde zu Mails (`subject_type = 'EMAIL'`, sie zeigen auf `email_jobs`) bleiben zurück. Bezahlte Bestellungen ohne `ORDER_PAID` meldet der Befehl als Warnung, statt abzubrechen; die Quelle scheitert an ihnen ebenso.
 
 ---
 

@@ -10,6 +10,7 @@ publish = false
 name = "app"
 
 [dependencies]
+aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"] }
 base64 = "0.22"
 constant_time_eq = "0.4"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
@@ -19,6 +20,7 @@ laravel-rust = { version = "0.1", features = ["database-postgres", "redis", "sqs
 laravel_http = { package = "laravel-rust-http", version = "0.1", default-features = false }
 mimalloc = "0.1"
 phonenumber = "0.3.10"
+pbkdf2 = "0.13"
 png = "0.18"
 russh = { version = "0.65", default-features = false, features = ["ring", "rsa"] }
 russh-sftp = "4"

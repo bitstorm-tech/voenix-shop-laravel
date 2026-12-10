@@ -322,6 +322,59 @@ Ohne Scheduler bleiben bezahlte Bestellungen liegen: keine Produktion, keine Bes
 
 Einen weiteren Service wie den Worker anlegen, mit demselben Volume an `/app/storage/app` und Override CMD `./voenix-shop schedule:work`. Sliplane hat keine Cron-Jobs; `schedule:work` ruft `schedule:run` jede Minute selbst auf. Die Framework-Doku nennt es für lokale Entwicklung, als Dauerprozess im Container erfüllt es denselben Zweck wie der Cron-Eintrag.
 
+## Umstieg von der TypeScript-Version
+
+Der Befehl `legacy:import` ersetzt alle Shop-Tabellen der neuen Datenbank durch die Daten der TypeScript-Version: Katalog, Kunden, Warenkörbe, Bestellungen, Zahlungen, Produktion. Er liest aus dem Schema `voenix` der alten Datenbank, das vorher per `pg_dump` in die neue Datenbank gespielt wird, und läuft in einer Transaktion: Scheitert etwas, bleibt die neue Datenbank unverändert. Nach Erfolg löscht er das Schema `voenix` wieder. Die Zuordnung steht in `src/console/legacy_import.sql` und gilt für den Stand der Quelle nach Migration V48; ein anderer Stand wird abgelehnt.
+
+### Probelauf
+
+Den Ablauf zuerst gegen eine Kopie der Produktivdatenbank üben, also gegen eine zweite, frisch migrierte Datenbank der neuen App. Er lässt sich beliebig wiederholen: Schritte 3 und 4 genügen.
+
+### Ablauf
+
+1. **Neue App vorbereiten:** deployt, Migrationen gelaufen. Worker und Scheduler der neuen App sind noch aus.
+2. **Alte App anhalten:** Shop in Wartung oder stoppen, damit keine Bestellung mehr entsteht. Vorher warten, bis die Mail-Queue der alten App leer ist; offene Mails (`email_jobs`) werden nicht übernommen.
+3. **Altes Schema in die neue Datenbank spielen** (Client-Tools in Version 18, die Datenbanken laufen auf 18):
+
+    ```shell
+    pg_dump --schema=voenix --no-owner --no-privileges "$ALTE_DATABASE_URL" \
+      | psql -X -v ON_ERROR_STOP=1 --single-transaction "$NEUE_DATABASE_URL"
+    ```
+
+4. **Importieren** in einer Shell der neuen App (`sliplane ssh <app>`):
+
+    ```shell
+    ./voenix-shop legacy:import
+    ```
+
+    Er fragt nach einer Bestätigung und nach `PRODUCTION_SECRETS_KEY` der alten App: damit öffnet er die SFTP-Passwörter und SPOD-Tokens der Produktionsziele und verschlüsselt sie mit dem `APP_KEY` der neuen App neu. Am Ende zeigt er die Zeilenzahl je Tabelle; jede ist mit der Quelle abgeglichen. Verletzen Daten der Quelle eine strengere Regel der neuen App (Bestellposition ohne Druckbild, Ländercode, Aktion über 100 % oder mit Ende vor Beginn, Telefonnummer über 50 Zeichen), bricht er ab und listet alle Fälle auf. Dann in der alten Datenbank korrigieren, in der neuen `DROP SCHEMA voenix CASCADE` ausführen und ab Schritt 3 wiederholen. Eine Warnung nennt bezahlte Bestellungen ohne `ORDER_PAID`-Ereignis; deren Rechnung lässt sich nicht erzeugen.
+
+5. **Dateien kopieren.** Die alte App legt alles unter `/app/data` ab, die neue unter `/app/storage/app`. Die Dateinamen bleiben, nur die Ordner ändern sich:
+
+    | Alt (`/app/data/…`) | Neu (`/app/storage/app/…`) |
+    | --- | --- |
+    | `images/public/articles/subcategory-example-images/` | `public/article-subcategory-example-images/` |
+    | `images/public/articles/mugs/variant-example-images/` | `public/mug-variant-example-images/` |
+    | `images/public/articles/spod/listing-images/` | `public/spod-listing-images/` |
+    | `images/public/articles/spod/mockups/` | `public/spod-mockups/` |
+    | `images/public/articles/spod/size-charts/` | `public/spod-size-charts/` |
+    | `images/public/prompt-example-images/` | `public/prompt-example-images/` |
+    | `images/private/print-images/` | `private/print-images/` |
+    | `production/artifacts/` (`<job-id>/<datei>.pdf`) | `private/production-artifacts/` |
+
+    Der Bild-Cache (`images/cache`) bleibt zurück; die neue App erzeugt ihre Verkleinerungen selbst. Die kopierten Dateien müssen dem Nutzer des Containers gehören (siehe [Volume auf den Nicht-Root-Nutzer umstellen](#volume-auf-den-nicht-root-nutzer-umstellen)).
+
+6. **Webhooks und Domain übernehmen:** `MOLLIE_WEBHOOK_SECRET` und `PRODUCTION_SPOD_WEBHOOK_SECRET` mit denselben Werten wie in der alten App setzen und die Domain der alten App auf die neue umziehen. Die Pfade sind gleich, also bleiben offene Mollie-Zahlungen und die SPOD-Abos gültig.
+7. **Worker und Scheduler der neuen App starten** und prüfen: Ein bestehender Kunde meldet sich mit seinem bisherigen Passwort an und sieht seine Bestellungen samt Bildern; der Admin zeigt dieselben Bestellungen.
+
+### Was nicht mitkommt
+
+- **Sitzungen:** Alle Kunden und Admins sind abgemeldet. Das bisherige Passwort gilt weiter und wird bei der ersten Anmeldung auf bcrypt umgestellt; nur ein Passwort über 72 Bytes muss über „Passwort vergessen“ neu gesetzt werden.
+- **Gäste:** Der Gast-Cookie der neuen App ist ein anderer. Gast-Warenkörbe und Magic Coins von Gästen sind nicht mehr zuzuordnen; Gast-Bestellungen bleiben über den Link aus der Bestellmail erreichbar.
+- **Queue:** Jobs der neuen App aus der Zeit vor dem Import werden verworfen.
+- **Links und Tokens:** offene Bestätigungs-, Reset- und E-Mail-Änderungslinks sowie die Access-Tokens für MCP. Tokens im Admin neu ausstellen.
+- **Warenkorbposten ohne Druckbild**, die das neue Schema nicht zulässt, und Betriebsbefunde zu Mails der alten Queue.
+
 ## Domain, HTTPS und Auto-Deploy
 
 HTTPS kommt automatisch von Sliplane, sowohl für `*.sliplane.app` als auch für eigene Domains.

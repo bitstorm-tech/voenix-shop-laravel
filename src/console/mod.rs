@@ -1,3 +1,5 @@
+mod legacy_import;
+
 use laravel::prelude::*;
 use laravel::schedule::{self, Schedule};
 
