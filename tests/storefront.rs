@@ -60,6 +60,23 @@ async fn the_home_page_shows_the_visible_styles(app: Application) -> laravel::Re
 }
 
 #[laravel::test]
+async fn a_style_card_shows_the_price_of_the_style(app: Application) -> laravel::Result<()> {
+    let price = create!(Price::factory() { sales_total_input_cents: 490 }).await?;
+    create!(Prompt::factory() { title: "Priced", position: 1, price_id: price.id }).await?;
+    create!(Prompt::factory() { title: "Free", position: 2 }).await?;
+
+    app.get("/wizard")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("prompts.0.price", 490)
+        .equals("prompts.0.regular_price", json!(null))
+        .equals("prompts.1.price", json!(null));
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_products_page_lists_what_customers_can_buy(app: Application) -> laravel::Result<()> {
     let category = ArticleCategory::factory().create().await?;
     let hidden_category = create!(ArticleCategory::factory() { active: false }).await?;
@@ -185,4 +202,20 @@ async fn the_wizard_and_the_editor_get_the_catalog(app: Application) -> laravel:
     }
 
     Ok(())
+}
+
+#[laravel::test]
+async fn the_seeded_shop_has_priced_mugs_and_styles(app: Application) {
+    app.seed(app::seeders::database).await;
+
+    app.get("/products")
+        .await
+        .assert_inertia()
+        .has_count("articles", 3)
+        .equals("articles.0.price", 1490);
+    app.get("/wizard")
+        .await
+        .assert_inertia()
+        .has_count("prompts", 3)
+        .equals("prompts.0.price", 499);
 }

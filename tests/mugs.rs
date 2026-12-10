@@ -526,6 +526,24 @@ async fn a_deleted_mug_takes_its_variants_price_and_images_along(app: Applicatio
 }
 
 #[laravel::test]
+async fn deleting_returns_to_the_list_with_its_filters(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    let filtered = Mug::factory().create().await?;
+    let unfiltered = create!(Mug::factory() { position: 2 }).await?;
+
+    app.delete(format!("/admin/mugs/{}?category=3&search=cup", filtered.id))
+        .acting_as(&admin)
+        .await
+        .assert_redirect_to("/admin/mugs?category=3&search=cup");
+    app.delete(format!("/admin/mugs/{}", unfiltered.id))
+        .acting_as(&admin)
+        .await
+        .assert_redirect_to("/admin/mugs");
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_mug_moves_to_the_place_of_another(app: Application) -> laravel::Result<()> {
     let admin = User::factory().admin().create().await?;
     let first = create!(Mug::factory() { position: 1 }).await?;

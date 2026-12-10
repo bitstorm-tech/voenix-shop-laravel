@@ -90,8 +90,12 @@ pub async fn store(auth: Auth<User>, Valid(credentials): Valid<Credentials>) -> 
     })
 }
 
-pub async fn destroy(auth: Auth<User>) -> laravel::Result<Redirect> {
+/// The shop sends its visitors back to the start page; the portals go to the login.
+pub async fn destroy(auth: Auth<User>, Query(target): Query<RedirectTarget>) -> laravel::Result<Redirect> {
     auth.logout().await?;
 
-    Ok(redirect!(create))
+    Ok(match target.redirect {
+        Some(path) => Redirect::to(path),
+        None => redirect!(create),
+    })
 }

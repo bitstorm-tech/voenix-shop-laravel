@@ -7,14 +7,14 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 
 use crate::models::{
-    MagicCoinBalance, MagicCoinRequest, MagicCoinRequestBlock, MagicCoinRequestPolicy, MagicCoinRequestStatus, User,
+    Cart, CartItem, CartStatus, MagicCoinBalance, MagicCoinRequest, MagicCoinRequestBlock, MagicCoinRequestPolicy,
+    MagicCoinRequestStatus, Order, OrderStatus, User,
 };
 
 /// How many decided requests the history shows.
 const HISTORY_LIMIT: u64 = 100;
 
 /// One refill request with the signals an administrator judges it by.
-// shortcut: paid orders and cart items of the requester are missing until orders and carts are ported.
 #[derive(Serialize)]
 pub struct RequestRow {
     id: i64,
@@ -26,8 +26,11 @@ pub struct RequestRow {
     decided_by_email: Option<String>,
     user_id: i64,
     user_email: String,
+    user_name: Option<String>,
     account_created_at: Timestamp,
     current_balance: i32,
+    paid_order_count: usize,
+    active_cart_item_count: i64,
     coins_first_spent_at: Option<Timestamp>,
     coins_last_updated_at: Option<Timestamp>,
     total_request_count: usize,
@@ -40,8 +43,10 @@ pub struct BlockRow {
     id: i64,
     user_id: i64,
     user_email: String,
+    user_name: Option<String>,
     account_created_at: Timestamp,
     current_balance: i32,
+    paid_order_count: usize,
     blocked_at: Timestamp,
     blocked_by_email: Option<String>,
 }
@@ -94,6 +99,8 @@ struct Signals {
     balances: HashMap<i64, MagicCoinBalance>,
     requests: HashMap<i64, (usize, i64)>,
     blocked: HashSet<i64>,
+    paid_orders: HashMap<i64, usize>,
+    cart_items: HashMap<i64, i64>,
 }
 
 impl Signals {
@@ -121,11 +128,31 @@ impl Signals {
             .await?
             .into_iter()
             .collect();
+        let mut paid_orders = HashMap::new();
+        for user_id in Order::query()
+            .filter(Order::user_id.is_in(&user_ids) & Order::status.eq(OrderStatus::Paid))
+            .pluck(Order::user_id)
+            .await?
+            .into_iter()
+            .flatten()
+        {
+            *paid_orders.entry(user_id).or_insert(0) += 1;
+        }
+        let cart_items = Cart::query()
+            .filter(Cart::user_id.is_in(&user_ids) & Cart::status.eq(CartStatus::Active))
+            .with_sum(Cart::cart_items, CartItem::quantity)
+            .get()
+            .await?
+            .into_iter()
+            .filter_map(|cart| Some((cart.user_id?, cart.cart_items.sum(CartItem::quantity))))
+            .collect();
 
         Ok(Self {
             balances,
             requests,
             blocked,
+            paid_orders,
+            cart_items,
         })
     }
 
@@ -146,8 +173,11 @@ impl Signals {
                     decided_by_email: request.decided_by.as_ref().map(|admin| admin.email.clone()),
                     user_id: request.user_id,
                     user_email: request.user.email.clone(),
+                    user_name: full_name(&request.user),
                     account_created_at: request.user.created_at,
                     current_balance: balance.map_or(MagicCoinBalance::INITIAL, |balance| balance.balance),
+                    paid_order_count: self.paid_order_count(request.user_id),
+                    active_cart_item_count: self.cart_items.get(&request.user_id).copied().unwrap_or(0),
                     coins_first_spent_at: balance.map(|balance| balance.created_at),
                     coins_last_updated_at: balance.map(|balance| balance.updated_at),
                     total_request_count,
@@ -165,14 +195,24 @@ impl Signals {
                 id: block.id,
                 user_id: block.user_id,
                 user_email: block.user.email.clone(),
+                user_name: full_name(&block.user),
                 account_created_at: block.user.created_at,
                 current_balance: self
                     .balances
                     .get(&block.user_id)
                     .map_or(MagicCoinBalance::INITIAL, |balance| balance.balance),
+                paid_order_count: self.paid_order_count(block.user_id),
                 blocked_at: block.created_at,
                 blocked_by_email: block.blocked_by.as_ref().map(|admin| admin.email.clone()),
             })
             .collect()
     }
+
+    fn paid_order_count(&self, user_id: i64) -> usize {
+        self.paid_orders.get(&user_id).copied().unwrap_or(0)
+    }
+}
+
+fn full_name(user: &User) -> Option<String> {
+    user.shipping_address.as_ref()?.full_name()
 }

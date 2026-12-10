@@ -2,7 +2,20 @@
 import { computed, shallowRef, watch } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
 import { useI18n } from 'vue-i18n';
-import { ChevronDown, Globe, LogIn, LogOut, Menu, Monitor, Moon, Package, Shield, Sun, User } from 'lucide-vue-next';
+import {
+    ChevronDown,
+    Globe,
+    LogIn,
+    LogOut,
+    Menu,
+    Monitor,
+    Moon,
+    Package,
+    Shield,
+    Sun,
+    Truck,
+    User,
+} from 'lucide-vue-next';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { useLocaleStore } from '@/stores/shared/locale';
@@ -57,7 +70,7 @@ function navigateTo(to: string) {
 }
 
 function handleLogout() {
-    router.post('/logout');
+    router.post('/logout?redirect=/');
     closeMenu();
 }
 
@@ -192,10 +205,20 @@ const activeThemeIcon = computed(() => themes.find((option) => option.value === 
                                 type="button"
                                 variant="ghost"
                                 class="flex w-full justify-start items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
-                                @click="navigateTo('/admin/prompts')"
+                                @click="navigateTo('/admin')"
                             >
                                 <Shield class="size-4" />
                                 Admin
+                            </Button>
+                            <Button
+                                v-if="user.is_supplier"
+                                type="button"
+                                variant="ghost"
+                                class="flex w-full justify-start items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
+                                @click="navigateTo('/supplier')"
+                            >
+                                <Truck class="size-4" />
+                                Supplier
                             </Button>
                             <Button
                                 type="button"

@@ -25,7 +25,19 @@ const errorKeys: Record<string, string> = {
     PROMOTION_EXPIRED: 'cart.promotion.errors.expired',
     PROMOTION_TOTAL_EXHAUSTED: 'cart.promotion.errors.totalExhausted',
     PROMOTION_PER_USER_EXHAUSTED: 'cart.promotion.errors.perUserExhausted',
+    PROMOTION_REMOVE_FAILED: 'cart.promotion.errors.removeFailed',
 };
+
+/**
+ * A refusal outside the validation (throttled, server error, no connection) stays on the cart as
+ * the form's message; Inertia would otherwise replace the cart with the error page or say nothing.
+ */
+function failedWith(code: string) {
+    return () => {
+        form.setError('promotion_code', code);
+        return false;
+    };
+}
 const errorMessageKey = computed(() =>
     errorCode.value ? (errorKeys[errorCode.value] ?? 'cart.promotion.errors.applicationFailed') : null,
 );
@@ -38,6 +50,8 @@ function submitPromotion() {
     form.transform((data) => ({ promotion_code: data.promotion_code.trim() })).post('/cart/promotion', {
         preserveScroll: true,
         onSuccess: () => form.reset(),
+        onHttpException: failedWith('PROMOTION_APPLICATION_FAILED'),
+        onNetworkError: failedWith('PROMOTION_APPLICATION_FAILED'),
     });
 }
 
@@ -47,6 +61,8 @@ function removePromotion() {
         preserveScroll: true,
         onStart: () => (isRemoving.value = true),
         onFinish: () => (isRemoving.value = false),
+        onHttpException: failedWith('PROMOTION_REMOVE_FAILED'),
+        onNetworkError: failedWith('PROMOTION_REMOVE_FAILED'),
     });
 }
 </script>

@@ -71,7 +71,13 @@ function saveSlotVariant() {
     });
 }
 
+const canDelete = computed(() => (props.slotVariant?.prompts_count ?? 0) === 0);
+
 function deleteSlotVariant() {
+    if (!canDelete.value) {
+        return;
+    }
+
     deletion.delete(url.value, {
         preserveScroll: true,
         onSuccess: () => (open.value = false),
@@ -170,7 +176,7 @@ function deleteSlotVariant() {
                             type="button"
                             variant="destructive"
                             class="sm:mr-auto"
-                            :disabled="busy"
+                            :disabled="busy || !canDelete"
                             @click="isDeleteDialogOpen = true"
                         >
                             <Trash2 class="size-4" />
@@ -186,6 +192,10 @@ function deleteSlotVariant() {
                             @confirm="deleteSlotVariant"
                         />
                     </template>
+
+                    <p v-if="slotVariant && !canDelete" class="text-sm text-muted-foreground sm:mr-auto">
+                        Remove this variant from prompts first.
+                    </p>
 
                     <Button type="button" variant="outline" :disabled="busy" @click="open = false">Cancel</Button>
                     <Button type="submit" :disabled="busy">

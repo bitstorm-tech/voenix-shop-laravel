@@ -226,6 +226,36 @@ async fn nobody_changes_somebody_elses_cart(app: Application) -> laravel::Result
 }
 
 #[laravel::test]
+async fn a_customer_empties_only_their_own_cart(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("local")?;
+    let variant = mug_variant_on_sale(1990).await?;
+    let added = guest_with_a_line(&app, &variant).await;
+    let other = guest_with_a_line(&app, &variant).await;
+    app.post("/cart/items")
+        .with_cookies_from(&added)
+        .attach("image", Attachment::fake_image("second.png", 10, 10))
+        .form(line(&variant))
+        .await
+        .assert_redirect();
+    app.assert_database_count("cart_items", 3).await;
+
+    app.delete("/cart").with_cookies_from(&added).await.assert_redirect();
+
+    app.get("/cart")
+        .with_cookies_from(&added)
+        .await
+        .assert_inertia()
+        .has_count("cart.items", 0);
+    app.get("/cart")
+        .with_cookies_from(&other)
+        .await
+        .assert_inertia()
+        .has_count("cart.items", 1);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_promotion_code_discounts_the_cart(app: Application) -> laravel::Result<()> {
     let _disk = storage::fake("local")?;
     let variant = mug_variant_on_sale(2000).await?;
@@ -284,6 +314,31 @@ async fn removing_the_code_frees_the_hold_an_abandoned_checkout_left(app: Applic
         .assert_redirect();
 
     assert_eq!(PromotionReservation::query().count().await?, 0);
+
+    Ok(())
+}
+
+// The Inertia error page would replace the cart, so the coupon form catches it and keeps the cart...
+#[laravel::test]
+async fn guessing_codes_is_throttled_with_the_error_page(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("local")?;
+    let variant = mug_variant_on_sale(2000).await?;
+    let added = guest_with_a_line(&app, &variant).await;
+    for _ in 0..20 {
+        app.post("/cart/promotion")
+            .with_cookies_from(&added)
+            .form([("promotion_code", "GUESS")])
+            .await
+            .assert_invalid(&["promotion_code"]);
+    }
+
+    app.post("/cart/promotion")
+        .with_cookies_from(&added)
+        .form([("promotion_code", "GUESS")])
+        .await
+        .assert_status(429)
+        .assert_inertia()
+        .component("Error");
 
     Ok(())
 }

@@ -222,6 +222,21 @@ async fn a_new_prompt_goes_last_with_its_price_and_slot_variants(app: Applicatio
 }
 
 #[laravel::test]
+async fn saving_returns_to_the_list_with_its_filters(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    let vat = Vat::factory().create().await?;
+    let category = PromptCategory::factory().create().await?;
+
+    app.post("/admin/prompts?category=2&status=archived")
+        .acting_as(&admin)
+        .json(prompt(&category, &vat))
+        .await
+        .assert_redirect_to("/admin/prompts?category=2&status=archived");
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn prompt_input_is_validated(app: Application) -> laravel::Result<()> {
     let admin = User::factory().admin().create().await?;
     storage::fake("public")?;

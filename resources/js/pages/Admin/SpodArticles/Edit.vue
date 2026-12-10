@@ -70,7 +70,9 @@ const FIELD_ERROR_KEYS = [
 type FieldErrorKey = (typeof FIELD_ERROR_KEYS)[number];
 
 const page = usePage();
-const listUrl = `/admin/spod-articles${new URL(page.url, window.location.origin).search}`;
+// The list's filters travel along in the query string, so saving or deleting returns to them.
+const listQuery = new URL(page.url, window.location.origin).search;
+const listUrl = `/admin/spod-articles${listQuery}`;
 
 const articlePrice = useAdminPriceForm({ persistence: 'optional' });
 articlePrice.initialize(props.price, props.default_price);
@@ -242,7 +244,7 @@ async function saveArticle() {
 
     submission
         .transform(() => ({ ...shop, price }))
-        .put(`/admin/spod-articles/${props.article.id}`, {
+        .put(`/admin/spod-articles/${props.article.id}${listQuery}`, {
             preserveScroll: true,
             onError: async (errors) => {
                 applySaveErrors(errors);
@@ -252,7 +254,7 @@ async function saveArticle() {
 }
 
 function deleteCurrentArticle() {
-    deletion.delete(`/admin/spod-articles/${props.article.id}`, {
+    deletion.delete(`/admin/spod-articles/${props.article.id}${listQuery}`, {
         onError: () => (isDeleteDialogOpen.value = false),
     });
 }

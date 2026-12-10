@@ -1,7 +1,9 @@
 use app::models::{
-    MagicCoinBalance, MagicCoinRequest, MagicCoinRequestBlock, MagicCoinRequestStatus, MailKind, OutboxMail, User,
+    Cart, CartItem, MagicCoinBalance, MagicCoinRequest, MagicCoinRequestBlock, MagicCoinRequestStatus, MailKind, Order,
+    OrderStatus, OutboxMail, PostalAddress, User,
 };
 use app::testing::{outbox, outbox_html};
+use laravel::db::Json;
 use laravel::http::client::{self, Attachment};
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -180,11 +182,51 @@ async fn an_administrator_sees_requests_with_their_signals(app: Application) -> 
         .equals("pending_requests.0.total_request_count", 2)
         .equals("pending_requests.0.total_approved_coins", 15)
         .equals("pending_requests.0.is_currently_blocked", false)
+        .equals("pending_requests.0.user_name", json!(null))
+        .equals("pending_requests.0.paid_order_count", 0)
+        .equals("pending_requests.0.active_cart_item_count", 0)
         .has_count("decided_requests", 2)
         .has_count("blocks", 1)
         .equals("blocks.0.user_id", rejected.user_id)
         .equals("blocks.0.current_balance", MagicCoinBalance::INITIAL)
         .equals("blocks.0.blocked_by_email", admin.email.as_str());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_request_shows_the_shop_activity_and_name_of_the_customer(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    let customer = create!(User::factory() {
+        shipping_address: Json(PostalAddress {
+            first_name: Some(" Ada ".to_owned()),
+            last_name: Some("Lovelace".to_owned()),
+            street: None,
+            house_number: None,
+            postal_code: None,
+            city: None,
+            country: None,
+            phone: None,
+        }),
+    })
+    .await?;
+    create!(MagicCoinRequest::factory() { user: &customer }).await?;
+    create!(Order::factory() { user_id: customer.id, status: OrderStatus::Paid }).await?;
+    create!(Order::factory() { user_id: customer.id }).await?;
+    let cart = create!(Cart::factory() { user_id: customer.id, guest_token: None::<String> }).await?;
+    create!(CartItem::factory() { cart: &cart, quantity: 2 }).await?;
+    create!(CartItem::factory() { cart: &cart, quantity: 1, position: 2 }).await?;
+    create!(MagicCoinRequestBlock { user_id: customer.id }).await?;
+
+    app.get("/admin/magic-coin-requests")
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .equals("pending_requests.0.user_name", "Ada Lovelace")
+        .equals("pending_requests.0.paid_order_count", 1)
+        .equals("pending_requests.0.active_cart_item_count", 3)
+        .equals("blocks.0.user_name", "Ada Lovelace")
+        .equals("blocks.0.paid_order_count", 1);
 
     Ok(())
 }
@@ -225,6 +267,7 @@ async fn an_administrator_approves_a_request(app: Application) -> laravel::Resul
     let granted = outbox(MailKind::MagicCoinsGranted).await?;
     assert_eq!(granted.len(), 1);
     assert_eq!(granted[0].recipients, customer.email);
+    assert!(outbox_html(&granted[0]).contains("/products\""));
 
     app.post(format!("/admin/magic-coin-requests/{}/approval", request.id))
         .acting_as(&admin)

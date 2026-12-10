@@ -3,9 +3,10 @@ use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
-use laravel::validation::invalid;
+use laravel::validation::{ValidRequest, invalid};
 use serde::Serialize;
 
+use super::filtered_list;
 use crate::models::{
     Price, Prompt, PromptCategory, PromptPolicy, PromptSlot, PromptSlotVariant, PromptSubcategory, User, Vat,
 };
@@ -100,7 +101,8 @@ pub async fn edit(user: Authenticated<User>, mut prompt: Prompt) -> laravel::Res
     editor(Some(prompt), price).await
 }
 
-pub async fn store(Valid(mut input): Valid<PromptInput>) -> laravel::Result<Redirect> {
+pub async fn store(input: ValidRequest<PromptInput>) -> laravel::Result<Redirect> {
+    let (mut input, request) = input.into_parts();
     example_images::ensure_stored(Prompt::EXAMPLE_IMAGE_FOLDER, input.example_image_filename.as_deref()).await?;
     let price = pricing::prepare(input.price.clone()).await?;
     input.prompt_slot_variant_ids.sort_unstable();
@@ -126,11 +128,12 @@ pub async fn store(Valid(mut input): Valid<PromptInput>) -> laravel::Result<Redi
 
     inertia::flash("toast", format!("{} was created.", prompt.title))?;
 
-    Ok(redirect!(index))
+    Ok(filtered_list(route!(index)?, &request))
 }
 
 /// Keeps the position and the id of the price row; a prompt that has no price yet gets one.
-pub async fn update(mut prompt: Prompt, Valid(mut input): Valid<PromptInput>) -> laravel::Result<Redirect> {
+pub async fn update(mut prompt: Prompt, input: ValidRequest<PromptInput>) -> laravel::Result<Redirect> {
+    let (mut input, request) = input.into_parts();
     example_images::ensure_stored(Prompt::EXAMPLE_IMAGE_FOLDER, input.example_image_filename.as_deref()).await?;
     let price = pricing::prepare(input.price.clone()).await?;
     input.prompt_slot_variant_ids.sort_unstable();
@@ -164,7 +167,7 @@ pub async fn update(mut prompt: Prompt, Valid(mut input): Valid<PromptInput>) ->
 
     inertia::flash("toast", format!("{} was saved.", prompt.title))?;
 
-    Ok(redirect!(index))
+    Ok(filtered_list(route!(index)?, &request))
 }
 
 async fn editor(prompt: Option<Prompt>, price: Option<CalculatedPrice>) -> laravel::Result<Page> {

@@ -1,4 +1,4 @@
-use app::models::{ArticleCategory, ArticleSubcategory, User};
+use app::models::{ArticleCategory, ArticleSubcategory, SpodArticle, User};
 use laravel::db;
 use laravel::http::client::Attachment;
 use laravel::model::create;
@@ -543,6 +543,24 @@ async fn deleting_a_subcategory_closes_its_gap_and_drops_its_example_image(app: 
 
     assert_positions(&app, "article_subcategories", &[(tank.id, 1), (long.id, 2)]).await;
     assert!(!example_image_exists("polo.png").await?);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_subcategory_an_article_uses_is_not_deleted(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    let shirts = ArticleCategory::factory().create().await?;
+    let polo = create!(ArticleSubcategory::factory() { article_category: &shirts }).await?;
+    create!(SpodArticle::factory() { article_category: &shirts, article_subcategory_id: polo.id }).await?;
+
+    app.delete(format!("/admin/article-subcategories/{}", polo.id))
+        .acting_as(&admin)
+        .await
+        .assert_invalid_messages(&[(
+            "article_subcategory",
+            "This article subcategory is used by articles and cannot be deleted.",
+        )]);
 
     Ok(())
 }

@@ -26,7 +26,12 @@ impl inertia::Middleware for HandleInertiaRequests {
                     "pending_magic_coin_requests": MagicCoinRequest::pending_count().await?,
                 })))
             }),
-            auth => json!({ "user": user.map(|user| json!({ "email": user.email, "is_admin": user.is_admin })) }),
+            auth => json!({ "user": user.map(|user| json!({
+                "email": user.email,
+                "first_name": user.shipping_address.as_ref().and_then(|address| address.first_name.clone()),
+                "is_admin": user.is_admin,
+                "is_supplier": user.supplier_id.is_some(),
+            })) }),
             // Lazy, so the page after an add already counts the new line...
             cart_items_count => inertia::lazy(async move || cart::item_count(&cart_owner).await),
             navigation => inertia::lazy(async || {

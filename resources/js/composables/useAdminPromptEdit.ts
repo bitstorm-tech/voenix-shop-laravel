@@ -265,7 +265,7 @@ export function useAdminPromptEdit(props: AdminPromptEditProps, listQuery: strin
             ...data,
             prompt_slot_variant_ids: [...new Set(data.prompt_slot_variant_ids)],
             price: pricePayload,
-        })).submit(isCreate ? 'post' : 'put', isCreate ? '/admin/prompts' : `/admin/prompts/${props.prompt?.id}`, {
+        })).submit(isCreate ? 'post' : 'put', isCreate ? listUrl : `/admin/prompts/${props.prompt?.id}${listQuery}`, {
             onSuccess: clearDirtyProtection,
             onError: async (errors) => {
                 saveError.value = priceErrorSummary(errors);

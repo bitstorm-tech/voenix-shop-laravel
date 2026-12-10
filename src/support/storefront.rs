@@ -143,6 +143,8 @@ pub struct StorefrontPrompt {
     category: PromptLevel,
     subcategory: Option<PromptLevel>,
     example_image_filename: Option<String>,
+    price: Option<i64>,
+    regular_price: Option<i64>,
 }
 
 #[derive(Serialize)]
@@ -225,24 +227,30 @@ pub async fn prompts() -> laravel::Result<Vec<StorefrontPrompt>> {
         .order_by(Prompt::id)
         .get()
         .await?;
+    let prices = pricing::find(&prompts.iter().filter_map(|prompt| prompt.price_id).collect::<Vec<_>>()).await?;
 
     Ok(prompts
         .into_iter()
-        .map(|prompt| StorefrontPrompt {
-            category: PromptLevel {
-                id: prompt.prompt_category.id,
-                name: prompt.prompt_category.name.clone(),
-                position: prompt.prompt_category.position,
-            },
-            subcategory: prompt.prompt_subcategory.as_ref().map(|subcategory| PromptLevel {
-                id: subcategory.id,
-                name: subcategory.name.clone(),
-                position: subcategory.position,
-            }),
-            id: prompt.id,
-            position: prompt.position,
-            title: prompt.title,
-            example_image_filename: prompt.example_image_filename,
+        .map(|prompt| {
+            let (price, regular_price) = amounts(&prices, prompt.price_id).unzip();
+            StorefrontPrompt {
+                category: PromptLevel {
+                    id: prompt.prompt_category.id,
+                    name: prompt.prompt_category.name.clone(),
+                    position: prompt.prompt_category.position,
+                },
+                subcategory: prompt.prompt_subcategory.as_ref().map(|subcategory| PromptLevel {
+                    id: subcategory.id,
+                    name: subcategory.name.clone(),
+                    position: subcategory.position,
+                }),
+                id: prompt.id,
+                position: prompt.position,
+                title: prompt.title,
+                example_image_filename: prompt.example_image_filename,
+                price,
+                regular_price: regular_price.flatten(),
+            }
         })
         .collect())
 }

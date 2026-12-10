@@ -150,7 +150,8 @@ async fn a_signed_in_customer_pays_with_their_own_coins(app: Application) -> lar
         .attach("image", Attachment::fake_image("dog.png", 10, 10))
         .form(generation(&prompt, "MUG", mug.id))
         .await
-        .assert_ok();
+        .assert_ok()
+        .assert_cookie_missing("voenix_guest");
 
     app.assert_database_has(
         "magic_coin_balances",

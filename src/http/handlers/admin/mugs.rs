@@ -3,9 +3,10 @@ use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::prelude::*;
-use laravel::validation::{InvalidInput, invalid};
+use laravel::validation::{InvalidInput, ValidRequest, invalid};
 use serde::Serialize;
 
+use super::filtered_list;
 use crate::models::{
     ArticleCategory, ArticleSubcategory, Mug, MugPolicy, MugVariant, Price, PrintAspectRatio, Supplier, User, Vat,
 };
@@ -159,7 +160,8 @@ pub async fn edit(user: Authenticated<User>, mut mug: Mug) -> laravel::Result<Pa
     editor(Some(mug), price).await
 }
 
-pub async fn store(Valid(input): Valid<MugInput>) -> laravel::Result<Redirect> {
+pub async fn store(input: ValidRequest<MugInput>) -> laravel::Result<Redirect> {
+    let (input, request) = input.into_parts();
     ensure_complete(&input, None).await?;
     let price = prepare_price(&input).await?;
 
@@ -189,11 +191,12 @@ pub async fn store(Valid(input): Valid<MugInput>) -> laravel::Result<Redirect> {
 
     inertia::flash("toast", format!("{} was created.", mug.name))?;
 
-    Ok(redirect!(index))
+    Ok(filtered_list(route!(index)?, &request))
 }
 
 /// Keeps the position and the id of the price row; a mug that has no price yet gets one.
-pub async fn update(mut mug: Mug, Valid(input): Valid<MugInput>) -> laravel::Result<Redirect> {
+pub async fn update(mut mug: Mug, input: ValidRequest<MugInput>) -> laravel::Result<Redirect> {
+    let (input, request) = input.into_parts();
     ensure_complete(&input, mug.price_id).await?;
     let price = prepare_price(&input).await?;
 
@@ -219,10 +222,10 @@ pub async fn update(mut mug: Mug, Valid(input): Valid<MugInput>) -> laravel::Res
 
     inertia::flash("toast", format!("{} was saved.", mug.name))?;
 
-    Ok(redirect!(index))
+    Ok(filtered_list(route!(index)?, &request))
 }
 
-pub async fn destroy(user: Authenticated<User>, mug: Mug) -> laravel::Result<Redirect> {
+pub async fn destroy(user: Authenticated<User>, mug: Mug, request: Request) -> laravel::Result<Redirect> {
     user.authorize(MugPolicy::manage, ()).await?;
 
     let toast = format!("{} was deleted.", mug.name);
@@ -250,7 +253,7 @@ pub async fn destroy(user: Authenticated<User>, mug: Mug) -> laravel::Result<Red
     }
     inertia::flash("toast", toast)?;
 
-    Ok(redirect!(index))
+    Ok(filtered_list(route!(index)?, &request))
 }
 
 async fn editor(mug: Option<Mug>, price: Option<CalculatedPrice>) -> laravel::Result<Page> {

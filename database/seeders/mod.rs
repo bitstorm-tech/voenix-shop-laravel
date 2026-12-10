@@ -1,9 +1,13 @@
+use std::collections::HashMap;
+
 use laravel::db::seeder;
 use laravel::model::create;
+use laravel::numeric::Decimal;
 
 use crate::models::{
-    ArticleCategory, ArticleSubcategory, Country, PromptCategory, PromptSlot, PromptSlotVariant, PromptSubcategory,
-    Supplier, User, Vat,
+    ArticleCategory, ArticleSubcategory, CalculationMode, Country, Mug, MugVariant, Price, PrintAspectRatio, Prompt,
+    PromptCategory, PromptSlot, PromptSlotVariant, PromptSubcategory, PurchaseActiveRow, SalesActiveRow, Supplier,
+    User, Vat,
 };
 
 type Subcategories = &'static [(&'static str, Option<&'static str>)];
@@ -19,7 +23,7 @@ pub async fn database() -> laravel::Result<()> {
     // Master data as on the production system (2026-12-02); the countries come from a migration.
     let germany = Country::shipping_to("DE").await?.map(|country| country.id);
 
-    create!(Vat {
+    let vat = create!(Vat {
         name: "MWST Germany Standard",
         percent: 19,
         is_default: true,
@@ -33,7 +37,7 @@ pub async fn database() -> laravel::Result<()> {
     })
     .await?;
 
-    create!(Supplier {
+    let mug_supplier = create!(Supplier {
         name: "LöffLeR - TASSEN-BEDRUCKEN24.DE",
         title: "Herr",
         first_name: "Klaus",
@@ -132,6 +136,7 @@ pub async fn database() -> laravel::Result<()> {
             ],
         ),
     ];
+    let mut article_subcategories = HashMap::new();
     for ((name, description, subcategories), position) in article_categories.into_iter().zip(1..) {
         let category = create!(ArticleCategory {
             name,
@@ -141,7 +146,7 @@ pub async fn database() -> laravel::Result<()> {
         })
         .await?;
         for (&(name, description), position) in subcategories.iter().zip(1..) {
-            create!(ArticleSubcategory {
+            let subcategory = create!(ArticleSubcategory {
                 article_category_id: category.id,
                 name,
                 description,
@@ -149,6 +154,7 @@ pub async fn database() -> laravel::Result<()> {
                 active: true,
             })
             .await?;
+            article_subcategories.insert(name, subcategory);
         }
     }
 
@@ -182,10 +188,12 @@ pub async fn database() -> laravel::Result<()> {
         ("TBD", true, &[]),
         ("Valentinstag", false, &[]),
     ];
+    let mut prompt_categories_by_name = HashMap::new();
+    let mut prompt_subcategories = HashMap::new();
     for ((name, active, subcategories), position) in prompt_categories.into_iter().zip(1..) {
         let category = create!(PromptCategory { name, position, active }).await?;
         for (&(name, description), position) in subcategories.iter().zip(1..) {
-            create!(PromptSubcategory {
+            let subcategory = create!(PromptSubcategory {
                 prompt_category_id: category.id,
                 name,
                 description,
@@ -193,7 +201,9 @@ pub async fn database() -> laravel::Result<()> {
                 active: true,
             })
             .await?;
+            prompt_subcategories.insert(name, subcategory);
         }
+        prompt_categories_by_name.insert(name, category);
     }
 
     let llm = "gemini-2.5-flash-image-preview";
@@ -248,5 +258,134 @@ pub async fn database() -> laravel::Result<()> {
         }
     }
 
+    // A small priced catalog so the shop is usable after seeding; the production one is imported...
+    type Colours = &'static [(&'static str, &'static str, &'static str)];
+    let mugs: [(&str, &str, &str, &str, i32, i32, Colours); 3] = [
+        (
+            "Klassische Tasse Weiß",
+            "Die klassische weiße Tasse",
+            "Eine klassische weiße Keramiktasse mit 325 ml Füllmenge.",
+            "Keramik 300ML",
+            420,
+            1490,
+            &[("Weiß", "#ffffff", "#ffffff"), ("Schwarz", "#ffffff", "#111111")],
+        ),
+        (
+            "Klassische Tasse Bunt",
+            "Farbige Innenseite",
+            "Eine Keramiktasse mit farbiger Innenseite und weißer Außenseite.",
+            "Keramik 300ML",
+            520,
+            1790,
+            &[("Rot", "#e2231a", "#ffffff"), ("Blau", "#1c4fd8", "#ffffff")],
+        ),
+        (
+            "Thermobecher Edelstahl",
+            "Hält lange warm",
+            "Doppelwandiger Thermobecher aus Edelstahl, spülmaschinenfest.",
+            "Thermobecher",
+            890,
+            2490,
+            &[("Silber", "#d9d9d9", "#d9d9d9")],
+        ),
+    ];
+    for ((name, description_short, description_long, subcategory, cost_cents, total_cents, colours), position) in
+        mugs.into_iter().zip(1..)
+    {
+        let subcategory = &article_subcategories[subcategory];
+        let price = price(&vat, cost_cents, total_cents).await?;
+        let mug = create!(Mug {
+            position,
+            name,
+            description_short,
+            description_long,
+            active: true,
+            article_category_id: subcategory.article_category_id,
+            article_subcategory_id: subcategory.id,
+            supplier_id: mug_supplier.id,
+            price_id: price.id,
+            print_aspect_ratio: PrintAspectRatio::Wide,
+            height_mm: 95,
+            diameter_mm: 82,
+            print_template_width_mm: 200,
+            print_template_height_mm: 90,
+            filling_quantity: "325 ml",
+            dishwasher_safe: true,
+            document_format_width_mm: 200,
+            document_format_height_mm: 90,
+            document_format_margin_bottom_mm: 5,
+        })
+        .await?;
+        for (index, &(name, inside_color_code, outside_color_code)) in colours.iter().enumerate() {
+            create!(MugVariant {
+                mug_id: mug.id,
+                name,
+                inside_color_code,
+                outside_color_code,
+                is_default: index == 0,
+                active: true,
+            })
+            .await?;
+        }
+    }
+
+    let prompts: [(&str, &str, &str, Option<&str>, i32); 3] = [
+        (
+            "Aquarell-Porträt",
+            "A soft watercolor portrait of the uploaded person, pastel colors, white paper.",
+            "Art",
+            Some("Monet"),
+            499,
+        ),
+        (
+            "Comic-Porträt",
+            "A bold comic book portrait of the uploaded person, heavy ink lines, halftone.",
+            "Comic",
+            Some("Cartoon"),
+            499,
+        ),
+        (
+            "Ölgemälde",
+            "A classical oil painting portrait of the uploaded person, warm studio light.",
+            "realistic Painting",
+            None,
+            699,
+        ),
+    ];
+    for ((title, prompt_text, category, subcategory, total_cents), position) in prompts.into_iter().zip(1..) {
+        let price = price(&vat, 100, total_cents).await?;
+        create!(Prompt {
+            position,
+            title,
+            prompt_text,
+            prompt_category_id: prompt_categories_by_name[category].id,
+            prompt_subcategory_id: subcategory.map(|name| prompt_subcategories[name].id),
+            price_id: price.id,
+            llm,
+            active: true,
+            archived: false,
+        })
+        .await?;
+    }
+
     Ok(())
+}
+
+/// A gross sales price over a net purchase price, both at the given rate.
+async fn price(vat: &Vat, purchase_cents: i32, sales_total_cents: i32) -> laravel::Result<Price> {
+    create!(Price {
+        purchase_vat_id: vat.id,
+        purchase_calculation_mode: CalculationMode::Net,
+        purchase_active_row: PurchaseActiveRow::Cost,
+        purchase_price_input_cents: purchase_cents,
+        purchase_cost_input_cents: 0,
+        purchase_cost_percent: Decimal::from(0),
+        sales_vat_id: vat.id,
+        sales_calculation_mode: CalculationMode::Gross,
+        sales_active_row: SalesActiveRow::Total,
+        sales_margin_input_cents: 0,
+        sales_margin_percent: Decimal::from(0),
+        sales_total_input_cents: sales_total_cents,
+    })
+    .await
 }

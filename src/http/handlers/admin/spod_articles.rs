@@ -6,9 +6,10 @@ use laravel::inertia::{self, Page, props};
 use laravel::model::{create, update};
 use laravel::numeric::Decimal;
 use laravel::prelude::*;
-use laravel::validation::{InvalidInput, invalid};
+use laravel::validation::{InvalidInput, ValidRequest, invalid};
 use serde::Serialize;
 
+use super::filtered_list;
 use crate::models::{
     ArticleCategory, ArticleSubcategory, Price, PrintFrame, SpodAppearance, SpodArticle, SpodArticlePolicy, SpodImage,
     SpodImageRole, SpodSizeMeasurement, SpodVariant, User, Vat,
@@ -126,7 +127,15 @@ pub async fn edit(user: Authenticated<User>, mut article: SpodArticle) -> larave
                     .order_by(SpodAppearance::id)
                     .with(SpodAppearance::spod_images.query(|images| images.order_by(SpodImage::position)))
             }),
-            SpodArticle::spod_variants.query(|variants| variants.order_by(SpodVariant::id)),
+            SpodArticle::spod_variants.query(|variants| {
+                let colour_position = db::table("spod_appearances")
+                    .select(["position"])
+                    .filter(db::col("spod_appearances.id").eq(db::col("spod_variants.spod_appearance_id")));
+                variants
+                    .order_by(colour_position.asc())
+                    .order_by(SpodVariant::spod_appearance_id)
+                    .order_by(SpodVariant::id)
+            }),
         ))
         .await?;
     let price = match article.price_id {
@@ -161,7 +170,8 @@ pub async fn edit(user: Authenticated<User>, mut article: SpodArticle) -> larave
 }
 
 /// Keeps the position and the id of the price row; an article that has no price yet gets one.
-pub async fn update(mut article: SpodArticle, Valid(input): Valid<SpodArticleInput>) -> laravel::Result<Redirect> {
+pub async fn update(mut article: SpodArticle, input: ValidRequest<SpodArticleInput>) -> laravel::Result<Redirect> {
+    let (input, request) = input.into_parts();
     let price = match &input.price {
         Some(price) => Some(pricing::prepare(price.clone()).await?),
         None => None,
@@ -205,11 +215,11 @@ pub async fn update(mut article: SpodArticle, Valid(input): Valid<SpodArticleInp
 
     inertia::flash("toast", format!("{} was saved.", article.name))?;
 
-    Ok(redirect!(index))
+    Ok(filtered_list(route!(index)?, &request))
 }
 
 /// Deletes the article for good; a later sync run creates it again.
-pub async fn destroy(user: Authenticated<User>, article: SpodArticle) -> laravel::Result<Redirect> {
+pub async fn destroy(user: Authenticated<User>, article: SpodArticle, request: Request) -> laravel::Result<Redirect> {
     user.authorize(SpodArticlePolicy::manage, ()).await?;
 
     let toast = format!("{} was deleted.", article.name);
@@ -253,7 +263,7 @@ pub async fn destroy(user: Authenticated<User>, article: SpodArticle) -> laravel
     }
     inertia::flash("toast", toast)?;
 
-    Ok(redirect!(index))
+    Ok(filtered_list(route!(index)?, &request))
 }
 
 /// Holds every category lock until the transaction ends, so the subcategory stays in its category.

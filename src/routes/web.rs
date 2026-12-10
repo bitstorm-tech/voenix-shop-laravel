@@ -41,6 +41,7 @@ pub fn routes(route: &mut Router) {
     route.inertia("/imprint", "Shop/Imprint");
     route.get("/shipping", shipping::show);
     route.get("/privacy", privacy::show);
+    route.delete("/cart", carts::destroy);
     route.post("/cart/items", cart_items::store);
     route.patch("/cart/items/{cart_item}", cart_items::update);
     route.delete("/cart/items/{cart_item}", cart_items::destroy);
@@ -132,6 +133,9 @@ pub fn routes(route: &mut Router) {
                 production_job_shipments::store,
             );
         });
+
+    route.redirect("/admin", "/admin/orders");
+    route.redirect("/supplier", "/supplier/production-jobs");
 
     route.prefix("/admin").middleware(Authenticate).group(|route| {
         resource!(countries);

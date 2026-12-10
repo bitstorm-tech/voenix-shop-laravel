@@ -69,6 +69,18 @@ impl PostalAddress {
         .iter()
         .all(|field| field.is_none())
     }
+
+    /// First and last name joined, or nothing when both are blank.
+    pub fn full_name(&self) -> Option<String> {
+        let parts: Vec<&str> = [&self.first_name, &self.last_name]
+            .into_iter()
+            .flatten()
+            .map(|part| part.trim())
+            .filter(|part| !part.is_empty())
+            .collect();
+
+        (!parts.is_empty()).then(|| parts.join(" "))
+    }
 }
 
 impl User {

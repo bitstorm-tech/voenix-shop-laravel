@@ -152,6 +152,26 @@ async fn the_editor_shows_the_synced_product(app: Application) -> laravel::Resul
 }
 
 #[laravel::test]
+async fn the_editor_lists_the_variants_by_colour_position(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    let (article, medium, large) = synced_article().await?;
+    let white =
+        create!(SpodAppearance::factory() { spod_article: &article, color_name: "White", position: -1 }).await?;
+    let small =
+        create!(SpodVariant::factory() { spod_article: &article, spod_appearance: &white, size_label: "S" }).await?;
+
+    app.get(format!("/admin/spod-articles/{}/edit", article.id))
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .equals("article.spod_variants.0.id", small.id)
+        .equals("article.spod_variants.1.id", medium.id)
+        .equals("article.spod_variants.2.id", large.id);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn an_admin_activates_an_article_with_category_default_and_price(app: Application) -> laravel::Result<()> {
     let admin = User::factory().admin().create().await?;
     let vat = create!(Vat::factory() { percent: 19 }).await?;
@@ -278,9 +298,14 @@ async fn deleting_an_article_removes_its_price_and_pictures_and_closes_the_gap(
     disk.put("spod-listing-images/front.png", "png").await?;
     disk.put("spod-size-charts/chart.png", "png").await?;
 
-    app.delete(format!("/admin/spod-articles/{}", article.id))
+    let deleted = app
+        .delete(format!("/admin/spod-articles/{}?category=1", article.id))
         .acting_as(&admin)
-        .follow_redirects()
+        .await;
+    deleted.assert_redirect_to("/admin/spod-articles?category=1");
+    app.get("/admin/spod-articles?category=1")
+        .acting_as(&admin)
+        .with_cookies_from(&deleted)
         .await
         .assert_inertia()
         .flash("toast", format!("{} was deleted.", article.name));

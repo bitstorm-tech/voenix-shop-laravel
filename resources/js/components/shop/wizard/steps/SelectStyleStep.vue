@@ -6,6 +6,7 @@ import { Check, ImageIcon, Paintbrush } from 'lucide-vue-next';
 import { Button } from '@/components/ui/button';
 import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control';
 import { SelectableCard } from '@/components/ui/selectable-card';
+import ProductPrice from '@/components/shop/ProductPrice.vue';
 import { useWizardStore } from '@/stores/shop/wizard';
 import type { ShopPrompt, ShopPromptLevel } from '@/types/shop';
 import { promptExampleImageUrl } from '@/lib/promptExampleImage';
@@ -193,6 +194,12 @@ function onSelectPrompt(prompt: ShopPrompt) {
                 <div class="relative z-[2] p-2.5 sm:p-3">
                     <h3 class="text-sm font-semibold tracking-tight line-clamp-1">{{ prompt.title }}</h3>
                     <div class="mt-1 flex items-center gap-2">
+                        <ProductPrice
+                            v-if="prompt.price !== null"
+                            :cents="prompt.price"
+                            :regular-cents="prompt.regular_price"
+                            size="sm"
+                        />
                         <span v-if="prompt.category" class="text-[11px] text-muted-foreground">
                             {{ prompt.subcategory?.name ?? prompt.category.name }}
                         </span>

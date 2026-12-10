@@ -205,3 +205,13 @@ async fn every_page_describes_the_shop_to_search_engines_and_link_previews(app: 
         .meta("og:locale", "de_DE")
         .link("icon", "/favicon.svg");
 }
+
+#[laravel::test]
+async fn an_unknown_page_shows_the_error_page(app: Application) {
+    app.get("/no-such-page")
+        .await
+        .assert_not_found()
+        .assert_inertia()
+        .component("Error")
+        .equals("error.status", 404);
+}

@@ -173,3 +173,23 @@ async fn revoking_a_pure_supplier_login_deletes_it_and_frees_the_supplier(app: A
 
     Ok(())
 }
+
+#[laravel::test]
+async fn the_logins_of_a_supplier_are_listed_oldest_first(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    let supplier = Supplier::factory().create().await?;
+    let newer = User::factory().supplier_login(supplier.id).create().await?;
+    let older = laravel::model::create!(User::factory().supplier_login(supplier.id) {
+        created_at: laravel::now() - 1.day(),
+    })
+    .await?;
+
+    app.get("/admin/suppliers")
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .equals("suppliers.0.logins.0.id", older.id)
+        .equals("suppliers.0.logins.1.id", newer.id);
+
+    Ok(())
+}

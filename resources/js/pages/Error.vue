@@ -1,19 +1,36 @@
 <script setup lang="ts">
-defineProps<{
+import { Link } from '@inertiajs/vue3';
+import { useI18n } from 'vue-i18n';
+import { Button } from '@/components/ui/button';
+
+const props = defineProps<{
     error: {
         status: number;
         message: string;
     };
 }>();
+
+const { t } = useI18n();
+const isNotFound = props.error.status === 404;
+
+function goBack() {
+    window.history.back();
+}
 </script>
 
 <template>
-    <div class="flex min-h-screen items-center justify-center bg-white px-6 text-[#1b1b18]">
-        <main class="flex items-center gap-4 text-[#706f6c]">
-            <span class="border-r border-[#1b1b18]/10 pr-4 text-lg font-medium text-[#1b1b18]">
-                {{ error.status }}
-            </span>
-            <p class="text-sm">{{ error.message }}</p>
-        </main>
+    <div class="flex min-h-screen items-center justify-center bg-gradient-to-br from-background to-muted p-8">
+        <div class="max-w-lg text-center">
+            <h1 class="m-0 text-[6rem] leading-none font-bold text-foreground">{{ error.status }}</h1>
+            <h2 class="my-4 text-3xl text-foreground">{{ isNotFound ? t('notFound.title') : error.message }}</h2>
+            <p v-if="isNotFound" class="mb-8 text-lg text-muted-foreground">{{ t('notFound.text') }}</p>
+
+            <div class="flex justify-center gap-4">
+                <Button variant="outline" @click="goBack">{{ t('notFound.back') }}</Button>
+                <Button as-child>
+                    <Link href="/">{{ t('notFound.home') }}</Link>
+                </Button>
+            </div>
+        </div>
     </div>
 </template>

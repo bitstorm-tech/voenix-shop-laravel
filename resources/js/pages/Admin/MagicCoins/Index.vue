@@ -250,6 +250,7 @@ function unblock(block: MagicCoinRequestBlock) {
                         <TableHeader>
                             <TableRow>
                                 <TableHead>Account</TableHead>
+                                <TableHead>Paid orders</TableHead>
                                 <TableHead>Balance</TableHead>
                                 <TableHead>Blocked</TableHead>
                                 <TableHead class="text-right">Actions</TableHead>
@@ -259,10 +260,14 @@ function unblock(block: MagicCoinRequestBlock) {
                             <TableRow v-for="block in blocks" :key="block.id" data-testid="blocked-account-row">
                                 <TableCell>
                                     <div class="font-medium">{{ block.user_email }}</div>
+                                    <div v-if="block.user_name" class="text-xs text-muted-foreground">
+                                        {{ block.user_name }}
+                                    </div>
                                     <div class="text-xs text-muted-foreground">
                                         Joined {{ formatAdminStamp(block.account_created_at) }}
                                     </div>
                                 </TableCell>
+                                <TableCell class="tabular-nums">{{ block.paid_order_count }}</TableCell>
                                 <TableCell class="tabular-nums">{{ block.current_balance }}</TableCell>
                                 <TableCell class="text-sm text-muted-foreground">
                                     <div>{{ formatAdminStamp(block.blocked_at) }}</div>
@@ -305,6 +310,7 @@ function unblock(block: MagicCoinRequestBlock) {
                         <TableHeader>
                             <TableRow>
                                 <TableHead>Account</TableHead>
+                                <TableHead>Shop activity</TableHead>
                                 <TableHead>Coin usage</TableHead>
                                 <TableHead>Requested</TableHead>
                                 <TableHead v-if="activeTab === 'DECIDED'">Decision</TableHead>
@@ -319,8 +325,22 @@ function unblock(block: MagicCoinRequestBlock) {
                             >
                                 <TableCell>
                                     <div class="font-medium">{{ request.user_email }}</div>
+                                    <div v-if="request.user_name" class="text-xs text-muted-foreground">
+                                        {{ request.user_name }}
+                                    </div>
                                     <div class="text-xs text-muted-foreground">
                                         Joined {{ formatAdminStamp(request.account_created_at) }}
+                                    </div>
+                                </TableCell>
+                                <TableCell class="text-sm">
+                                    <div class="flex flex-wrap gap-1.5">
+                                        <Badge :variant="request.paid_order_count > 0 ? 'success' : 'muted'">
+                                            {{ request.paid_order_count }} paid
+                                            {{ request.paid_order_count === 1 ? 'order' : 'orders' }}
+                                        </Badge>
+                                        <Badge :variant="request.active_cart_item_count > 0 ? 'warning' : 'muted'">
+                                            {{ request.active_cart_item_count }} in cart
+                                        </Badge>
                                     </div>
                                 </TableCell>
                                 <TableCell class="text-sm text-muted-foreground">

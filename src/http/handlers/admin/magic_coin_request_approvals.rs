@@ -6,7 +6,7 @@ use laravel::url;
 use laravel::validation::invalid;
 
 use crate::http::handlers::admin::magic_coin_requests;
-use crate::http::handlers::home;
+use crate::http::handlers::products;
 use crate::mail::MagicCoinsGranted;
 use crate::models::{
     MagicCoinBalance, MagicCoinRequest, MagicCoinRequestPolicy, MagicCoinRequestStatus, MailKind, OutboxMail, User,
@@ -63,7 +63,7 @@ pub async fn store(
 }
 
 pub async fn notify_granted(user: &User) -> laravel::Result<()> {
-    let url = url::route(home::show, ())?;
+    let url = url::route(products::index, ())?;
 
     OutboxMail::enqueue(
         MailKind::MagicCoinsGranted,

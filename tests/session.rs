@@ -1,4 +1,6 @@
-use app::models::User;
+use app::models::{PostalAddress, Supplier, User};
+use laravel::db::Json;
+use laravel::model::create;
 use laravel::testing::prelude::*;
 
 fn credentials(user: &User, password: &str) -> serde_json::Value {
@@ -32,6 +34,23 @@ async fn an_administrator_logs_in_to_the_admin_and_out_again(app: Application) -
         .await
         .assert_redirect_to("/login")
         .assert_guest();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn logging_out_in_the_shop_returns_to_the_start_page(app: Application) -> laravel::Result<()> {
+    let customer = User::factory().create().await?;
+
+    app.post("/logout?redirect=/")
+        .acting_as(&customer)
+        .await
+        .assert_redirect_to("/")
+        .assert_guest();
+    app.post("/logout?redirect=%2F%2Fevil.example")
+        .acting_as(&customer)
+        .await
+        .assert_redirect_to("/login");
 
     Ok(())
 }
@@ -138,6 +157,44 @@ async fn wrong_passwords_lock_the_account_until_it_regains_an_attempt(app: Appli
         .form(credentials(&customer, "password"))
         .await
         .assert_authenticated_as(&customer);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_menu_knows_the_name_and_the_portals_of_the_user(app: Application) -> laravel::Result<()> {
+    let supplier = Supplier::factory().create().await?;
+    let customer = create!(User::factory() {
+        shipping_address: Json(PostalAddress {
+            first_name: Some("Ada".to_owned()),
+            last_name: None,
+            street: None,
+            house_number: None,
+            postal_code: None,
+            city: None,
+            country: None,
+            phone: None,
+        }),
+    })
+    .await?;
+    let supplier_login = User::factory().supplier_login(supplier.id).create().await?;
+
+    app.get("/")
+        .acting_as(&customer)
+        .await
+        .assert_inertia()
+        .equals("auth.user.first_name", "Ada")
+        .equals("auth.user.is_supplier", false);
+    app.get("/")
+        .acting_as(&supplier_login)
+        .await
+        .assert_inertia()
+        .equals("auth.user.first_name", json!(null))
+        .equals("auth.user.is_supplier", true);
+    app.get("/admin").await.assert_redirect_to("/admin/orders");
+    app.get("/supplier")
+        .await
+        .assert_redirect_to("/supplier/production-jobs");
 
     Ok(())
 }

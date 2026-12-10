@@ -101,7 +101,9 @@ const DETAIL_FIELDS = [
 ] as const;
 
 const page = usePage();
-const listUrl = `/admin/mugs${new URL(page.url, window.location.origin).search}`;
+// The list's filters travel along in the query string, so saving or deleting returns to them.
+const listQuery = new URL(page.url, window.location.origin).search;
+const listUrl = `/admin/mugs${listQuery}`;
 const isEditMode = props.mug !== null;
 
 const articlePrice = useAdminPriceForm({ persistence: 'optional' });
@@ -409,7 +411,7 @@ async function saveArticle() {
 
     submission
         .transform(() => payload)
-        .submit(isEditMode ? 'put' : 'post', isEditMode ? `/admin/mugs/${props.mug?.id}` : '/admin/mugs', {
+        .submit(isEditMode ? 'put' : 'post', isEditMode ? `/admin/mugs/${props.mug?.id}${listQuery}` : listUrl, {
             preserveScroll: true,
             onError: async (errors) => {
                 applySaveErrors(errors);
@@ -419,7 +421,7 @@ async function saveArticle() {
 }
 
 function deleteCurrentArticle() {
-    deletion.delete(`/admin/mugs/${props.mug?.id}`, {
+    deletion.delete(`/admin/mugs/${props.mug?.id}${listQuery}`, {
         onError: () => (isDeleteDialogOpen.value = false),
     });
 }

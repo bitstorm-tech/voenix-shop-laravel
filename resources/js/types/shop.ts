@@ -120,6 +120,9 @@ export interface ShopPrompt {
     category: ShopPromptLevel;
     subcategory: ShopPromptLevel | null;
     example_image_filename: string | null;
+    /** Gross cents, null for a free style. */
+    price: number | null;
+    regular_price: number | null;
 }
 
 /** One cart line: the prices are snapshots, names and availability current master data. */
@@ -162,7 +165,15 @@ export interface CartView {
 /** The props every page receives from `HandleInertiaRequests`. */
 export interface SharedProps {
     [key: string]: unknown;
-    auth: { user: { email: string; is_admin: boolean } | null };
+    auth: {
+        user: {
+            email: string;
+            /** From the shipping address of the profile. */
+            first_name: string | null;
+            is_admin: boolean;
+            is_supplier: boolean;
+        } | null;
+    };
     cart_items_count: number;
     navigation: NavigationCategory[];
     name: string;

@@ -43,7 +43,7 @@ Gearbeitet wird in den Paketen 1 bis 14 dieser Tabelle, nicht Punkt für Punkt. 
 | ✅ | 8 | Rechnung | 7 | — |
 | ✅ | 9 | Admin-PDFs und Mail-Outbox | 9, 10 | — |
 | ✅ | 10 | Plattform | 38, 39, 40, 41, 42, 43, 44 | — |
-| ⬜ | 11 | UI-Kleinkram | 45 bis 55 | — |
+| ✅ | 11 | UI-Kleinkram | 45 bis 55 | — |
 | ⬜ | 12 | Bilder | 36, 35, 37, 8 | in dieser Reihenfolge; Punkt 8 baut auf dem Derivat-Cache aus 35 auf |
 | ⬜ | 13 | Access-Tokens und MCP | 12 | nach Paket 12, weil die verwaisten Bilder token-offen sind |
 | ⬜ | 14 | Datenübernahme | 58, 57 | zuletzt, wenn das Zielschema steht |
@@ -417,54 +417,54 @@ Entschieden (E5): wie die Quelle, alle drei Punkte. Die Kommentare im Ziel („t
 
 ## F. Kleinere UI-Lücken
 
-- [ ] **45 · Wizard beginnt immer auf dem Produktschritt (S)**
+- [x] **45 · Wizard beginnt immer auf dem Produktschritt (S)**
   - **Quelle:** `Q:frontend/src/views/shop/WizardView.vue:50-56` (`currentStep = shallowRef(1)`; Commit `461f311d`). Sonst erreicht ein Hoodie den Editor ohne gewählte Größe.
   - **Ziel:** `resources/js/pages/Shop/Wizard.vue:61` startet bei gewähltem Artikel auf Schritt 2.
 
-- [ ] **46 · Stilkarten zeigen den Prompt-Preis (S–M)**
+- [x] **46 · Stilkarten zeigen den Prompt-Preis (S–M)**
   - **Quelle:** `Q:backend/src/modules/prompt/prompt/service.ts:45-54,192-198`, `Q:frontend/src/components/shop/wizard/steps/SelectStyleStep.vue:237-243` (mit durchgestrichenem Normalpreis bei Rabatt).
   - **Ziel:** `StorefrontPrompt` in `src/support/storefront.rs` ohne Preis, `resources/js/types/shop.ts`, `resources/js/components/shop/wizard/steps/SelectStyleStep.vue`. `catalog::prompt_price` existiert.
 
-- [ ] **47 · Magic-Coins-Admin: Shop-Aktivität und Kundenname (M)**
+- [x] **47 · Magic-Coins-Admin: Shop-Aktivität und Kundenname (M)**
   - **Quelle:** `Q:backend/src/modules/generator/magic-coin-requests.ts:299-306,476-490`, `Q:frontend/src/views/admin/MagicCoinsView.vue:376,422,446-451`.
   - **Soll:** Je Anfrage Anzahl bezahlter Bestellungen, Anzahl aktiver Warenkorbpositionen und der Name aus der Lieferadresse; im Tab der gesperrten Nutzer bezahlte Bestellungen und Name.
   - **Ziel:** `src/http/handlers/admin/magic_coin_requests.rs:17-47` (dort der `shortcut:`-Vermerk), `resources/js/pages/Admin/MagicCoins/Index.vue`.
 
-- [ ] **48 · „Warenkorb leeren" (S)**
+- [x] **48 · „Warenkorb leeren" (S)**
   - **Quelle:** `Q:frontend/src/views/shop/CartView.vue:70-78`, `Q:frontend/src/stores/shop/cart.ts:288-305`.
   - **Ziel:** `resources/js/pages/Shop/Cart.vue`; der i18n-Schlüssel existiert.
 
-- [ ] **49 · Listenfilter nach Speichern und Löschen behalten (S)**
+- [x] **49 · Listenfilter nach Speichern und Löschen behalten (S)**
   - **Quelle:** `Q:frontend/src/composables/useAdminArticleEditor.ts:147-151,265,308`, `Q:frontend/src/composables/useAdminPromptEdit.ts:447`.
   - **Ziel:** `redirect!(index)` ohne Query in `src/http/handlers/admin/mugs.rs:192,222,253`, `spod_articles.rs:208,256`, `prompts.rs:129,167`.
 
-- [ ] **50 · Lieferanten-Menüeintrag und Wurzelpfade (S)**
+- [x] **50 · Lieferanten-Menüeintrag und Wurzelpfade (S)**
   - **Quelle:** `Q:frontend/src/components/shop/UserMenu.vue:46-51`, `Q:frontend/src/components/shop/MobileMenu.vue:260-269`; `/admin` leitet auf die Bestellungen, `/supplier` auf die Jobs.
   - **Ziel:** Die geteilte Prop `auth.user` trägt nur `email` und `is_admin` (`src/http/middleware/handle_inertia_requests.rs:29`); `/admin` und `/supplier` sind 404.
 
-- [ ] **51 · Lokalisierte Fehlerseite (S)**
+- [x] **51 · Lokalisierte Fehlerseite (S)**
   - **Quelle:** `Q:frontend/src/views/NotFoundView.vue` (große „404", Texte `notFound.*`, Zurück und Startseite).
   - **Ziel:** `resources/js/pages/Error.vue` ist das Skeleton.
 
-- [ ] **52 · Drei Formular-Details (je S)**
+- [x] **52 · Drei Formular-Details (je S)**
   - Löschen einer Slot-Variante vorab sperren, wenn Prompts sie nutzen, mit dem Hinweis „Remove this variant from prompts first." (`Q:frontend/src/views/admin/PromptSlotsView.vue:244-250`; `prompts_count` liegt bereits in den Props).
-  - Das Coupon-Formular zeigt Fehler außerhalb der Validierung an (429, 5xx, Netzwerk; `Q:frontend/src/stores/shop/cart.ts:116-128,311-338`). **Erst nachweisen.**
-  - Seitentitel für Checkout, Bestellbestätigung, Bestell-Link und Bestellungen lokalisieren (`PAGE_TITLE_KEYS` in `resources/js/layouts/ShopLayout.vue:15-28`). **Erst nachweisen.**
+  - Das Coupon-Formular zeigt Fehler außerhalb der Validierung an (429, 5xx, Netzwerk; `Q:frontend/src/stores/shop/cart.ts:116-128,311-338`). **Erst nachweisen.** Bestätigt: Inertia ersetzte den Warenkorb durch die Fehlerseite (Test `guessing_codes_is_throttled_with_the_error_page`); das Formular fängt sie jetzt mit `onHttpException`/`onNetworkError` ab.
+  - Seitentitel für Checkout, Bestellbestätigung, Bestell-Link und Bestellungen lokalisieren (`PAGE_TITLE_KEYS` in `resources/js/layouts/ShopLayout.vue:15-28`). **Erst nachweisen.** Bestätigt per Code: Die vier Seiten fehlten in `PAGE_TITLE_KEYS`, der Titel war nur „Voenix“. Kein Frontend-Test-Setup vorhanden.
 
-- [ ] **53 · Texte und Sortierung (je S)**
+- [x] **53 · Texte und Sortierung (je S)**
   - Die Meldung beim Löschen einer Subkategorie sagt „mugs", gemeint sind alle Artikel (`src/http/handlers/admin/article_subcategories.rs:87,142`).
   - Standardvarianten im SPOD-Editor nach Farbposition, Farb-ID, Varianten-ID sortieren (`src/http/handlers/admin/spod_articles.rs:129`).
   - Lieferanten-Logins nach Alter sortieren (`src/models/supplier.rs:31-32`).
   - Das Benutzermenü zeigt den Vornamen aus der Lieferadresse, sonst die E-Mail.
   - Logout landet auf `/` statt `/login`.
 
-- [ ] **54 · Kleine Abweichungen im Generator (je S)**
+- [x] **54 · Kleine Abweichungen im Generator (je S)**
   - Die Mail „Coins gutgeschrieben" verlinkt `/products` (`src/http/handlers/admin/magic_coin_request_approvals.rs:64-68`).
   - Ein angemeldeter Kunde bekommt beim Generieren kein Gast-Cookie (`src/http/handlers/generated_images.rs:43,77`).
 
-- [ ] **55 · Entwicklungsdaten (S)**
+- [x] **55 · Entwicklungsdaten (S)**
   - Der Seeder legt keine Tassen, Prompts und Preise an; der Shop ist nach dem Seeden leer (`database/seeders/mod.rs`). Vorlage: `Q:scripts/seed-catalog.mjs`.
-  - Optional: die Editor-Testfixture `/editor/test` und `/editor/test-spod` (`Q:frontend/src/lib/editorDevFixture.ts`).
+  - Optional: die Editor-Testfixture `/editor/test` und `/editor/test-spod` (`Q:frontend/src/lib/editorDevFixture.ts`). Nicht portiert.
 
 ---
 

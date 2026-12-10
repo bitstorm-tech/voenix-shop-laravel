@@ -1,3 +1,5 @@
+use laravel::prelude::*;
+
 pub mod article_categories;
 pub mod article_category_positions;
 pub mod article_subcategories;
@@ -39,3 +41,12 @@ pub mod spod_webhook_subscriptions;
 pub mod supplier_logins;
 pub mod suppliers;
 pub mod vat;
+
+/// The list `index` points at, with the filters the editor was opened with: the editor sends them
+/// along in the query string of its save and delete requests.
+fn filtered_list(index: String, request: &Request) -> Redirect {
+    match request.uri().query() {
+        Some(query) => Redirect::to(format!("{index}?{query}")),
+        None => Redirect::to(index),
+    }
+}

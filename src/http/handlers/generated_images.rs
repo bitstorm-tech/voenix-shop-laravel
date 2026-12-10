@@ -74,7 +74,10 @@ pub async fn store(auth: Auth<User>, input: ValidRequest<Generation>) -> laravel
     let response = Response::new(generated.bytes)
         .with_headers([("content-type", generated.content_type), ("cache-control", "no-store")]);
 
-    Ok(guest.remember(response))
+    Ok(match owner {
+        MagicCoinOwner::Guest(_) => guest.remember(response),
+        MagicCoinOwner::User(_) => response,
+    })
 }
 
 /// A mug prints in its own shape, a SPOD article on a square front.

@@ -2,7 +2,7 @@
 import { Link, router } from '@inertiajs/vue3';
 import { computed, reactive, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ShoppingBag, ArrowRight } from 'lucide-vue-next';
+import { ShoppingBag, ArrowRight, Trash2 } from 'lucide-vue-next';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -23,7 +23,8 @@ const { t } = useI18n();
 
 const busyItemIds = reactive(new Set<number>());
 const mutationFailed = shallowRef(false);
-const isMutating = computed(() => busyItemIds.size > 0);
+const isClearing = shallowRef(false);
+const isMutating = computed(() => isClearing.value || busyItemIds.size > 0);
 const hasUnavailableItem = computed(() => props.cart.items.some((item) => !item.available));
 
 function articleOf(item: CartLine): ShopArticle | undefined {
@@ -49,6 +50,18 @@ function removeItem(id: number) {
     router.delete(`/cart/items/${id}`, lineVisit(id));
 }
 
+function clearCart() {
+    router.delete('/cart', {
+        preserveScroll: true,
+        onStart: () => {
+            mutationFailed.value = false;
+            isClearing.value = true;
+        },
+        onError: () => (mutationFailed.value = true),
+        onFinish: () => (isClearing.value = false),
+    });
+}
+
 function reloadCart() {
     mutationFailed.value = false;
     router.reload();
@@ -58,13 +71,19 @@ function reloadCart() {
 <template>
     <div class="space-y-6 pb-12">
         <template v-if="cart.items.length > 0">
-            <div>
-                <h1 class="font-heading text-2xl font-bold tracking-tight sm:text-3xl">
-                    {{ t('cart.title') }}
-                </h1>
-                <p class="mt-1 text-sm text-muted-foreground">
-                    {{ t('cart.itemCount', cart.total_items) }}
-                </p>
+            <div class="flex items-end justify-between gap-4">
+                <div>
+                    <h1 class="font-heading text-2xl font-bold tracking-tight sm:text-3xl">
+                        {{ t('cart.title') }}
+                    </h1>
+                    <p class="mt-1 text-sm text-muted-foreground">
+                        {{ t('cart.itemCount', cart.total_items) }}
+                    </p>
+                </div>
+                <Button variant="destructive" size="sm" :disabled="isMutating" @click="clearCart">
+                    <Trash2 class="size-4" />
+                    <span class="hidden sm:inline">{{ t('cart.clearCart') }}</span>
+                </Button>
             </div>
 
             <Alert v-if="mutationFailed" variant="destructive" data-testid="cart-mutation-error">
