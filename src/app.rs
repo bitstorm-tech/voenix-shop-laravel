@@ -1,8 +1,10 @@
 use laravel::config::mail::MailerConfig;
 use laravel::foundation::ApplicationBuilder;
 use laravel::head::{Head, Icon, ImageType, OgType};
+use laravel::http::layer;
 use laravel::http::middleware::TrimStrings;
 use laravel::{Application, inertia, model};
+use tower_http::compression::CompressionLayer;
 
 use crate::config::services::{self, Sweego};
 use crate::http::middleware::{HandleInertiaRequests, cache_build_assets, redirect_legacy_pages, security_headers};
@@ -67,7 +69,8 @@ pub fn configure() -> ApplicationBuilder {
             middleware
                 .append(security_headers)
                 .append(cache_build_assets)
-                .append(redirect_legacy_pages);
+                .append(redirect_legacy_pages)
+                .append(layer(CompressionLayer::new()));
             middleware.web(|web| {
                 web.append(inertia::middleware(HandleInertiaRequests));
             });

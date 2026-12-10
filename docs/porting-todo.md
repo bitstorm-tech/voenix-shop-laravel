@@ -42,7 +42,7 @@ Gearbeitet wird in den Paketen 1 bis 14 dieser Tabelle, nicht Punkt für Punkt. 
 | ✅ | 7 | Statische Seiten | 5, 6, 13, 14 | 13 und 14 nach 5 |
 | ✅ | 8 | Rechnung | 7 | — |
 | ✅ | 9 | Admin-PDFs und Mail-Outbox | 9, 10 | — |
-| ⬜ | 10 | Plattform | 38, 39, 40, 41, 42, 43, 44 | — |
+| ✅ | 10 | Plattform | 38, 39, 40, 41, 42, 43, 44 | — |
 | ⬜ | 11 | UI-Kleinkram | 45 bis 55 | — |
 | ⬜ | 12 | Bilder | 36, 35, 37, 8 | in dieser Reihenfolge; Punkt 8 baut auf dem Derivat-Cache aus 35 auf |
 | ⬜ | 13 | Access-Tokens und MCP | 12 | nach Paket 12, weil die verwaisten Bilder token-offen sind |
@@ -389,10 +389,10 @@ Entschieden (E5): wie die Quelle, alle drei Punkte. Die Kommentare im Ziel („t
   - **Achtung:** Ein Nicht-Root-User braucht Schreibrechte auf das Volume aus Punkt 1.
   - **Erledigt:** `GET /api/ready`, `USER app` (UID 10001), `HEALTHCHECK` mit dem Host aus `APP_URL`. **Joe:** vor dem Deploy `chown -R 10001:10001 /app/storage/app` in der laufenden App (`docs/deployment.md`, „Volume auf den Nicht-Root-Nutzer umstellen").
 
-- [ ] **41 · Kompression und Cache-Header für Build-Assets (S) — Erst nachweisen**
+- [x] **41 · Kompression und Cache-Header für Build-Assets (S) — Erst nachweisen**
   - **Quelle:** gzip auf allen Antworten; gehashte `.js`, `.css`, `.woff2` mit `max-age=31536000, public, immutable` (`Q:backend/src/composition.ts:250-276`).
   - Zuerst an der laufenden Instanz prüfen, ob der Sliplane-Proxy bereits komprimiert (`Content-Encoding` in der Antwort).
-  - **Stand Paket 10:** Cache-Header erledigt (`cache_build_assets`; `ServeDir` des Frameworks setzt keine). Kompression offen, bis die Instanz geprüft ist.
+  - **Erledigt:** Cache-Header über `cache_build_assets` (`ServeDir` des Frameworks setzt keine). Die Prüfung von `voenix.shop` zeigte `content-encoding: gzip`, aber das kommt aus der TS-App selbst (`hono/compress`), nicht vom Proxy. Deshalb komprimiert die App jetzt mit `CompressionLayer` von `tower-http` (gzip).
 
 - [x] **42 · Zeitlimits für Datenbanksitzungen (S) — Erst nachweisen**
   - **Quelle:** `lock_timeout=10s`, `statement_timeout=30s`, Pool 20 (`Q:backend/src/platform/db/database.ts:38-50`).
@@ -507,7 +507,7 @@ Entschieden (E5): wie die Quelle, alle drei Punkte. Die Kommentare im Ziel („t
 | E1 | Access-Tokens und MCP-Endpunkt portieren? | **Ja.** Punkt 12, Paket 13. |
 | E2 | `/royal-dog` portieren? | **Nein.** Punkt 15 entfällt. |
 | E3 | Reichen 60 min für Reset- und Einladungslinks? | **Ja.** Punkt 21 entfällt. |
-| E4 | Was tut der Sliplane-Proxy mit `X-Forwarded-For`? | **Er setzt nur die echte IP des Aufrufers** (früherer Test). Punkt 23 erledigt. HSTS setzt die App selbst (38); Kompression wird an der laufenden Instanz geprüft (41). |
+| E4 | Was tut der Sliplane-Proxy mit `X-Forwarded-For`? | **Er setzt nur die echte IP des Aufrufers** (früherer Test). Punkt 23 erledigt. HSTS setzt die App selbst (38); Die Kompression übernimmt die App (41), weil die TS-App sie selbst macht. |
 | E5 | Bild-Pipeline: wie die Quelle (35, 36, 37), nur Normalisierung und Cache-Header (36, 37), oder beim Original bleiben? | **Wie die Quelle.** Punkte 35, 36, 37, Paket 12. |
 | E6 | Werden Bestandsdaten übernommen? | **Ja.** Punkt 57, Paket 14. |
 | E7 | Länder in eine Migration? | **Ja.** Punkt 56. |

@@ -26,6 +26,7 @@ sha2 = "0.11"
 skrifa = "0.42"
 thiserror = "2"
 tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "time"] }
+tower-http = { version = "0.7", features = ["compression-gzip"] }
 tracing = "0.1"
 
 # Line tables keep panic and backtrace locations while making builds faster and binaries smaller.

@@ -48,6 +48,15 @@ async fn a_page_whose_url_carries_a_token_sends_no_referrer(app: Application) {
 }
 
 #[laravel::test]
+async fn a_page_travels_compressed_when_the_browser_accepts_it(app: Application) {
+    app.get("/")
+        .header("accept-encoding", "gzip")
+        .await
+        .assert_ok()
+        .assert_header("content-encoding", "gzip");
+}
+
+#[laravel::test]
 async fn the_readiness_check_asks_the_database(app: Application) {
     app.get("/api/ready")
         .await
