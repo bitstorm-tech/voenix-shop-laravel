@@ -1,3 +1,4 @@
+mod access_token;
 mod article_category;
 mod article_subcategory;
 mod cart;
@@ -39,6 +40,7 @@ mod supplier;
 mod user;
 mod vat;
 
+pub use access_token::{AccessToken, AccessTokenPolicy};
 pub use article_category::{ArticleCategory, ArticleCategoryFactory, ArticleCategoryPolicy};
 pub use article_subcategory::{ArticleSubcategory, ArticleSubcategoryFactory};
 pub use cart::{Cart, CartFactory, CartOwner, CartStatus};

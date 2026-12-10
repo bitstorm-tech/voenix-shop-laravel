@@ -4,15 +4,15 @@ use laravel::prelude::*;
 use laravel::routing::{Action, resource};
 
 use crate::http::handlers::admin::{
-    article_categories, article_category_positions, article_subcategories, article_subcategory_example_images,
-    article_subcategory_positions, background_removals, countries, magic_coin_grants, magic_coin_request_approvals,
-    magic_coin_request_blocks, magic_coin_request_rejections, magic_coin_requests, mug_positions,
-    mug_variant_example_images, mugs, operations, order_payment_rechecks, order_production_pdfs, orphan_images,
-    price_calculations, print_images as admin_print_images, production_destinations, promotions, prompt_categories,
-    prompt_category_positions, prompt_example_images, prompt_positions, prompt_slot_variants, prompt_slots,
-    prompt_subcategories, prompt_subcategory_positions, prompts, spod_article_positions, spod_articles,
-    spod_catalog_syncs, spod_job_releases, spod_simulations, spod_webhook_subscriptions, supplier_logins, suppliers,
-    vat,
+    access_tokens, article_categories, article_category_positions, article_subcategories,
+    article_subcategory_example_images, article_subcategory_positions, background_removals, countries,
+    magic_coin_grants, magic_coin_request_approvals, magic_coin_request_blocks, magic_coin_request_rejections,
+    magic_coin_requests, mug_positions, mug_variant_example_images, mugs, operations, order_payment_rechecks,
+    order_production_pdfs, orphan_images, price_calculations, print_images as admin_print_images,
+    production_destinations, promotions, prompt_categories, prompt_category_positions, prompt_example_images,
+    prompt_positions, prompt_slot_variants, prompt_slots, prompt_subcategories, prompt_subcategory_positions, prompts,
+    spod_article_positions, spod_articles, spod_catalog_syncs, spod_job_releases, spod_simulations,
+    spod_webhook_subscriptions, supplier_logins, suppliers, vat,
 };
 use crate::http::handlers::{
     cart_items, cart_order_items, cart_promotions, carts, checkouts, editor, email_changes, email_confirmations,
@@ -20,7 +20,7 @@ use crate::http::handlers::{
     order_payments, orders, password_reset_links, passwords, print_images, privacy, production_job_documents,
     production_job_shipments, production_jobs, products, profile, registration, session, shipping, wizard,
 };
-use crate::http::middleware::{no_referrer, throttle_all_generations};
+use crate::http::middleware::{authenticate_admin, no_referrer, throttle_all_generations};
 
 /// A generation waits up to 2 × 120 s for fal.ai, and a SPOD call up to its destination's timeout.
 /// Past the framework's 30 s the client got a 503 while the work, and the coin, went on.
@@ -139,13 +139,9 @@ pub fn routes(route: &mut Router) {
     route.redirect("/supplier", "/supplier/production-jobs");
 
     route.prefix("/admin").middleware(Authenticate).group(|route| {
-        resource!(countries);
-        resource!(suppliers);
+        // Orders, production, logins and credentials: a session only...
         route.post("/suppliers/{supplier}/logins", supplier_logins::store);
         route.delete("/supplier-logins/{user}", supplier_logins::destroy);
-        resource!(vat);
-        route.post("/price-calculations", price_calculations::store);
-        resource!(promotions);
         // The index loads every SPOD destination's webhooks from the partner.
         resource!(production_destinations).middleware_for([Action::Index], slow());
         route.post(
@@ -169,6 +165,49 @@ pub fn routes(route: &mut Router) {
         route
             .post("/spod-simulations", spod_simulations::store)
             .middleware(slow());
+        // Requests carry customer e-mails, and a grant spends paid generation budget.
+        route.middleware(CacheHeaders::new().no_store()).group(|route| {
+            route.get("/magic-coin-requests", magic_coin_requests::index);
+            route.post(
+                "/magic-coin-requests/{magic_coin_request}/approval",
+                magic_coin_request_approvals::store,
+            );
+            route.post(
+                "/magic-coin-requests/{magic_coin_request}/rejection",
+                magic_coin_request_rejections::store,
+            );
+            route.post("/magic-coin-grants", magic_coin_grants::store);
+            route.delete(
+                "/magic-coin-request-blocks/{magic_coin_request_block}",
+                magic_coin_request_blocks::destroy,
+            );
+        });
+        route
+            .post("/background-removals", background_removals::store)
+            .middleware(slow());
+        // An order names a customer, an address and their payments; no cache may keep it.
+        route.middleware(CacheHeaders::new().no_store()).group(|route| {
+            route.get("/orders", crate::http::handlers::admin::orders::index);
+            route.get("/orders/{order}", crate::http::handlers::admin::orders::show);
+            route.post("/orders/{order}/payment-recheck", order_payment_rechecks::store);
+            route.get(
+                "/orders/{order}/production-pdfs/{supplier}",
+                order_production_pdfs::show,
+            );
+            resource!(access_tokens);
+        });
+        route.get("/print-images/{size}/{filename}", admin_print_images::show);
+    });
+
+    // The catalog and master data, which an access token may administer too. A route opens here
+    // only when it is no order or production route, answers no text a customer wrote, and creates
+    // no login or credential.
+    route.prefix("/admin").middleware(authenticate_admin).group(|route| {
+        resource!(countries);
+        resource!(suppliers);
+        resource!(vat);
+        route.post("/price-calculations", price_calculations::store);
+        resource!(promotions);
         resource!(prompt_categories);
         route.put(
             "/prompt-categories/{prompt_category}/position",
@@ -203,40 +242,12 @@ pub fn routes(route: &mut Router) {
         route.post("/mug-variant-example-images", mug_variant_example_images::store);
         resource!(spod_articles);
         route.put("/spod-articles/{spod_article}/position", spod_article_positions::update);
-        // Requests carry customer e-mails, and a grant spends paid generation budget.
+        // Findings and orphaned images can name orders and print images.
         route.middleware(CacheHeaders::new().no_store()).group(|route| {
-            route.get("/magic-coin-requests", magic_coin_requests::index);
-            route.post(
-                "/magic-coin-requests/{magic_coin_request}/approval",
-                magic_coin_request_approvals::store,
-            );
-            route.post(
-                "/magic-coin-requests/{magic_coin_request}/rejection",
-                magic_coin_request_rejections::store,
-            );
-            route.post("/magic-coin-grants", magic_coin_grants::store);
-            route.delete(
-                "/magic-coin-request-blocks/{magic_coin_request_block}",
-                magic_coin_request_blocks::destroy,
-            );
-        });
-        route
-            .post("/background-removals", background_removals::store)
-            .middleware(slow());
-        // An order names a customer, an address and their payments; no cache may keep it.
-        route.middleware(CacheHeaders::new().no_store()).group(|route| {
-            route.get("/orders", crate::http::handlers::admin::orders::index);
-            route.get("/orders/{order}", crate::http::handlers::admin::orders::show);
-            route.post("/orders/{order}/payment-recheck", order_payment_rechecks::store);
-            route.get(
-                "/orders/{order}/production-pdfs/{supplier}",
-                order_production_pdfs::show,
-            );
             route.get("/operations", operations::index);
             route.get("/orphan-images", orphan_images::index);
             route.delete("/orphan-images", orphan_images::destroy);
         });
-        route.get("/print-images/{size}/{filename}", admin_print_images::show);
     });
 
     route.fallback(async || laravel::abort(404));

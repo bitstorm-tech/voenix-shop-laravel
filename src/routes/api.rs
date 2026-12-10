@@ -1,6 +1,9 @@
+use laravel::auth::Authenticate;
 use laravel::prelude::*;
 
-use crate::http::handlers::{countries, images, payment_webhooks, readiness, spod_webhooks};
+use crate::http::guards::AccessTokens;
+use crate::http::handlers::{countries, images, mcp, payment_webhooks, readiness, spod_webhooks};
+use crate::http::middleware::refuse_foreign_origins;
 
 pub fn routes(route: &mut Router) {
     route.get("/ready", readiness::show);
@@ -9,4 +12,9 @@ pub fn routes(route: &mut Router) {
     route.get("/images/{size}/{*path}", images::show);
     route.post("/payments/webhook/{secret}", payment_webhooks::store);
     route.post("/production/webhooks/spod/{secret}", spod_webhooks::store);
+    // A token only: the tools forward nothing but the Authorization header, so a session couldn't use them...
+    route
+        .post("/mcp", mcp::store)
+        .middleware(refuse_foreign_origins)
+        .middleware(Authenticate::via::<AccessTokens>());
 }

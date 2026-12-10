@@ -1,5 +1,6 @@
 use laravel::prelude::*;
 
+pub mod access_tokens;
 pub mod article_categories;
 pub mod article_category_positions;
 pub mod article_subcategories;

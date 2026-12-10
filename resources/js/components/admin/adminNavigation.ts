@@ -1,5 +1,5 @@
 import type { Component } from 'vue';
-import { Bot, CircleAlert, Coins, Database, FileText, ImageOff, ShoppingCart } from 'lucide-vue-next';
+import { Bot, CircleAlert, Coins, Database, FileText, ImageOff, KeyRound, ShoppingCart } from 'lucide-vue-next';
 
 export interface AdminNavLinkItem {
     type: 'link';
@@ -146,6 +146,12 @@ export const adminNavigationItems: AdminNavItem[] = [
         title: 'Orphaned images',
         to: '/admin/orphan-images',
         icon: ImageOff,
+    },
+    {
+        type: 'link',
+        title: 'Access tokens',
+        to: '/admin/access-tokens',
+        icon: KeyRound,
     },
 ];
 

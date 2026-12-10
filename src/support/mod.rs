@@ -8,6 +8,7 @@ pub mod guest;
 pub mod images;
 pub mod invoice;
 pub mod iubenda;
+pub mod mcp;
 pub mod mollie;
 pub mod operations;
 pub mod orders;

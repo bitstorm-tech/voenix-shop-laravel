@@ -1,11 +1,15 @@
+mod admin_dispatch;
 mod handle_inertia_requests;
 
-use laravel::http::middleware::Throttle;
+use laravel::auth::Authenticate;
+use laravel::http::middleware::{PreventRequestForgery, Throttle};
 use laravel::http::{HeaderValue, Method, Next, header, middleware};
 use laravel::prelude::*;
 
 use crate::config::services::Generator;
+use crate::http::guards::{self, AccessTokens};
 
+pub use admin_dispatch::{AdminDispatch, ProvideAdminDispatch};
 pub use handle_inertia_requests::HandleInertiaRequests;
 
 const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; base-uri 'self'; object-src 'none'; \
@@ -111,4 +115,60 @@ pub async fn redirect_legacy_pages(request: Request, next: Next) -> Response {
         }
         _ => next.run(request).await,
     }
+}
+
+/// Drops the cookies of a request that presents a bearer token, so no session rides along and the
+/// token alone decides who is asking.
+#[middleware]
+pub async fn forget_cookies_of_bearer_requests(request: Request, next: Next) -> Response {
+    if !guards::presents_bearer(&request) {
+        return next.run(request).await;
+    }
+
+    let mut request = request.into_http();
+    request.headers_mut().remove(header::COOKIE);
+    next.run(Request::from_http(request)).await
+}
+
+/// The framework's CSRF protection, except for a bearer request: it carries no cookie, so there is
+/// no session a forged request could act in, and a browser never attaches a bearer token by itself.
+#[middleware]
+pub async fn prevent_request_forgery(request: Request, next: Next) -> laravel::Result<Response> {
+    if guards::presents_bearer(&request) {
+        return Ok(next.run(request).await);
+    }
+
+    PreventRequestForgery::new().handle(request, next).await
+}
+
+/// The admin routes that open for an access token: a bearer request is decided by its token, any
+/// other by the session. The handlers' policies still require an admin either way.
+#[middleware]
+pub async fn authenticate_admin(request: Request, next: Next) -> laravel::Result<Response> {
+    match guards::presents_bearer(&request) {
+        true => Authenticate::via::<AccessTokens>().handle(request, next).await,
+        false => Authenticate.handle(request, next).await,
+    }
+}
+
+/// The MCP transport's guard against DNS rebinding: a browser page of another origin may not talk
+/// to the endpoint. AI clients send no `Origin`.
+#[middleware]
+pub async fn refuse_foreign_origins(request: Request, next: Next) -> laravel::Result<Response> {
+    let app_url = &laravel::config().app.url;
+    let is_foreign = request
+        .header(header::ORIGIN)
+        .is_some_and(|origin| origin != origin_of(app_url));
+    if is_foreign {
+        return Err(laravel::abort_with(403, "Origin not allowed."));
+    }
+
+    Ok(next.run(request).await)
+}
+
+fn origin_of(url: &str) -> &str {
+    let host_start = url.find("://").map_or(0, |scheme_end| scheme_end + 3);
+    let host_end = url[host_start..].find('/').map_or(url.len(), |end| host_start + end);
+
+    &url[..host_end]
 }

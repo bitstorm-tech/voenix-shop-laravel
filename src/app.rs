@@ -2,12 +2,15 @@ use laravel::config::mail::MailerConfig;
 use laravel::foundation::ApplicationBuilder;
 use laravel::head::{Head, Icon, ImageType, OgType};
 use laravel::http::layer;
-use laravel::http::middleware::TrimStrings;
+use laravel::http::middleware::{PreventRequestForgery, TrimStrings};
 use laravel::{Application, inertia, model};
 use tower_http::compression::CompressionLayer;
 
 use crate::config::services::{self, Sweego};
-use crate::http::middleware::{HandleInertiaRequests, cache_build_assets, redirect_legacy_pages, security_headers};
+use crate::http::middleware::{
+    HandleInertiaRequests, ProvideAdminDispatch, cache_build_assets, forget_cookies_of_bearer_requests,
+    prevent_request_forgery, redirect_legacy_pages, security_headers,
+};
 use crate::models::User;
 use crate::routes;
 use crate::support::sweego::SweegoTransport;
@@ -67,12 +70,17 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_middleware(|middleware, _| {
             middleware
+                .prepend(layer(ProvideAdminDispatch))
                 .append(security_headers)
                 .append(cache_build_assets)
                 .append(redirect_legacy_pages)
                 .append(layer(CompressionLayer::new()));
+            // A bearer request is decided by its access token alone: no cookie, and so no CSRF check...
             middleware.web(|web| {
-                web.append(inertia::middleware(HandleInertiaRequests));
+                web.prepend(forget_cookies_of_bearer_requests)
+                    .remove::<PreventRequestForgery>()
+                    .append(prevent_request_forgery)
+                    .append(inertia::middleware(HandleInertiaRequests));
             });
             // Spaces at either end may be part of a production destination's password or access token...
             middleware.replace(TrimStrings::except(["secret"]));

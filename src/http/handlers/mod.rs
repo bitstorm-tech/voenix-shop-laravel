@@ -12,6 +12,7 @@ pub mod generated_images;
 pub mod home;
 pub mod images;
 pub mod magic_coin_request;
+pub mod mcp;
 pub mod new_passwords;
 pub mod order_confirmations;
 pub mod order_invoices;

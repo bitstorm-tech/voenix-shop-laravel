@@ -45,7 +45,7 @@ Gearbeitet wird in den Paketen 1 bis 14 dieser Tabelle, nicht Punkt für Punkt. 
 | ✅ | 10 | Plattform | 38, 39, 40, 41, 42, 43, 44 | — |
 | ✅ | 11 | UI-Kleinkram | 45 bis 55 | — |
 | ✅ | 12 | Bilder | 36, 35, 37, 8 | in dieser Reihenfolge; Punkt 8 baut auf dem Derivat-Cache aus 35 auf |
-| ⬜ | 13 | Access-Tokens und MCP | 12 | nach Paket 12, weil die verwaisten Bilder token-offen sind |
+| ✅ | 13 | Access-Tokens und MCP | 12 | nach Paket 12, weil die verwaisten Bilder token-offen sind |
 | ⬜ | 14 | Datenübernahme | 58, 57 | zuletzt, wenn das Zielschema steht |
 
 Keinem Paket zugeordnet, weil entfallen: 11, 15, 21, 23.
@@ -163,7 +163,7 @@ Noch keinem Paket zugeordnet: 59 (nachgetragen beim Review von Paket 6).
   - Die Quelle entfernt die PWA (Entscheidung von Joe am 2026-12-04; der PR dazu war da noch offen, auf `main` steht der PWA-Code also eventuell noch). Nicht portieren.
   - Die ungenutzten Texte `pwaUpdate.*` und `pwaInstall.*` in `resources/js/i18n/locales/` können mit Punkt 43 entfernt werden.
 
-- [ ] **12 · Access-Tokens und MCP-Endpunkt (L)**
+- [x] **12 · Access-Tokens und MCP-Endpunkt (L)**
   - **Entschieden (E1):** portieren.
   - **Quelle:** `Q:backend/migrations/V38__create_access_tokens.sql`, `Q:backend/src/modules/account/routes.ts:412-442`, `Q:backend/src/modules/account/repository.ts:456-536`, `Q:backend/src/platform/auth/auth.ts:126-137,277-291`, `Q:backend/src/modules/mcp/`, `Q:frontend/src/views/admin/AccessTokensView.vue`, `Q:docs/dev/backend/packages/mcp-package.md`.
   - **Regeln der Quelle:**
@@ -180,6 +180,7 @@ Noch keinem Paket zugeordnet: 59 (nachgetragen beim Review von Paket 6).
     - Vor der Umsetzung klären: wie das Framework Validierungsfehler und Redirects für solche Anfragen beantwortet, und wie Token-Anfragen von der CSRF-Prüfung ausgenommen werden.
     - Das Framework bringt kein MCP mit. Der Endpunkt spricht JSON-RPC mit `initialize`, `tools/list` und `tools/call`.
   - **Fertig wenn:** Tests decken ab: ungültiges Token 401; Nicht-Admin 403; ein Token kann keine Tokens anlegen oder widerrufen und erreicht keine Bestellrouten; fremde `Origin` 403; `admin_read` liefert die Länderliste; `admin_write` legt ein Land an.
+  - **Umgesetzt:** Tabelle `access_tokens`, Guard `AccessTokens` (`src/http/guards.rs`). Die token-offenen Routen stehen in `web.rs` in einer eigenen `/admin`-Gruppe hinter `authenticate_admin`; alles andere bleibt hinter `Authenticate`. Eine Anfrage mit Bearer-Header verliert im `web`-Stack ihre Cookies und braucht deshalb kein CSRF-Token (`PreventRequestForgery` ist dafür durch `prevent_request_forgery` ersetzt). `/api/mcp` spricht JSON-RPC von Hand. Die Werkzeuge rufen die Admin-Routen in-process über den globalen Layer `ProvideAdminDispatch` auf, weil das Framework keinen eigenen Aufruf anbietet. Jede Unteranfrage bekommt einen frischen `AuthCache` aus `laravel-rust-http`; ohne ihn erreicht ein Token die Bestellrouten (ein Test prüft das). `admin_read` schickt einen Inertia-Besuch und gibt Komponente und eigene Props zurück; `admin_write` schickt JSON und gibt Redirect oder 422 zurück. Die Endpunktliste steht als Konstante in `src/support/mcp.rs`; ein Test hält sie deckungsgleich mit den Routen hinter `authenticate_admin`. **Abweichung:** `admin_endpoints` liefert keine JSON-Schemas der Bodies, weil das Framework die Eingabe-Structs nicht beschreiben kann. Die Feldnamen ergeben sich aus den Props der Seite und aus den 422-Fehlern.
 
 - [x] **13 · Alte WordPress-Weiterleitungen (S)** — nach Punkt 5
   - **Quelle:** `Q:backend/src/platform/http/legacy-redirects.ts:12-44`.
