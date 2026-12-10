@@ -2,11 +2,11 @@ use laravel::http::UploadedFile;
 use laravel::storage;
 use laravel::validation::invalid;
 
-/// Stores an upload on the public disk before the row that names it exists and answers that name.
-pub async fn store(folder: &str, file: UploadedFile) -> laravel::Result<String> {
-    let path = file.store(folder).disk("public").await?;
+use crate::support::images::{self, Visibility};
 
-    Ok(path.rsplit('/').next().unwrap_or(&path).to_owned())
+/// Stores an upload on the public disk before the row that names it exists and answers that name.
+pub async fn store(folder: &str, file: &UploadedFile) -> laravel::Result<String> {
+    images::store_upload(Visibility::Public, folder, file).await
 }
 
 /// The name must be one the upload answered; no row may point outside its folder.
@@ -38,7 +38,7 @@ pub async fn delete_unused(
     };
     let result: laravel::Result<()> = async {
         if !is_used(&filename).await? {
-            storage::disk("public")?.delete(&format!("{folder}/{filename}")).await?;
+            images::delete(Visibility::Public, &format!("{folder}/{filename}")).await?;
         }
         Ok(())
     }

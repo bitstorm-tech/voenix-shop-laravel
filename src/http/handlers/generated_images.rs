@@ -5,6 +5,7 @@ use laravel::prelude::*;
 use laravel::validation::ValidRequest;
 
 use crate::models::{MagicCoinBalance, MagicCoinOwner, Mug, PrintAspectRatio, Prompt, SpodArticle, User};
+use crate::rules;
 use crate::support::catalog::ArticleType;
 use crate::support::fal::{self, Image};
 use crate::support::guest::GuestToken;
@@ -13,7 +14,7 @@ use crate::support::guest::GuestToken;
 #[laravel::input]
 #[validate(anyone)]
 pub struct Generation {
-    #[validate(required, mimes("image/png", "image/jpeg", "image/webp"), max_kilobytes(10240))]
+    #[validate(required, rules::Image)]
     pub image: UploadedFile,
     pub prompt_id: i64,
     pub article_type: ArticleType,

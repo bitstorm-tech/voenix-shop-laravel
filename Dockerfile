@@ -24,7 +24,7 @@ COPY --from=app /app/target/release/voenix-shop ./voenix-shop
 COPY --from=assets /app/public ./public
 COPY resources/views ./resources/views
 # Baked in with their owner: Docker copies them into an empty volume mounted at storage/app...
-RUN mkdir -p storage/app/public storage/app/private storage/logs \
+RUN mkdir -p storage/app/public storage/app/private storage/app/cache storage/logs \
     && chown -R app:app storage
 USER app
 

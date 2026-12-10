@@ -2,11 +2,12 @@
 import { Image as ImageIcon } from 'lucide-vue-next';
 import { computed, shallowRef, watch } from 'vue';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
+import type { ImageWidth } from '@/lib/images';
 
 interface Props {
     filename?: string | null;
     title: string;
-    imageUrl: (filename: string, size: number) => string;
+    imageUrl: (filename: string, width: ImageWidth) => string;
 }
 
 const props = defineProps<Props>();

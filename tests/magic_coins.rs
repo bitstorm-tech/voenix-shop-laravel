@@ -8,7 +8,12 @@ use laravel::http::client::{self, Attachment};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
-const PNG: &[u8] = b"\x89PNG\r\n\x1a\ncut-out";
+fn png() -> Vec<u8> {
+    let image = image::RgbaImage::from_pixel(3, 2, image::Rgba([0, 0, 0, 0]));
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    image.write_to(&mut bytes, image::ImageFormat::Png).unwrap();
+    bytes.into_inner()
+}
 
 fn app_with_operations_mailbox() -> Application {
     app::testing::configure()
@@ -420,7 +425,7 @@ async fn an_administrator_removes_an_image_background(app: Application) -> larav
             "fal.run/fal-ai/bria/background/remove",
             json!({ "image": { "url": "https://v3.fal.media/files/cut-out.png" } }),
         )
-        .with("v3.fal.media/files/cut-out.png", client::response().body(PNG.to_vec()))
+        .with("v3.fal.media/files/cut-out.png", client::response().body(png()))
         .prevent_stray_requests();
 
     app.post("/admin/background-removals")

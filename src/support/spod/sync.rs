@@ -9,13 +9,13 @@ use std::collections::{HashMap, HashSet};
 use laravel::cache;
 use laravel::numeric::Decimal;
 use laravel::prelude::*;
-use laravel::storage;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::jobs::SyncSpodCatalog;
 use crate::models::{PrintFrame, ProductionChannel, ProductionDestination, SpodArticle, SpodImage};
 use crate::support::example_images;
+use crate::support::images::{self, Visibility};
 use crate::support::spod::calibration::{Calibration, Calibrator};
 use crate::support::spod::client::{
     self, CatalogArticle, CatalogVariant, PAGE_LIMIT, SizeChart, SpodApi, SpodError, parse_color_hex,
@@ -821,25 +821,8 @@ impl<'a> Run<'a> {
     /// when the partner or the storage refused.
     async fn store_download(&self, url: &str, folder: &str) -> Option<String> {
         let download = client::download(url, self.api.timeout_seconds).await.ok()?;
-        let extension = match download.content_type.as_str() {
-            "image/png" => "png",
-            "image/jpeg" | "image/jpg" => "jpg",
-            "image/webp" => "webp",
-            "image/gif" => "gif",
-            _ => {
-                tracing::warn!(folder, "a SPOD picture of an unsupported type was not stored");
-                return None;
-            }
-        };
-        let filename = format!("{}.{extension}", laravel::str::random(40));
-        let stored = async {
-            storage::disk("public")?
-                .put(&format!("{folder}/{filename}"), download.bytes)
-                .await
-        }
-        .await;
-        match stored {
-            Ok(_) => Some(filename),
+        match images::store(Visibility::Public, folder, download.bytes, Some(download.content_type)).await {
+            Ok(filename) => Some(filename),
             Err(error) => {
                 tracing::error!(%error, folder, "a SPOD picture could not be stored");
                 None

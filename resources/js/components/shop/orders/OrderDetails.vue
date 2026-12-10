@@ -5,6 +5,7 @@ import { ExternalLink, FileDown, Loader2, Paintbrush, ShoppingCart, Truck } from
 import { Button } from '@/components/ui/button';
 import { formatPrice } from '@/lib/formatPrice';
 import type { Order, OrderItem } from '@/types/order';
+import { printImageUrl } from '@/lib/images';
 
 const props = withDefaults(
     defineProps<{
@@ -107,7 +108,7 @@ function getItemUnitPrice(item: OrderItem) {
                     class="flex size-20 items-center justify-center overflow-hidden rounded-lg bg-muted/50"
                 >
                     <img
-                        :src="`/print-images/${item.image_id}`"
+                        :src="printImageUrl(item.image_id, 400)"
                         :alt="item.article_name"
                         class="size-full object-cover"
                     />

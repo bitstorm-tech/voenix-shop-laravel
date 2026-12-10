@@ -1,7 +1,11 @@
-/** The sync stores SPOD pictures on the public disk as downloaded; there are no resized variants. */
-export const spodListingImageUrl = (filename: string) => `/storage/spod-listing-images/${filename}`;
-export const spodMockupImageUrl = (filename: string) => `/storage/spod-mockups/${filename}`;
-export const spodSizeChartImageUrl = (filename: string) => `/storage/spod-size-charts/${filename}`;
+import { type ImageWidth, publicImageUrl } from '@/lib/images';
+
+export const spodListingImageUrl = (filename: string, width: ImageWidth) =>
+    publicImageUrl(`spod-listing-images/${filename}`, width);
+export const spodMockupImageUrl = (filename: string, width: ImageWidth) =>
+    publicImageUrl(`spod-mockups/${filename}`, width);
+export const spodSizeChartImageUrl = (filename: string, width: ImageWidth) =>
+    publicImageUrl(`spod-size-charts/${filename}`, width);
 
 /**
  * The order a shop lists clothing sizes in. The partner sends sizes in no useful order. A size this

@@ -115,7 +115,7 @@ const selectedSpodDescriptionHtml = computed(() => {
 
 const sizeChartUrl = computed(() => {
     const filename = selectedSpodArticle.value?.size_chart_image_filename;
-    return filename ? spodSizeChartImageUrl(filename) : null;
+    return filename ? spodSizeChartImageUrl(filename, 1000) : null;
 });
 
 const sizeMeasurements = computed(() => selectedSpodArticle.value?.size_measurements ?? []);

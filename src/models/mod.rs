@@ -58,7 +58,7 @@ pub use order_item::{OrderItem, OrderItemFactory};
 pub use outbox_mail::{MailContent, MailKind, OutboxMail};
 pub use payment::{Payment, PaymentAdjustments, PaymentFactory, PaymentStatus};
 pub use price::{CalculationMode, DiscountType, Price, PriceFactory, PricePolicy, PurchaseActiveRow, SalesActiveRow};
-pub use print_image::{PrintImage, PrintImageFactory};
+pub use print_image::{PrintImage, PrintImageFactory, PrintImagePolicy};
 pub use production_delivery::ProductionDelivery;
 pub use production_destination::{
     ProductionChannel, ProductionDestination, ProductionDestinationFactory, ProductionDestinationPolicy,

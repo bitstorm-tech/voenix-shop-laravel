@@ -28,9 +28,10 @@ Was die App zur Laufzeit braucht (laut `deployment.md` der installierten `larave
 - **Binary** `voenix-shop` – enthält Code und Migrationen (`database/migrations`, `database/schema` werden einkompiliert).
 - **`public/`** mit den gebauten Assets aus `npm run build` (`public/build/`).
 - **`resources/views/`** mit der Root-View `app.html`.
-- **`storage/app`** – zwei Disks, beide im selben persistenten Volume, sonst sind die Dateien nach jedem Deploy weg:
-    - `storage/app/public` (`public`-Disk): Beispielbilder von Tassen-Varianten und Prompts, Bilder aus dem SPOD-Katalog-Sync. Ausgeliefert unter `/storage/...`.
-    - `storage/app/private` (`local`-Disk): die Druckbilder der Kunden (`print-images/`) und die Produktions-PDFs (`production-artifacts/`). Nicht öffentlich erreichbar.
+- **`storage/app`** – drei Disks, alle im selben persistenten Volume, sonst sind die Dateien nach jedem Deploy weg:
+    - `storage/app/public` (`public`-Disk): Beispielbilder von Tassen-Varianten und Prompts, Bilder aus dem SPOD-Katalog-Sync, alle als WebP. Der Shop zeigt sie verkleinert über `/api/images/{breite}/...`; `/storage/...` liefert weiter das Original.
+    - `storage/app/private` (`local`-Disk): die Druckbilder der Kunden (`print-images/`) und die Produktions-PDFs (`production-artifacts/`). Nicht öffentlich erreichbar; Druckbilder sieht nur ihr Besitzer (`/print-images/{breite}/{id}`) und ein Admin.
+    - `storage/app/cache` (`image-cache`-Disk): die Verkleinerungen der Bilder. Darf jederzeit gelöscht werden, sie entstehen bei der nächsten Anfrage neu.
 - **PostgreSQL** – Sessions, Cache und Queue laufen über die Datenbank (`SESSION_DRIVER`, `CACHE_STORE`, `QUEUE_CONNECTION=database`), Redis wird nicht gebraucht.
 
 Dazu kommt ein **Queue-Worker**: Er verschickt die Konto-Mails und führt den SPOD-Katalog-Sync aus, der Bilder auf der `public`-Disk speichert; deshalb hängt der Worker am selben Volume. Dazu kommt ein **Scheduler**, der den laufenden Betrieb trägt (Liste im Abschnitt [Scheduler](#scheduler)): Zahlungsabgleich, die ganze Produktion mit PDFs und SPOD, die Mail-Outbox und den SPOD-Bestand. Er liest die Druckbilder der App, deshalb hängt auch er am selben Volume.
@@ -83,7 +84,7 @@ COPY --from=app /app/target/release/voenix-shop ./voenix-shop
 COPY --from=assets /app/public ./public
 COPY resources/views ./resources/views
 # Baked in with their owner: Docker copies them into an empty volume mounted at storage/app...
-RUN mkdir -p storage/app/public storage/app/private storage/logs \
+RUN mkdir -p storage/app/public storage/app/private storage/app/cache storage/logs \
     && chown -R app:app storage
 USER app
 
@@ -140,6 +141,7 @@ public/hot
 bootstrap/ssr
 storage/app/public/*
 storage/app/private/*
+storage/app/cache/*
 storage/logs/*
 ```
 

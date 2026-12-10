@@ -14,6 +14,7 @@ use serde_json::json;
 
 use crate::config::services::Generator;
 use crate::models::PrintAspectRatio;
+use crate::support::images;
 
 const EDIT_URL: &str = "https://fal.run/fal-ai/nano-banana-2/edit";
 /// Bria RMBG 2.0, $0.018 per image.
@@ -206,12 +207,24 @@ async fn download(url: &str) -> Option<Image> {
         tracing::error!("The fal.ai result was unreadable or larger than {MAX_IMAGE_BYTES} bytes");
         return None;
     };
-    let Some(content_type) = image_content_type(&bytes) else {
-        tracing::error!("The fal.ai result is not a JPEG, PNG or WebP image");
-        return None;
+    let (bytes, inspected) = laravel::task::spawn_blocking(move || {
+        let inspected = images::codec::inspect(&bytes, None);
+        (bytes, inspected)
+    })
+    .await
+    .ok()?;
+    let format = match inspected {
+        Ok(format) => format,
+        Err(rejection) => {
+            tracing::error!(%rejection, "The fal.ai result is not a valid JPEG, PNG or WebP image");
+            return None;
+        }
     };
 
-    Some(Image { bytes, content_type })
+    Some(Image {
+        bytes,
+        content_type: format.content_type(),
+    })
 }
 
 /// The body, or `None` as soon as it exceeds the cap, whatever `Content-Length` announced.

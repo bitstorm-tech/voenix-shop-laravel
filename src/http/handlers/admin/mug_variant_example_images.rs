@@ -3,18 +3,14 @@ use laravel::prelude::*;
 use serde::Serialize;
 
 use crate::models::{MugPolicy, MugVariant};
+use crate::rules::Image;
 use crate::support::example_images;
 
 /// Stored before the mug is saved, so the editor can show it; a variant then names it.
 #[laravel::input]
 #[validate(authorize(MugPolicy::manage))]
 pub struct ExampleImageInput {
-    #[validate(
-        required,
-        mimes("image/png", "image/jpeg", "image/webp"),
-        max_kilobytes(10240),
-        label = "example image"
-    )]
+    #[validate(required, Image, label = "example image")]
     pub file: UploadedFile,
 }
 
@@ -24,7 +20,7 @@ pub struct StoredExampleImage {
 }
 
 pub async fn store(Valid(input): Valid<ExampleImageInput>) -> laravel::Result<Json<StoredExampleImage>> {
-    let filename = example_images::store(MugVariant::EXAMPLE_IMAGE_FOLDER, input.file).await?;
+    let filename = example_images::store(MugVariant::EXAMPLE_IMAGE_FOLDER, &input.file).await?;
 
     Ok(Json(StoredExampleImage { filename }))
 }

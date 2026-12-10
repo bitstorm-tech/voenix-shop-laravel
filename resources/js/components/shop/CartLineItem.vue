@@ -8,6 +8,7 @@ import { Card } from '@/components/ui/card';
 import { formatPrice } from '@/lib/formatPrice';
 import { appearanceOf, isSpodArticle, variantPhotoUrl } from '@/lib/catalog';
 import type { CartLine, ShopArticle, SpodVariant } from '@/types/shop';
+import { printImageUrl as printImageUrlOf } from '@/lib/images';
 
 const props = withDefaults(
     defineProps<{
@@ -30,7 +31,7 @@ const emit = defineEmits<{
 const { t } = useI18n();
 
 const articleName = computed(() => props.item.article_name);
-const printImageUrl = computed(() => `/print-images/${props.item.image_id}`);
+const printImageUrl = computed(() => printImageUrlOf(props.item.image_id, 400));
 const catalogArticle = computed(() => props.article);
 
 const catalogVariant = computed(() =>

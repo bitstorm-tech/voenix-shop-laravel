@@ -94,7 +94,7 @@ const exampleImageError = computed(() => imageError.value ?? props.fieldErrors.e
 
 const exampleImagePreviewUrl = computed(() =>
     props.form.example_image_filename && !imagePreviewFailed.value
-        ? promptExampleImageUrl(props.form.example_image_filename)
+        ? promptExampleImageUrl(props.form.example_image_filename, 200)
         : null,
 );
 
@@ -126,7 +126,7 @@ function onExampleImageChosen(files: File[]) {
 
 function editExampleImage() {
     if (props.form.example_image_filename) {
-        imageEditSource.value = promptExampleImageUrl(props.form.example_image_filename);
+        imageEditSource.value = promptExampleImageUrl(props.form.example_image_filename, 1600);
         imageEditOpen.value = true;
     }
 }

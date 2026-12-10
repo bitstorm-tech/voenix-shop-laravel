@@ -179,7 +179,7 @@ function onSelectPrompt(prompt: ShopPrompt) {
                     <div class="absolute inset-0 bg-surface-image" />
                     <img
                         v-if="prompt.example_image_filename"
-                        :src="promptExampleImageUrl(prompt.example_image_filename)"
+                        :src="promptExampleImageUrl(prompt.example_image_filename, 400)"
                         :alt="prompt.title"
                         class="relative z-[2] size-full object-cover transition-transform duration-300 group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
                     />

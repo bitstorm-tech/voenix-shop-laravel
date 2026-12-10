@@ -1,4 +1,5 @@
-/** Served from the public disk as uploaded; there are no resized variants. */
-export function promptExampleImageUrl(filename: string): string {
-    return `/storage/prompt-example-images/${filename}`;
+import { type ImageWidth, publicImageUrl } from '@/lib/images';
+
+export function promptExampleImageUrl(filename: string, width: ImageWidth): string {
+    return publicImageUrl(`prompt-example-images/${filename}`, width);
 }

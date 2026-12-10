@@ -37,10 +37,12 @@ export function appearanceOf(article: ShopSpodArticle, variant: SpodVariant): Sp
 export function variantPhotoUrls(article: ShopArticle, variant: ShopArticleVariant): string[] {
     if (isMug(article)) {
         const filename = (variant as MugVariant).example_image_filename;
-        return filename ? [mugVariantExampleImageUrl(filename)] : [];
+        return filename ? [mugVariantExampleImageUrl(filename, 400)] : [];
     }
 
-    return appearanceOf(article, variant as SpodVariant).listing_image_filenames.map(spodListingImageUrl);
+    return appearanceOf(article, variant as SpodVariant).listing_image_filenames.map((filename) =>
+        spodListingImageUrl(filename, 400),
+    );
 }
 
 export function variantPhotoUrl(article: ShopArticle, variant: ShopArticleVariant): string | null {

@@ -59,7 +59,7 @@ const imageEditSource = shallowRef<File | string | null>(null);
 let uploadEpoch = 0;
 
 const exampleImagePreviewUrl = computed(() =>
-    form.example_image_filename ? mugVariantExampleImageUrl(form.example_image_filename) : null,
+    form.example_image_filename ? mugVariantExampleImageUrl(form.example_image_filename, 200) : null,
 );
 
 const isEditMode = computed(() => props.variant !== null);
@@ -107,7 +107,7 @@ function onExampleImageChosen(files: File[]) {
 
 function editExampleImage() {
     if (form.example_image_filename) {
-        imageEditSource.value = mugVariantExampleImageUrl(form.example_image_filename);
+        imageEditSource.value = mugVariantExampleImageUrl(form.example_image_filename, 1600);
         imageEditOpen.value = true;
     }
 }

@@ -1,4 +1,5 @@
-/** Served from the public disk as uploaded; there are no resized variants. */
-export function articleSubcategoryExampleImageUrl(filename: string): string {
-    return `/storage/article-subcategory-example-images/${filename}`;
+import { type ImageWidth, publicImageUrl } from '@/lib/images';
+
+export function articleSubcategoryExampleImageUrl(filename: string, width: ImageWidth): string {
+    return publicImageUrl(`article-subcategory-example-images/${filename}`, width);
 }

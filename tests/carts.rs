@@ -99,11 +99,11 @@ async fn a_cart_belongs_to_whoever_filled_it(app: Application) -> laravel::Resul
         .equals("cart.id", json!(null))
         .has_count("cart.items", 0);
     let image = PrintImage::find_or_fail(only_item().await?.print_image_id).await?;
-    app.get(format!("/print-images/{}", image.id))
+    app.get(format!("/print-images/400/{}", image.id))
         .with_cookies_from(&added)
         .await
         .assert_not_found();
-    app.get(format!("/print-images/{}", image.id))
+    app.get(format!("/print-images/400/{}", image.id))
         .acting_as(&customer)
         .await
         .assert_ok();
@@ -211,7 +211,7 @@ async fn nobody_changes_somebody_elses_cart(app: Application) -> laravel::Result
         .await
         .assert_not_found();
     app.delete(format!("/cart/items/{}", item.id)).await.assert_not_found();
-    app.get(format!("/print-images/{}", item.print_image_id))
+    app.get(format!("/print-images/400/{}", item.print_image_id))
         .await
         .assert_not_found();
     app.assert_model_exists(&item).await;

@@ -130,7 +130,7 @@ export function toEditorSpodArticle(article: ShopSpodArticle): EditorSpodArticle
         printFrame: article.print_frame,
         printMask: article.print_mask ?? null,
         sizeChartImageUrl: article.size_chart_image_filename
-            ? spodSizeChartImageUrl(article.size_chart_image_filename)
+            ? spodSizeChartImageUrl(article.size_chart_image_filename, 1000)
             : null,
         sizeMeasurements: article.size_measurements,
         variants: article.variants.map((variant) => toEditorSpodVariant(article, variant)),
@@ -150,7 +150,7 @@ export function toEditorMugVariant(variant: MugVariant): EditorMugVariant {
         insideColorCode: variant.inside_color_code,
         isDefault: variant.is_default,
         exampleImageUrl: variant.example_image_filename
-            ? mugVariantExampleImageUrl(variant.example_image_filename)
+            ? mugVariantExampleImageUrl(variant.example_image_filename, 400)
             : null,
     };
 }
@@ -168,9 +168,11 @@ export function toEditorSpodVariant(article: ShopSpodArticle, variant: SpodVaria
         size: variant.size,
         isDefault: variant.is_default,
         exampleImageUrl: appearance.listing_image_filenames[0]
-            ? spodListingImageUrl(appearance.listing_image_filenames[0])
+            ? spodListingImageUrl(appearance.listing_image_filenames[0], 400)
             : null,
-        mockupImageUrl: appearance.mockup_image_filename ? spodMockupImageUrl(appearance.mockup_image_filename) : null,
+        mockupImageUrl: appearance.mockup_image_filename
+            ? spodMockupImageUrl(appearance.mockup_image_filename, 1000)
+            : null,
     };
 }
 

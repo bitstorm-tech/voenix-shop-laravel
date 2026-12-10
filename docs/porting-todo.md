@@ -44,7 +44,7 @@ Gearbeitet wird in den Paketen 1 bis 14 dieser Tabelle, nicht Punkt für Punkt. 
 | ✅ | 9 | Admin-PDFs und Mail-Outbox | 9, 10 | — |
 | ✅ | 10 | Plattform | 38, 39, 40, 41, 42, 43, 44 | — |
 | ✅ | 11 | UI-Kleinkram | 45 bis 55 | — |
-| ⬜ | 12 | Bilder | 36, 35, 37, 8 | in dieser Reihenfolge; Punkt 8 baut auf dem Derivat-Cache aus 35 auf |
+| ✅ | 12 | Bilder | 36, 35, 37, 8 | in dieser Reihenfolge; Punkt 8 baut auf dem Derivat-Cache aus 35 auf |
 | ⬜ | 13 | Access-Tokens und MCP | 12 | nach Paket 12, weil die verwaisten Bilder token-offen sind |
 | ⬜ | 14 | Datenübernahme | 58, 57 | zuletzt, wenn das Zielschema steht |
 
@@ -116,7 +116,7 @@ Noch keinem Paket zugeordnet: 59 (nachgetragen beim Review von Paket 6).
   - **Ziel:** neuer Handler als Unterressource der Bestellung, PDF mit `krilla` wie in `src/support/production/pdf.rs`, Button in `resources/js/components/shop/orders/OrderDetails.vue:184` (dort steht der `shortcut:`-Vermerk), i18n-Schlüssel `orders.downloadInvoice` existiert.
   - **Fertig wenn:** Tests decken ab: 404 für unbezahlt und fremd, PDF für den Besitzer, MwSt.-Aufteilung summiert bei gemischten Sätzen mit Rabatt und Versand exakt auf den Gesamtbetrag.
 
-- [ ] **8 · Verwaiste Bilder: Admin-Seite und Aufräumen (L)**
+- [x] **8 · Verwaiste Bilder: Admin-Seite und Aufräumen (L)**
   - **Problem:** Nichts löscht je ein Druckbild; der private Speicher wächst unbegrenzt. Admins können private Bilder nicht ansehen.
   - **Quelle:** `Q:backend/src/modules/image/orphans.ts`, `Q:backend/src/modules/image/routes.ts:76-114`, `Q:backend/src/modules/article/image-references.ts:20-55`, `Q:backend/src/modules/cart/repository.ts:85-118`, `Q:frontend/src/views/admin/OrphanImagesView.vue`.
   - **Regeln der Quelle:**
@@ -328,7 +328,7 @@ Noch keinem Paket zugeordnet: 59 (nachgetragen beim Review von Paket 6).
 
 Entschieden (E5): wie die Quelle, alle drei Punkte. Die Kommentare im Ziel („there are no resized variants") sind damit überholt und werden entfernt. Begründungen der Quelle: `Q:docs/dev/backend/packages/image-package.md`.
 
-- [ ] **35 · Größenvarianten mit Cache (M–L)**
+- [x] **35 · Größenvarianten mit Cache (M–L)**
   - **Quelle:** `Q:backend/src/modules/image/codec.ts:44-75`, `Q:backend/src/modules/image/service.ts:60-106,171-196`, `Q:backend/src/modules/image/routes.ts:20-85`, `Q:frontend/src/lib/variantExampleImage.ts:14-29`.
   - **Regeln der Quelle:**
     - Feste Breiten 80, 200, 400, 1000, 1600; jede andere Angabe wird 400. Das Seitenverhältnis bleibt. Ausgabeformat nach Dateiendung (JPEG in Qualität 85 auf Weiß, PNG, WebP).
@@ -339,7 +339,7 @@ Entschieden (E5): wie die Quelle, alle drei Punkte. Die Kommentare im Ziel („t
   - **Soll:** Eigene Bildrouten mit Breite, die Helfer und alle Bild-URLs im Frontend darauf umstellen. Der Cache darf einen Deploy überleben, muss es aber nicht.
   - **Fertig wenn:** Tests decken ab: Die angefragte Breite kommt in dieser Breite; eine unbekannte Breite wird 400; eine vorhandene Verkleinerung wird wiederverwendet und nach einem neueren Original neu berechnet; fehlendes Original 404; ein fremdes Druckbild 404.
 
-- [ ] **36 · Normalisierung beim Speichern (M)**
+- [x] **36 · Normalisierung beim Speichern (M)**
   - **Quelle:** `Q:backend/src/modules/image/codec.ts:11-14,84-108,114-170`, `Q:backend/src/modules/image/service.ts:123-133`, `Q:backend/src/modules/generator/upload.ts:65-67`, `Q:backend/src/modules/generator/fal.ts:160-164`.
   - **Regeln der Quelle:**
     - Jedes gespeicherte Bild wird aufrecht gedreht (EXIF) und als `<uuid>.webp` in Qualität 85 abgelegt.
@@ -348,9 +348,10 @@ Entschieden (E5): wie die Quelle, alle drei Punkte. Die Kommentare im Ziel („t
   - **Ziel:** Bytes werden unverändert gespeichert: `src/support/example_images.rs:6-10`, `src/http/handlers/cart_items.rs:19,60`, `src/support/spod/sync.rs:790-816` (nimmt auch GIF an), `src/support/fal.rs:96-104,206-214`, `src/http/handlers/generated_images.rs:16`, `src/http/handlers/admin/background_removals.rs:12-27`. Die Produktion dekodiert ohne EXIF (`src/support/production/print_image.rs:38`); ein Hochkant-Foto würde gedreht gedruckt.
   - **Soll:** Eine gemeinsame Funktion für Prüfen und Speichern, an allen genannten Stellen verwendet.
   - **Vor der Umsetzung prüfen:** ob der `image`-Crate WebP verlustbehaftet und mit Transparenz kodieren kann; SPOD-Motive brauchen Transparenz.
+  - **Geprüft:** `image` 0.25 kodiert WebP nur verlustfrei. Kodiert wird deshalb mit dem Crate `webp` (libwebp, statisch gebaut), verlustbehaftet in Qualität 85 mit voller Alpha-Qualität.
   - **Fertig wenn:** Tests decken ab: Ein JPEG mit EXIF-Drehung liegt aufrecht vor; eine abgeschnittene Datei, ein Bild über 40 Megapixel und ein falsch deklariertes Format werden abgelehnt; ein abgelehntes Bild kostet keinen Coin.
 
-- [ ] **37 · Cache-Header für ausgelieferte Bilder (S)**
+- [x] **37 · Cache-Header für ausgelieferte Bilder (S)**
   - **Quelle:** `Q:backend/src/modules/image/routes.ts:13-17,138-199`.
   - **Regeln der Quelle:** Öffentliche Bilder mit `Cache-Control: public, max-age=86400`, Druckbilder mit `private, max-age=3600`. Beide mit `ETag`, `Last-Modified`, 304 und Teilabrufen.
   - **Ziel:** `/storage` sendet nichts davon; `print_images::show` setzt `private, max-age=3600` ohne Validatoren. Mit den Routen aus Punkt 35 gehören die Header dorthin.

@@ -1,5 +1,5 @@
 import type { Component } from 'vue';
-import { Bot, CircleAlert, Coins, Database, FileText, ShoppingCart } from 'lucide-vue-next';
+import { Bot, CircleAlert, Coins, Database, FileText, ImageOff, ShoppingCart } from 'lucide-vue-next';
 
 export interface AdminNavLinkItem {
     type: 'link';
@@ -140,6 +140,12 @@ export const adminNavigationItems: AdminNavItem[] = [
         to: '/admin/magic-coin-requests',
         icon: Coins,
         badge: 'pending_magic_coin_requests',
+    },
+    {
+        type: 'link',
+        title: 'Orphaned images',
+        to: '/admin/orphan-images',
+        icon: ImageOff,
     },
 ];
 

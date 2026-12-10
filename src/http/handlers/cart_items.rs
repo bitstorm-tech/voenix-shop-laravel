@@ -3,20 +3,21 @@ use laravel::db;
 use laravel::http::UploadedFile;
 use laravel::model::{create, update};
 use laravel::prelude::*;
-use laravel::storage;
 use laravel::validation::{ValidRequest, invalid};
 
 use crate::http::handlers::carts;
 use crate::models::{Cart, CartItem, CartOwner, PrintImage, User};
+use crate::rules::Image;
 use crate::support::catalog::{self, ArticleType, VariantRef};
 use crate::support::guest::GuestToken;
+use crate::support::images::{self, Visibility};
 
 /// One designed article to buy: the print image comes with it, so a refused line never leaves
 /// an image behind.
 #[laravel::input]
 #[validate(anyone)]
 pub struct NewCartItem {
-    #[validate(required, mimes("image/png", "image/jpeg", "image/webp"), max_kilobytes(10240))]
+    #[validate(required, Image)]
     pub image: UploadedFile,
     pub article_type: ArticleType,
     pub article_id: i64,
@@ -57,8 +58,7 @@ pub async fn store(auth: Auth<User>, input: ValidRequest<NewCartItem>) -> larave
         None => 0,
     };
 
-    let path = input.image.store(PrintImage::FOLDER).await?;
-    let filename = path.rsplit('/').next().unwrap_or(&path).to_owned();
+    let filename = images::store_upload(Visibility::Private, PrintImage::FOLDER, &input.image).await?;
     let added = db::transaction(async |_| {
         let image = create!(PrintImage {
             filename: filename.clone(),
@@ -78,7 +78,8 @@ pub async fn store(auth: Auth<User>, input: ValidRequest<NewCartItem>) -> larave
     })
     .await;
     if let Err(error) = added {
-        if let Err(delete_error) = storage::delete(&path).await {
+        let path = format!("{}/{filename}", PrintImage::FOLDER);
+        if let Err(delete_error) = images::delete(Visibility::Private, &path).await {
             tracing::error!(%delete_error, filename, "an unregistered print image could not be deleted");
         }
         return Err(error);

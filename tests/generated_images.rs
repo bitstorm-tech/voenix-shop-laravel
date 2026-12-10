@@ -5,17 +5,20 @@ use laravel::testing::prelude::*;
 
 const GENERATION: &str = "fal.run/fal-ai/nano-banana-2/edit";
 const RESULT_URL: &str = "https://v3.fal.media/files/result.png";
-const PNG: &[u8] = b"\x89PNG\r\n\x1a\ngenerated";
-const PNG_TEXT: &str = "\u{fffd}PNG\r\n\u{1a}\ngenerated";
+
+fn png() -> Vec<u8> {
+    let image = image::RgbaImage::from_pixel(3, 2, image::Rgba([200, 30, 30, 255]));
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    image.write_to(&mut bytes, image::ImageFormat::Png).unwrap();
+    bytes.into_inner()
+}
 
 fn generated(url: &str) -> serde_json::Value {
     json!({ "images": [{ "url": url, "content_type": "image/png" }] })
 }
 
 fn result_image() -> client::FakeResponse {
-    client::response()
-        .header("content-type", "image/png")
-        .body(PNG.to_vec())
+    client::response().header("content-type", "image/png").body(png())
 }
 
 fn generation(prompt: &Prompt, article_type: &str, article_id: i64) -> [(&'static str, String); 3] {
@@ -53,7 +56,7 @@ async fn a_guest_generates_a_design_for_one_coin(app: Application) -> laravel::R
         .assert_header("content-type", "image/png")
         .assert_header("cache-control", "no-store")
         .assert_cookie_present("voenix_guest");
-    assert_eq!(response.text(), PNG_TEXT);
+    assert_eq!(response.text(), String::from_utf8_lossy(&png()));
     assert_eq!(guest_balance().await?, Some(MagicCoinBalance::INITIAL - 1));
     http.assert_sent(|request| {
         let body = request.data();

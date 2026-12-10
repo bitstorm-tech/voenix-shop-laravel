@@ -1,9 +1,10 @@
+use laravel::auth::policy;
 use laravel::db::Condition;
 use laravel::model::{Faker, IntoCreate, create, factory, model};
 use laravel::str;
 use laravel::time::Timestamp;
 
-use crate::models::CartOwner;
+use crate::models::{CartOwner, User};
 
 /// A design a customer uploaded to print, stored on the private disk. An upload made while
 /// signed in keeps the guest token as well, so it stays reachable when the account is deleted.
@@ -33,6 +34,16 @@ impl PrintImage {
             Some(user_id) => Self::user_id.eq(user_id) | by_guest,
             None => by_guest,
         }
+    }
+}
+
+pub struct PrintImagePolicy;
+
+#[policy]
+impl PrintImagePolicy {
+    /// Admins look at any stored image and clean up the orphans.
+    pub fn manage(user: &User) -> bool {
+        user.is_admin
     }
 }
 

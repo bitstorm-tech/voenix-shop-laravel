@@ -56,8 +56,14 @@ fn preview(variant_a: bool, format: image::ImageFormat) -> client::FakeResponse 
         .body(bytes.into_inner())
 }
 
-fn image(bytes: Vec<u8>) -> client::FakeResponse {
-    client::response().header("content-type", "image/png").body(bytes)
+fn image() -> client::FakeResponse {
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    image::RgbaImage::from_pixel(4, 4, image::Rgba([0, 0, 0, 0]))
+        .write_to(&mut bytes, image::ImageFormat::Png)
+        .unwrap();
+    client::response()
+        .header("content-type", "image/png")
+        .body(bytes.into_inner())
 }
 
 fn article(id: &str, title: &str) -> serde_json::Value {
@@ -118,7 +124,7 @@ fn spreadconnect_rendering(listing: serde_json::Value, format: image::ImageForma
         )
         .with("image.test/preview-a,mediaType=png", preview(true, format))
         .with("image.test/preview-b,mediaType=png", preview(false, format))
-        .with("image.test/*", image(b"picture".to_vec()))
+        .with("image.test/*", image())
         .prevent_stray_requests()
 }
 

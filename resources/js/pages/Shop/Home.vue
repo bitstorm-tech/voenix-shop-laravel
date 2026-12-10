@@ -24,7 +24,7 @@ const { t } = useI18n();
 const page = usePage<SharedProps>();
 
 function styleImageUrl(prompt: ShopPrompt) {
-    return prompt.example_image_filename ? promptExampleImageUrl(prompt.example_image_filename) : undefined;
+    return prompt.example_image_filename ? promptExampleImageUrl(prompt.example_image_filename, 400) : undefined;
 }
 
 function styleMeta(prompt: ShopPrompt) {
@@ -39,7 +39,7 @@ const subcategories = computed(() =>
             categoryId: category.id,
             categoryName: category.name,
             imageUrl: subcategory.example_image_filename
-                ? articleSubcategoryExampleImageUrl(subcategory.example_image_filename)
+                ? articleSubcategoryExampleImageUrl(subcategory.example_image_filename, 400)
                 : undefined,
         })),
     ),

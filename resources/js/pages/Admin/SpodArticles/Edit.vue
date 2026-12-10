@@ -166,11 +166,13 @@ const mockupUrl = computed(() => {
         ? appearanceById.value.get(appearanceId)?.spod_images.find((image) => image.role === 'MOCKUP')
         : undefined;
 
-    return mockup ? spodMockupImageUrl(mockup.filename) : null;
+    return mockup ? spodMockupImageUrl(mockup.filename, 1000) : null;
 });
 
 const sizeChartUrl = computed(() =>
-    props.article.size_chart_image_filename ? spodSizeChartImageUrl(props.article.size_chart_image_filename) : null,
+    props.article.size_chart_image_filename
+        ? spodSizeChartImageUrl(props.article.size_chart_image_filename, 400)
+        : null,
 );
 
 function clearErrors() {

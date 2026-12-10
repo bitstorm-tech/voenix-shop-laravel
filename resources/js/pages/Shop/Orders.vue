@@ -15,6 +15,7 @@ import { formatPrice } from '@/lib/formatPrice';
 import { useEditorStore } from '@/stores/shop/editor';
 import type { Order, OrderItem } from '@/types/order';
 import type { SharedProps } from '@/types/shop';
+import { printImageUrl } from '@/lib/images';
 
 defineOptions({ layout: ShopLayout });
 
@@ -106,7 +107,7 @@ async function redesignItem(item: OrderItem) {
     addingItemId.value = item.order_item_id;
 
     try {
-        const response = await fetch(`/print-images/${item.image_id}`);
+        const response = await fetch(printImageUrl(item.image_id, 1600));
         if (!response.ok) {
             toast({
                 title: t(response.status === 404 ? 'orders.redesignImageUnavailable' : 'orders.redesignError'),

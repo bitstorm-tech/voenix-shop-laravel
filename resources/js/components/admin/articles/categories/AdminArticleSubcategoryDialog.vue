@@ -16,6 +16,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useClipboardImagePaste } from '@/composables/useClipboardImagePaste';
 import { useDialogForm } from '@/composables/useDialogForm';
 import type { ArticleCategory, ArticleSubcategory } from '@/types/articleCategory';
+import { articleSubcategoryExampleImageUrl } from '@/lib/articleSubcategoryExampleImage';
 
 const props = withDefaults(
     defineProps<{
@@ -63,7 +64,7 @@ const busy = computed(() => form.processing || upload.processing || deletion.pro
 
 const exampleImageErrorMessage = computed(() => exampleImageError.value ?? form.errors.example_image_filename);
 const currentExampleImageUrl = computed(() =>
-    form.example_image_filename ? `/storage/article-subcategory-example-images/${form.example_image_filename}` : null,
+    form.example_image_filename ? articleSubcategoryExampleImageUrl(form.example_image_filename, 400) : null,
 );
 const exampleImagePreviewUrl = computed(() => selectedExampleImagePreviewUrl.value ?? currentExampleImageUrl.value);
 const exampleImagePreviewLabel = computed(
@@ -176,7 +177,9 @@ function onExampleImageChosen(files: File[]) {
 
 /** Edits the image the preview shows: a chosen one not saved yet, or the stored one. */
 function editExampleImage() {
-    imageEditSource.value = selectedExampleImage.value ?? currentExampleImageUrl.value;
+    imageEditSource.value =
+        selectedExampleImage.value ??
+        (form.example_image_filename ? articleSubcategoryExampleImageUrl(form.example_image_filename, 1600) : null);
     imageEditOpen.value = imageEditSource.value !== null;
 }
 

@@ -33,7 +33,7 @@ function imageAlt(label: string) {
 
 function subcategoryImage(subcategory: NavigationSubcategory): string | null {
     return subcategory.example_image_filename
-        ? articleSubcategoryExampleImageUrl(subcategory.example_image_filename)
+        ? articleSubcategoryExampleImageUrl(subcategory.example_image_filename, 400)
         : null;
 }
 

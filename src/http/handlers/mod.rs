@@ -10,6 +10,7 @@ pub mod email_changes;
 pub mod email_confirmations;
 pub mod generated_images;
 pub mod home;
+pub mod images;
 pub mod magic_coin_request;
 pub mod new_passwords;
 pub mod order_confirmations;

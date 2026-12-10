@@ -833,7 +833,7 @@ function removeVariant(variant: EditorVariant) {
                                         <TableCell class="whitespace-nowrap">
                                             <img
                                                 v-if="variant.example_image_filename"
-                                                :src="mugVariantExampleImageUrl(variant.example_image_filename)"
+                                                :src="mugVariantExampleImageUrl(variant.example_image_filename, 200)"
                                                 :alt="`Example image of ${variant.name}`"
                                                 class="size-10 rounded-md border border-border bg-muted/20 object-contain"
                                                 data-testid="variant-example-image-thumbnail"

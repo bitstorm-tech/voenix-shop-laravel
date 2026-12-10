@@ -2,6 +2,7 @@ use laravel::http::UploadedFile;
 use laravel::prelude::*;
 
 use crate::models::PromptPolicy;
+use crate::rules;
 use crate::support::fal::{self, Image};
 
 /// An image from the admin's image editor; nothing is stored.
@@ -9,12 +10,7 @@ use crate::support::fal::{self, Image};
 #[laravel::input]
 #[validate(authorize(PromptPolicy::manage))]
 pub struct BackgroundRemoval {
-    #[validate(
-        required,
-        mimes("image/png", "image/jpeg", "image/webp"),
-        max_kilobytes(10240),
-        label = "image"
-    )]
+    #[validate(required, rules::Image, label = "image")]
     pub file: UploadedFile,
 }
 
