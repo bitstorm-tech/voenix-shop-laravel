@@ -27,6 +27,7 @@ pub mod production_job_shipments;
 pub mod production_jobs;
 pub mod products;
 pub mod profile;
+pub mod readiness;
 pub mod registration;
 pub mod session;
 pub mod shipping;

@@ -19,7 +19,7 @@ use crate::http::handlers::{
     order_payments, orders, password_reset_links, passwords, print_images, privacy, production_job_documents,
     production_job_shipments, production_jobs, products, profile, registration, session, shipping, wizard,
 };
-use crate::http::middleware::throttle_all_generations;
+use crate::http::middleware::{no_referrer, throttle_all_generations};
 
 /// A generation waits up to 2 × 120 s for fal.ai, and a SPOD call up to its destination's timeout.
 /// Past the framework's 30 s the client got a 503 while the work, and the coin, went on.
@@ -56,7 +56,7 @@ pub fn routes(route: &mut Router) {
     route
         .post("/orders/{id}/payment", order_payments::store)
         .middleware(Throttle::per(20, 15.minutes()).bucket("order-payment"));
-    route.get("/order/{token}", order_links::show);
+    route.get("/order/{token}", order_links::show).middleware(no_referrer);
 
     // A cart, a checkout and an order name what a customer buys and, from the checkout on, where
     // they live; no cache may keep them.
@@ -84,7 +84,9 @@ pub fn routes(route: &mut Router) {
         route
             .post("/forgot-password", password_reset_links::store)
             .middleware(Throttle::per_hour(5).bucket("forgot-password"));
-        route.get("/reset-password/{token}", new_passwords::create);
+        route
+            .get("/reset-password/{token}", new_passwords::create)
+            .middleware(no_referrer);
         route.post("/reset-password", new_passwords::store);
     });
 
@@ -94,9 +96,13 @@ pub fn routes(route: &mut Router) {
         .middleware(throttle_all_generations)
         .middleware(slow());
 
-    route.get("/confirm-email/{user}", email_confirmations::show);
+    route
+        .get("/confirm-email/{user}", email_confirmations::show)
+        .middleware(no_referrer);
     route.put("/confirm-email/{user}", email_confirmations::update);
-    route.get("/confirm-change-email/{user}", email_changes::show);
+    route
+        .get("/confirm-change-email/{user}", email_changes::show)
+        .middleware(no_referrer);
     route.put("/confirm-change-email/{user}", email_changes::update);
 
     route.middleware(Authenticate).group(|route| {

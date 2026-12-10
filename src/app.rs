@@ -4,8 +4,8 @@ use laravel::head::{Head, Icon, ImageType, OgType};
 use laravel::http::middleware::TrimStrings;
 use laravel::{Application, inertia, model};
 
-use crate::config::services::Sweego;
-use crate::http::middleware::{HandleInertiaRequests, example_middleware, redirect_legacy_pages};
+use crate::config::services::{self, Sweego};
+use crate::http::middleware::{HandleInertiaRequests, cache_build_assets, redirect_legacy_pages, security_headers};
 use crate::models::User;
 use crate::routes;
 use crate::support::sweego::SweegoTransport;
@@ -44,17 +44,32 @@ pub fn configure() -> ApplicationBuilder {
             auth.session::<model::Users<User>>();
         })
         .with_routing(|routing, _| {
-            routing
-                .web(routes::web::routes)
-                .api(routes::api::routes)
-                .channels(routes::channels::routes)
-                .health("/up");
+            routing.web(routes::web::routes).api(routes::api::routes).health("/up");
+        })
+        .booted(async |app| {
+            let config = app.config();
+            if !config.app.env.is_production() {
+                return Ok(());
+            }
+
+            let problems = services::startup_problems(config).await;
+            if !problems.is_empty() {
+                return Err(laravel::Error::msg(format!(
+                    "the configuration is invalid:\n  - {}",
+                    problems.join("\n  - ")
+                )));
+            }
+            services::log_startup(config);
+
+            Ok(())
         })
         .with_middleware(|middleware, _| {
-            middleware.append(redirect_legacy_pages);
+            middleware
+                .append(security_headers)
+                .append(cache_build_assets)
+                .append(redirect_legacy_pages);
             middleware.web(|web| {
-                web.append(inertia::middleware(HandleInertiaRequests))
-                    .append(example_middleware);
+                web.append(inertia::middleware(HandleInertiaRequests));
             });
             // Spaces at either end may be part of a production destination's password or access token...
             middleware.replace(TrimStrings::except(["secret"]));

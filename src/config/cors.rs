@@ -2,10 +2,11 @@ use laravel::config;
 use laravel::config::cors::{Allowed, Cors};
 use laravel::time::ToSpan;
 
+/// Nothing outside the shop's own pages calls it from a browser; the webhooks come from servers.
 #[config::section]
 fn cors() -> Cors {
     Cors {
-        paths: vec!["api/*".to_owned()],
+        paths: Vec::new(),
         methods: Allowed::Any,
         origins: Allowed::Any,
         origin_patterns: Vec::new(),

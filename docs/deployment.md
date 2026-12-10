@@ -33,7 +33,7 @@ Was die App zur Laufzeit braucht (laut `deployment.md` der installierten `larave
     - `storage/app/private` (`local`-Disk): die Druckbilder der Kunden (`print-images/`) und die Produktions-PDFs (`production-artifacts/`). Nicht öffentlich erreichbar.
 - **PostgreSQL** – Sessions, Cache und Queue laufen über die Datenbank (`SESSION_DRIVER`, `CACHE_STORE`, `QUEUE_CONNECTION=database`), Redis wird nicht gebraucht.
 
-Dazu kommt ein **Queue-Worker**: Der SPOD-Katalog-Sync läuft als Job und speichert Bilder auf der `public`-Disk, deshalb hängt der Worker am selben Volume. Dazu kommt ein **Scheduler**: Er gleicht alle fünf Minuten Mollie-Zahlungen ab, deren Webhook nicht angekommen ist, und baut jede Minute aus den Druckbildern der App die Produktions-PDFs. Deshalb hängt auch er am selben Volume.
+Dazu kommt ein **Queue-Worker**: Er verschickt die Konto-Mails und führt den SPOD-Katalog-Sync aus, der Bilder auf der `public`-Disk speichert; deshalb hängt der Worker am selben Volume. Dazu kommt ein **Scheduler**, der den laufenden Betrieb trägt (Liste im Abschnitt [Scheduler](#scheduler)): Zahlungsabgleich, die ganze Produktion mit PDFs und SPOD, die Mail-Outbox und den SPOD-Bestand. Er liest die Druckbilder der App, deshalb hängt auch er am selben Volume.
 
 ## Voraussetzungen
 
@@ -75,29 +75,55 @@ RUN cargo build --release --locked
 
 FROM debian:trixie-slim
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+    && apt-get install -y --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --uid 10001 --user-group --home-dir /app --shell /usr/sbin/nologin app
 WORKDIR /app
 COPY --from=app /app/target/release/voenix-shop ./voenix-shop
 COPY --from=assets /app/public ./public
 COPY resources/views ./resources/views
-RUN mkdir -p storage/app/public storage/app/private storage/logs
+# Baked in with their owner: Docker copies them into an empty volume mounted at storage/app...
+RUN mkdir -p storage/app/public storage/app/private storage/logs \
+    && chown -R app:app storage
+USER app
 
 ENV APP_ENV=production \
     SERVER_HOST=0.0.0.0 \
     SERVER_PORT=8000
 EXPOSE 8000
 
+# The app answers only the host of APP_URL. Worker and scheduler run this image without a server:
+# a refused connection (curl exit 7) is healthy there, and in the app only while it starts...
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+    CMD host="${APP_URL#*://}"; \
+        curl -fsS -m 4 -o /dev/null -H "Host: ${host%%/*}" "http://127.0.0.1:${SERVER_PORT}/api/ready"; \
+        status=$?; [ $status -eq 0 ] || [ $status -eq 7 ]
+
 CMD ["sh", "-c", "./voenix-shop migrate --force && exec ./voenix-shop"]
 ```
 
 Sliplane hat keinen separaten Release-Schritt, deshalb laufen die Migrationen im `CMD` vor dem Serverstart. Das ist sicher, solange nur eine Instanz läuft. `exec` sorgt dafür, dass der Server `SIGTERM` direkt bekommt und sauber herunterfährt.
 
-Lokal getestet am 3.12.2026 mit einer `postgres:18-alpine`: Der Build klappt (Runtime-Image ca. 60 MB), alle 15 Migrationen laufen beim Start, `/up`, Startseite und `/build/assets/...` liefern `200`. `/up` antwortet unabhängig vom Host, deshalb klappt Sliplanes Health check auch vor dem Setzen der Domain. Lokal selbst ausprobieren:
+Der Container läuft als Nutzer `app` (UID 10001), nicht als root. Ein leeres Volume bekommt beim ersten Mount die Verzeichnisse samt Besitzer aus dem Image. Ein Volume, in das schon ein root-Container geschrieben hat, muss einmal umgestellt werden, bevor das erste Image mit `USER app` startet (siehe [Volume auf den Nicht-Root-Nutzer umstellen](#volume-auf-den-nicht-root-nutzer-umstellen)).
+
+Der `HEALTHCHECK` fragt alle 30 s `/api/ready`. Anders als `/up` prüft es die Datenbank (`SELECT 1`, höchstens 2 s) und antwortet sonst `503`. Weil die App in Produktion nur den Host aus `APP_URL` beantwortet, schickt der Check diesen Host mit. Worker und Scheduler nutzen dasselbe Image ohne Server; dort gilt „nichts lauscht" als gesund.
+
+**Start-Prüfung:** Mit `APP_ENV=production` verweigert die App den Start, auch für `migrate` und alle anderen Befehle, und nennt jede fehlerhafte Variable:
+
+- `MAIL_FROM_ADDRESS` fehlt, obwohl `MAIL_MAILER` nicht `log` ist; `SWEEGO_API_KEY` fehlt bei `MAIL_MAILER=sweego`,
+- `GENERATOR_API_KEY` fehlt ohne `GENERATOR_DUMMY_MODE=true`,
+- `MOLLIE_API_KEY` fehlt oder `MOLLIE_WEBHOOK_SECRET` ist kürzer als 16 Zeichen,
+- `PRODUCTION_SPOD_WEBHOOK_SECRET` ist gesetzt, aber kürzer als 32 Zeichen oder ohne `OPERATIONS_ALERT_EMAIL`,
+- `OPERATIONS_ALERT_EMAIL` ist keine kommagetrennte Liste gültiger Adressen,
+- `APP_URL` nutzt kein HTTPS und ist nicht `localhost`.
+
+Danach loggt sie eine Zusammenfassung ohne Geheimnisse (`startup configuration`, mit Mollie-Modus `live`/`test`) und warnt, wenn `APP_URL` HTTPS nutzt und `MAIL_MAILER=log` oder `GENERATOR_DUMMY_MODE=true` gesetzt ist.
+
+Lokal getestet am 3.12.2026 mit einer `postgres:18-alpine`: Der Build klappt (Runtime-Image ca. 60 MB), alle 15 Migrationen laufen beim Start, `/up`, Startseite und `/build/assets/...` liefern `200`. `/up` antwortet unabhängig vom Host, deshalb klappt Sliplanes Health check auch vor dem Setzen der Domain. Lokal selbst ausprobieren; `APP_ENV=local` überspringt die Start-Prüfung:
 
 ```shell
 docker build -t voenix-shop .
-docker run --rm -p 8000:8000 -e APP_KEY=base64:... -e APP_URL=http://localhost:8000 -e DATABASE_URL=postgres://... voenix-shop
+docker run --rm -p 8000:8000 -e APP_ENV=local -e APP_KEY=base64:... -e APP_URL=http://localhost:8000 -e DATABASE_URL=postgres://... voenix-shop
 ```
 
 ### .dockerignore
@@ -125,7 +151,7 @@ Sliplane terminiert HTTPS in seinem Proxy. Ohne Trusted Proxy sieht die App jede
 middleware.trust_proxies(["*"]);
 ```
 
-`"*"` ist vertretbar, weil der Container nur über den Sliplane-Proxy erreichbar ist. Ob der Proxy ein vom Client mitgeschicktes `X-Forwarded-For` ersetzt, dokumentiert Sliplane nicht – ein Client könnte seine IP für Rate-Limits also evtl. fälschen.
+`"*"` ist vertretbar, weil der Container nur über den Sliplane-Proxy erreichbar ist. Der Proxy setzt in `X-Forwarded-For` nur die echte IP des Aufrufers; ein vom Client mitgeschickter Wert kommt nicht durch (geprüft, Entscheidung E4 in `docs/porting-todo.md`). Rate-Limits treffen also den einzelnen Aufrufer.
 
 ## Datenbank
 
@@ -158,13 +184,13 @@ Im Projekt **Deploy App** → **Add service** → **GitHub** und das Formular so
 | Dockerfile Path | `Dockerfile` |
 | Docker context | `/` |
 | Expose Service | an, Protokoll HTTP (lässt sich später nicht ändern) |
-| Health check route | `/up` |
+| Health check route | `/up` (Sliplane prüft per IP; `/api/ready` würde mit `400` abgelehnt, weil der Host nicht zu `APP_URL` passt) |
 | Volume | neues Volume, z. B. `voenix-uploads`, gemountet an `/app/storage/app` |
 | Override CMD | leer lassen |
 
 ### Umgebungsvariablen
 
-Am schnellsten als `.env`-Block einfügen. `APP_KEY`, `DATABASE_URL`, `SWEEGO_API_KEY`, `GENERATOR_API_KEY`, `MOLLIE_API_KEY`, `MOLLIE_WEBHOOK_SECRET` und `SENTRY_DSN` als Secret markieren.
+Am schnellsten als `.env`-Block einfügen. `APP_KEY`, `DATABASE_URL`, `SWEEGO_API_KEY`, `GENERATOR_API_KEY`, `MOLLIE_API_KEY`, `MOLLIE_WEBHOOK_SECRET` und `PRODUCTION_SPOD_WEBHOOK_SECRET` als Secret markieren.
 
 ```ini
 APP_NAME="Voenix Shop"
@@ -196,17 +222,20 @@ GENERATOR_API_KEY=...
 MOLLIE_API_KEY=live_...
 MOLLIE_WEBHOOK_SECRET=<zufällig, mindestens 16 Zeichen>
 OPERATIONS_ALERT_EMAIL=<betrieb>@<eure-domain>
+PRODUCTION_SPOD_WEBHOOK_SECRET=<zufällig, mindestens 32 Zeichen>
+# PRODUCTION_SPOD_WEBHOOK_BASE_URL=https://<öffentliche-adresse>
 SMS_SENDER=log
 INERTIA_SSR=false
-# SENTRY_DSN=...
 ```
 
+- `APP_KEY` verschlüsselt die Cookies, die Outbox-Mails und die SFTP-Passwörter und SPOD-Tokens der Produktionsziele. Ohne ihn sind diese Zugangsdaten nicht mehr lesbar: den Schlüssel außerhalb von Sliplane an einem zweiten sicheren Ort sichern. Bei einem Wechsel den alten Schlüssel in `APP_PREVIOUS_KEYS` eintragen, damit gespeicherte Werte lesbar bleiben.
 - `APP_URL` muss genau die Adresse sein, unter der der Shop erreichbar ist: In Produktion beantwortet die App nur Anfragen für diesen Host (andere bekommen `400`).
 - `PORT=8000` sagt Sliplane, wohin es routet; `SERVER_PORT` sagt es der App. Beide müssen übereinstimmen.
-- Mails (Bestätigungs-Links, Passwort-Reset, Lieferanten-Einladungen) gehen über Sweego und werden vom Queue-Worker verschickt. Die Absenderadresse muss in Sweego als Domain verifiziert sein. Mit `MAIL_MAILER=log` werden Mails nur geloggt – dann kann sich niemand registrieren, weil der Bestätigungslink nie ankommt.
+- Mails gehen über Sweego. Konto-Mails (Bestätigungs-Links, Passwort-Reset, Lieferanten-Einladungen, E-Mail-Wechsel) verschickt der Queue-Worker, alle Bestell- und Betriebsmails (Bestellbestätigung, Versand, Produzenten-PDFs, Alerts, Magic Coins) der Scheduler über die Outbox. Die Absenderadresse muss in Sweego als Domain verifiziert sein. Mit `MAIL_MAILER=log` werden Mails nur geloggt – dann kann sich niemand registrieren, weil der Bestätigungslink nie ankommt.
 - `GENERATOR_API_KEY` ist der fal.ai-Key für die Bildgenerierung und die Hintergrundentfernung im Admin. `GENERATOR_DUMMY_MODE=true` gibt stattdessen jedes Bild unverändert zurück (nur lokal). `GENERATOR_GLOBAL_MAX_PER_HOUR` (Default 200) begrenzt die Generierungen aller Besucher zusammen.
 - `MOLLIE_API_KEY` ist der Mollie-Key (`test_...` zum Ausprobieren). Mollie ruft den Webhook unter `APP_URL/api/payments/webhook/<MOLLIE_WEBHOOK_SECRET>` auf; ist das Secret kürzer als 16 Zeichen, wird jeder Webhook mit `403` abgelehnt und Zahlungen kommen nur über den Abgleich des Schedulers an.
-- `OPERATIONS_ALERT_EMAIL` (kommagetrennt) bekommt eine Mail bei jeder neuen Magic-Coins-Anfrage und bei jedem SPOD-Job, der einen Menschen braucht. Bleibt die Variable leer, erscheint die Anfrage nur im Admin, und es lässt sich kein SPOD-Ziel speichern.
+- `OPERATIONS_ALERT_EMAIL` (kommagetrennt) bekommt eine Mail bei jeder neuen Magic-Coins-Anfrage, bei jedem SPOD-Job, der einen Menschen braucht, und bei jedem neuen Betriebsbefund (hängende Zahlung, Produktion oder Mail). Bleibt die Variable leer, erscheint all das nur im Admin, es lässt sich kein SPOD-Ziel speichern, und mit gesetztem `PRODUCTION_SPOD_WEBHOOK_SECRET` startet die App nicht.
+- `PRODUCTION_SPOD_WEBHOOK_SECRET` (mindestens 32 Zeichen) ist der geheime Pfadteil des Webhooks, den SPOD aufruft; ohne ihn lässt sich kein SPOD-Ziel speichern und kein SPOD-Job abschicken. `PRODUCTION_SPOD_WEBHOOK_BASE_URL` nur setzen, wenn SPOD den Shop unter einer anderen Adresse als `APP_URL` erreicht.
 - Änderungen an Variablen wirken erst nach **Save and redeploy**.
 
 **Deploy** starten. Der erste Build dauert wegen des Rust-Release-Builds einige Minuten; Fortschritt im Dashboard oder mit `sliplane logs <service> --follow`.
@@ -234,6 +263,17 @@ Hinweis: Mit Volume macht Sliplane kein Zero-Downtime-Deploy – der alte Contai
 
 3. In App, Worker und Scheduler unter **Volumes** den Mount-Pfad auf `/app/storage/app` ändern und neu deployen.
 4. Prüfen: `ls /app/storage/app` zeigt in allen drei Containern `public` und `private`, und ein Beispielbild lädt wieder unter `/storage/...`.
+
+### Volume auf den Nicht-Root-Nutzer umstellen
+
+Bis Paket 10 liefen die Container als root, und alles im Volume gehört root. Der Nutzer `app` (UID 10001) könnte dort keine Bilder und PDFs mehr schreiben. Deshalb **vor** dem ersten Deploy mit `USER app` einmal in der noch laufenden App, als root:
+
+```shell
+sliplane ssh <app>
+chown -R 10001:10001 /app/storage/app
+```
+
+Ist das Image mit `USER app` schon live, hat die Shell keine root-Rechte mehr. Dann den Commit vor Paket 10 redeployen, den `chown` ausführen und wieder `main` deployen.
 
 ## Migrationen, Seeder und Worker
 
@@ -269,7 +309,16 @@ Ein Deploy startet auch den Worker neu, damit er den neuen Code ausführt. Ein l
 
 ### Scheduler
 
-Ohne Scheduler bleiben Zahlungen, deren Mollie-Webhook verloren ging, offen, bis der Kunde seine Bestellbestätigung erneut öffnet. Einen weiteren Service wie den Worker anlegen, mit demselben Volume an `/app/storage/app` und Override CMD `./voenix-shop schedule:work`. Sliplane hat keine Cron-Jobs; `schedule:work` ruft `schedule:run` jede Minute selbst auf. Die Framework-Doku nennt es für lokale Entwicklung, als Dauerprozess im Container erfüllt es denselben Zweck wie der Cron-Eintrag.
+Ohne Scheduler bleiben bezahlte Bestellungen liegen: keine Produktion, keine Bestell- und Versandmails. Er führt aus (`src/console/mod.rs`):
+
+| Aufgabe | Takt | Was sie tut |
+| --- | --- | --- |
+| `operations` | alle 5 min | gleicht Mollie-Zahlungen ab, deren Webhook nicht ankam, und meldet hängende Zahlungen, Produktion und Mails als Befund an `OPERATIONS_ALERT_EMAIL` |
+| `production` | jede Minute | die ganze Produktion: Druck-PDFs aus den Druckbildern bauen, an SFTP-Ziele liefern, SPOD-Jobs abschicken und verfolgen |
+| `outbox` | jede Minute | verschickt die Bestell- und Betriebsmails der Outbox, mit Wiederholungen |
+| `spod-stock` | alle 5 min | gleicht den SPOD-Lagerbestand ab |
+
+Einen weiteren Service wie den Worker anlegen, mit demselben Volume an `/app/storage/app` und Override CMD `./voenix-shop schedule:work`. Sliplane hat keine Cron-Jobs; `schedule:work` ruft `schedule:run` jede Minute selbst auf. Die Framework-Doku nennt es für lokale Entwicklung, als Dauerprozess im Container erfüllt es denselben Zweck wie der Cron-Eintrag.
 
 ## Domain, HTTPS und Auto-Deploy
 
@@ -295,7 +344,9 @@ Achtung: Auto-Deploy wartet nicht auf die CI – ein Push mit roten Tests landet
 - [ ] Admin-Passwort geändert, falls der Seeder gelaufen ist.
 - [ ] `APP_DEBUG=false` gesetzt.
 - [ ] Worker läuft: einen SPOD-Katalog-Sync starten, `sliplane logs <worker>` zeigt den Job.
-- [ ] Scheduler läuft: `sliplane logs <scheduler>` zeigt alle fünf Minuten `reconcile-payments`.
+- [ ] Scheduler läuft: `sliplane logs <scheduler>` zeigt die Aufgaben `operations`, `production`, `outbox` und `spod-stock`.
+- [ ] Die App-Logs zeigen beim Start `startup configuration` mit `mollie_mode="live"` und keine Warnung.
+- [ ] `docker inspect` bzw. das Sliplane-Dashboard zeigt den App-Container als `healthy`.
 - [ ] Eine Testbestellung mit `MOLLIE_API_KEY=test_...` kommt nach der Zahlung als „Bezahlt“ zurück, und die Bestellbestätigung landet im Postfach.
 
 ### Häufige Fehler

@@ -624,65 +624,6 @@
             "oilpainting": "Ölgemälde"
         }
     },
-    "royalDog": {
-        "hero": {
-            "eyebrow": "Das königliche Porträt",
-            "title": "Dein Hund gehört auf den Thron.",
-            "subtitle": "Lade ein Foto hoch. Unser Hofmaler macht daraus ein königliches Porträt mit Krone und Umhang, gedruckt auf eine Premium-Tasse.",
-            "primaryCta": "Kröne deinen Hund",
-            "anchorHow": "So läuft die Krönung",
-            "meta": {
-                "noAccount": "Kein Account nötig",
-                "preview": "Porträt-Vorschau kostenlos",
-                "shipping": "Versand in 3–5 Tagen"
-            },
-            "stages": {
-                "before": {
-                    "label": "Dein Hund"
-                },
-                "after": {
-                    "label": "Majestät",
-                    "tag": "Gekrönt"
-                }
-            },
-            "comparison": {
-                "hint": "Zieh den Regler und sieh die Krönung",
-                "ariaLabel": "Vergleichsregler zwischen Hundefoto und königlichem Porträt"
-            },
-            "placeholder": {
-                "title": "Das königliche Porträt",
-                "note": "Die ersten Krönungen laufen"
-            }
-        },
-        "how": {
-            "kicker": "Die Krönung",
-            "title": "In drei Schritten auf den Thron",
-            "steps": {
-                "upload": {
-                    "title": "Ein Foto genügt",
-                    "text": "Ein Handy-Schnappschuss reicht. Das Gesicht sollte erkennbar sein, den Rest übernehmen wir."
-                },
-                "paint": {
-                    "title": "Der Hofmaler übernimmt",
-                    "text": "Krone, Umhang, Thronsaal-Licht. Das Porträt ist in etwa einer Minute fertig, die Vorschau ist kostenlos."
-                },
-                "mug": {
-                    "title": "Auf die Tasse, ab ins Schloss",
-                    "text": "Gedruckt auf eine Premium-Keramiktasse, geliefert in 3–5 Tagen."
-                }
-            }
-        },
-        "gallery": {
-            "kicker": "Die Galerie",
-            "title": "Frisch gekrönt",
-            "alt": "Ein Hund als königliches Porträt"
-        },
-        "cta": {
-            "title": "Jeder Hund ist königlich. Deiner verdient den Beweis.",
-            "subtitle": "Vorschau kostenlos, kein Account nötig. Die Krone wartet.",
-            "primaryCta": "Kröne deinen Hund"
-        }
-    },
     "landing": {
         "hero": {
             "title": "Dein Foto wird zum Kunstwerk — gedruckt auf Premium-Produkte.",
@@ -819,24 +760,6 @@
     "sizeChart": {
         "image": "Größentabelle",
         "size": "Größe"
-    },
-    "pwaUpdate": {
-        "title": "Update verfügbar",
-        "description": "Eine neue Version ist bereit.",
-        "updateButton": "Jetzt aktualisieren",
-        "dismiss": "Später"
-    },
-    "pwaInstall": {
-        "installButton": "App installieren",
-        "ios": {
-            "step1": "Tippe auf das Teilen-Symbol",
-            "step2": "Wähle „Zum Home-Bildschirm“",
-            "step3": "Tippe auf „Hinzufügen“"
-        },
-        "browser": {
-            "step1": "Öffne das Browser-Menü",
-            "step2": "Wähle „App installieren“ oder „Zum Startbildschirm hinzufügen“"
-        }
     },
     "cart": {
         "title": "Warenkorb",

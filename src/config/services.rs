@@ -1,10 +1,6 @@
-use laravel::config::Section;
-
-#[derive(Debug, Clone, Section)]
-pub struct Sentry {
-    #[env("SENTRY_DSN")]
-    pub dsn: Option<String>,
-}
+use laravel::config::mail::Mail;
+use laravel::config::{Config, Section};
+use laravel::validation::Validate;
 
 #[derive(Debug, Clone, Section)]
 pub struct Spod {
@@ -78,4 +74,110 @@ impl Mollie {
     pub fn webhook_secret(&self) -> Option<&str> {
         self.webhook_secret.as_deref().filter(|secret| secret.len() >= 16)
     }
+}
+
+/// What keeps this configuration from running the shop, one line naming the variable each. In
+/// production the application refuses to start on any of them.
+pub async fn startup_problems(config: &Config) -> Vec<String> {
+    let mut problems = Vec::new();
+    let mut problem = |message: &str| problems.push(message.to_owned());
+
+    if config.mail.default != "log" && config.mail.from.email() == Mail::default().from.email() {
+        problem("MAIL_FROM_ADDRESS is required when MAIL_MAILER sends mail");
+    }
+    if config.mail.default == "sweego" && is_blank(&config.section::<Sweego>().api_key) {
+        problem("SWEEGO_API_KEY is required when MAIL_MAILER is sweego");
+    }
+
+    let generator = config.section::<Generator>();
+    if !generator.dummy_mode && is_blank(&generator.api_key) {
+        problem("GENERATOR_API_KEY is required unless GENERATOR_DUMMY_MODE is true");
+    }
+
+    let mollie = config.section::<Mollie>();
+    if is_blank(&mollie.api_key) {
+        problem("MOLLIE_API_KEY is required");
+    }
+    if mollie.webhook_secret().is_none() {
+        problem("MOLLIE_WEBHOOK_SECRET must be at least 16 characters");
+    }
+
+    let spod = config.section::<Spod>();
+    let alert_emails = config.section::<Operations>().alert_emails();
+    if !is_blank(&spod.webhook_secret) {
+        if spod.webhook_secret().is_none() {
+            problem("PRODUCTION_SPOD_WEBHOOK_SECRET must be at least 32 characters");
+        }
+        // The SPOD jobs that need a decision would otherwise wait without anyone hearing of them...
+        if alert_emails.is_empty() {
+            problem("OPERATIONS_ALERT_EMAIL is required when PRODUCTION_SPOD_WEBHOOK_SECRET is set");
+        }
+    }
+    for address in alert_emails {
+        if (AlertEmail { address }).validate().await.is_err() {
+            problem("OPERATIONS_ALERT_EMAIL must be a comma-separated list of email addresses");
+            break;
+        }
+    }
+
+    // Every mailed link carries a token, which plain HTTP would put in the open...
+    if !config.app.url.starts_with("https://") && !is_local_http(&config.app.url) {
+        problem("APP_URL must use HTTPS outside localhost");
+    }
+
+    problems
+}
+
+/// Logs the configuration without its secrets, and what is fine on a developer's machine but not
+/// in a shop served over HTTPS.
+pub fn log_startup(config: &Config) {
+    let generator = config.section::<Generator>();
+    let mollie_mode = match config.section::<Mollie>().api_key.as_deref() {
+        Some(key) if key.starts_with("live_") => "live",
+        Some(key) if key.starts_with("test_") => "test",
+        _ => "unknown",
+    };
+
+    tracing::info!(
+        app_url = config.app.url,
+        mailer = config.mail.default,
+        mollie_mode,
+        generator_dummy_mode = generator.dummy_mode,
+        spod = config.section::<Spod>().webhook_secret().is_some(),
+        operations_alert_emails = config.section::<Operations>().alert_emails().len(),
+        "startup configuration"
+    );
+
+    if !config.app.url.starts_with("https://") {
+        return;
+    }
+    if config.mail.default == "log" {
+        tracing::warn!("MAIL_MAILER=log while APP_URL uses HTTPS; no mail reaches a customer");
+    }
+    if generator.dummy_mode {
+        tracing::warn!("GENERATOR_DUMMY_MODE=true while APP_URL uses HTTPS; every image comes back unchanged");
+    }
+}
+
+#[derive(Validate)]
+struct AlertEmail {
+    #[validate(email)]
+    address: String,
+}
+
+fn is_blank(value: &Option<String>) -> bool {
+    value.as_deref().is_none_or(|value| value.trim().is_empty())
+}
+
+fn is_local_http(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("http://") else {
+        return false;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+
+    ["localhost", "127.0.0.1", "[::1]"].iter().any(|host| {
+        authority
+            .strip_prefix(host)
+            .is_some_and(|port| port.is_empty() || port.starts_with(':'))
+    })
 }

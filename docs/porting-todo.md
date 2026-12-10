@@ -360,7 +360,7 @@ Entschieden (E5): wie die Quelle, alle drei Punkte. Die Kommentare im Ziel („t
 
 ## E. Plattform und Betrieb
 
-- [ ] **38 · Security-Header (S–M)**
+- [x] **38 · Security-Header (S–M)**
   - **Quelle:** `Q:backend/src/platform/http/app.ts:25-35,64-95`.
   - **Soll:**
     - `Referrer-Policy: strict-origin-when-cross-origin`, auf `/reset-password/{token}`, `/confirm-email/{user}` und `/confirm-change-email/{user}` stattdessen `no-referrer` (bisher nur `/order/{token}`).
@@ -368,8 +368,9 @@ Entschieden (E5): wie die Quelle, alle drei Punkte. Die Kommentare im Ziel („t
     - CSP: `default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; worker-src 'self' blob:; manifest-src 'self'`. Das Inline-Skript für das Theme in `resources/views/app.html:6-15` braucht eine Nonce oder `'unsafe-inline'`.
     - HSTS `max-age=31536000; includeSubDomains` und `upgrade-insecure-requests` nur bei HTTPS. Die App setzt beides selbst, wie die Quelle.
   - **Fertig wenn:** Tests prüfen die Header auf einer normalen Seite und `no-referrer` auf den Token-Seiten.
+  - **Erledigt:** globale Middleware `security_headers`, Token-Seiten über `no_referrer` an der Route. Das Theme-Skript läuft mit `'unsafe-inline'` wie in der Quelle. Im `local`-Environment fehlt die CSP, weil der Vite-Dev-Server die Skripte von einem anderen Origin liefert.
 
-- [ ] **39 · Konfiguration beim Start prüfen (M)**
+- [x] **39 · Konfiguration beim Start prüfen (M)**
   - **Quelle:** `Q:backend/src/platform/settings.ts:29-150,320-362`.
   - **Soll:** Start verweigern mit Nennung der Variable bei:
     - Mail-Versand aktiv ohne API-Schlüssel oder Absender,
@@ -380,26 +381,31 @@ Entschieden (E5): wie die Quelle, alle drei Punkte. Die Kommentare im Ziel („t
     - öffentlicher Adresse ohne HTTPS außerhalb von localhost.
   - Dazu eine Zusammenfassung ohne Geheimnisse im Log (inklusive Mollie-Modus live/test) und Warnungen bei HTTPS-Betrieb mit `MAIL_MAILER=log` oder Generator-Dummy-Modus.
   - **Ziel:** `src/config/services.rs` (alles `Option`), `src/app.rs`. Den passenden Start-Hook in der Framework-Doku suchen.
+  - **Erledigt:** `booted`-Hook, nur bei `APP_ENV=production`; lokal, in der CI und in Tests fehlen Mollie- und fal.ai-Schlüssel absichtlich. „Mail-Versand aktiv" heißt `MAIL_MAILER` ungleich `log`.
 
-- [ ] **40 · Bereitschaftsprüfung und Container-Härtung (S)**
+- [x] **40 · Bereitschaftsprüfung und Container-Härtung (S)**
   - **Quelle:** `Q:backend/src/platform/http/health.ts` (`/api/ready` mit `SELECT 1` in 2 s, sonst 503), `Q:Dockerfile:62,85,88-89` (`HEALTHCHECK`, Nicht-Root-User).
   - **Ziel:** `/up` prüft die Datenbank nicht; `Dockerfile` hat weder `HEALTHCHECK` noch `USER`.
   - **Achtung:** Ein Nicht-Root-User braucht Schreibrechte auf das Volume aus Punkt 1.
+  - **Erledigt:** `GET /api/ready`, `USER app` (UID 10001), `HEALTHCHECK` mit dem Host aus `APP_URL`. **Joe:** vor dem Deploy `chown -R 10001:10001 /app/storage/app` in der laufenden App (`docs/deployment.md`, „Volume auf den Nicht-Root-Nutzer umstellen").
 
 - [ ] **41 · Kompression und Cache-Header für Build-Assets (S) — Erst nachweisen**
   - **Quelle:** gzip auf allen Antworten; gehashte `.js`, `.css`, `.woff2` mit `max-age=31536000, public, immutable` (`Q:backend/src/composition.ts:250-276`).
   - Zuerst an der laufenden Instanz prüfen, ob der Sliplane-Proxy bereits komprimiert (`Content-Encoding` in der Antwort).
+  - **Stand Paket 10:** Cache-Header erledigt (`cache_build_assets`; `ServeDir` des Frameworks setzt keine). Kompression offen, bis die Instanz geprüft ist.
 
-- [ ] **42 · Zeitlimits für Datenbanksitzungen (S) — Erst nachweisen**
+- [x] **42 · Zeitlimits für Datenbanksitzungen (S) — Erst nachweisen**
   - **Quelle:** `lock_timeout=10s`, `statement_timeout=30s`, Pool 20 (`Q:backend/src/platform/db/database.ts:38-50`).
+  - **Erledigt:** nachgewiesen (beide `0`), jetzt über `initialize` in `src/config/database.rs`, Pool 20 (`DB_MAX_CONNECTIONS` überschreibt). Eine Datenübernahme mit längeren Statements (Paket 14) setzt ihr Limit selbst.
 
-- [ ] **43 · Skeleton-Reste entfernen (S)**
+- [x] **43 · Skeleton-Reste entfernen (S)**
   - `example_middleware` (`src/app.rs:39`, `src/http/middleware/mod.rs`), `inspire` (`src/console/mod.rs:10`, `src/console/inspire.rs`), `ExampleEvent` und sein Listener, `example-channel` (`src/routes/channels.rs`).
   - `/api/version` (`src/routes/api.rs:7`), CORS für alle Origins (`src/config/cors.rs`), Fortschrittsbalken-Farbe `#F53003` (`resources/js/app.ts:8`).
   - `APP_NAME=Laravel` in `.env.example` (die Mail-Vorlagen drucken den Namen), `README.md` des Skeletons.
   - Ungenutzte Texte `pwaUpdate.*`, `pwaInstall.*` und `royalDog.*` in `resources/js/i18n/locales/` (Punkte 11 und 15 entfallen).
+  - **Erledigt:** CORS antwortet auf keinem Pfad mehr. Der ungenutzte `Sentry`-Abschnitt in `src/config/services.rs` ist mit entfernt (zu 44).
 
-- [ ] **44 · `docs/deployment.md` aktualisieren (S)**
+- [x] **44 · `docs/deployment.md` aktualisieren (S)**
   - Der Scheduler-Abschnitt nennt nur den Zahlungsabgleich; er führt auch die ganze Produktion aus (`src/console/mod.rs:18-22`).
   - `PRODUCTION_SPOD_WEBHOOK_SECRET` und `PRODUCTION_SPOD_WEBHOOK_BASE_URL` fehlen im Env-Block.
   - `OPERATIONS_ALERT_EMAIL` ist nur für Magic-Coin-Mails beschrieben.

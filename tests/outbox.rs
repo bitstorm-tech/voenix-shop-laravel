@@ -62,7 +62,9 @@ async fn a_committed_mail_goes_out_on_the_next_run_and_only_once(_app: Applicati
     mail.assert_sent_where::<Message>(|sent| {
         sent.has_to(&order.email)
             && sent.subject() == format!("Bestellbestätigung #{}", order.id)
-            && sent.html().is_some_and(|html| html.contains(&format!("/order/{}", order.access_token)))
+            && sent
+                .html()
+                .is_some_and(|html| html.contains(&format!("/order/{}", order.access_token)))
     });
     let sent = only_mail().await?;
     assert!(sent.sent_at.is_some());

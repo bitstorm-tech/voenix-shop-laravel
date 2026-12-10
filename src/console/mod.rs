@@ -1,5 +1,3 @@
-mod inspire;
-
 use laravel::prelude::*;
 use laravel::schedule::{self, Schedule};
 
@@ -7,7 +5,6 @@ use crate::support::{operations, outbox, production, spod};
 
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule) {
-    schedule.command("inspire").hourly();
     // Repairs payments whose webhook never arrived, then records and mails what stands still...
     schedule
         .call(operations::scan)
