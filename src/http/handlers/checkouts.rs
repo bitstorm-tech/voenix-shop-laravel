@@ -7,9 +7,8 @@ use laravel::prelude::*;
 use laravel::validation::ValidRequest;
 use serde_json::json;
 
-use crate::http::handlers::countries::Destination;
-use crate::http::handlers::{carts, order_confirmations};
-use crate::models::{Country, PostalAddress, User};
+use crate::http::handlers::{carts, countries, order_confirmations};
+use crate::models::{PostalAddress, User};
 use crate::support::cart;
 use crate::support::checkout::{self, CheckoutAddress, CheckoutInput, Outcome};
 use crate::support::guest::GuestToken;
@@ -23,13 +22,7 @@ pub async fn create(auth: Auth<User>, request: Request) -> laravel::Result<Respo
     if cart.items.is_empty() {
         return Ok(redirect!(carts::show).into_response());
     }
-    let countries: Vec<Destination> = Country::query()
-        .order_by(Country::code)
-        .get()
-        .await?
-        .into_iter()
-        .map(Destination::from)
-        .collect();
+    let countries = countries::for_address_form().await;
     let profile = user.map(|user| {
         json!({
             "email": user.email,

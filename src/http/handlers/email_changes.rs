@@ -5,9 +5,11 @@ use laravel::mail;
 use laravel::model::update;
 use laravel::prelude::*;
 use laravel::url;
+use laravel::validation::invalid;
 
 use crate::mail::{EmailChangeConfirmation, EmailChangeNotice};
 use crate::models::User;
+use crate::support::logging::error_details;
 
 #[laravel::input]
 #[validate(authenticated, form = "email")]
@@ -47,17 +49,27 @@ pub async fn store(
         [("user", user.id.to_string()), ("email", form.new_email.clone())],
     )?;
 
-    mail::to(form.new_email.as_str())
+    if let Err(error) = mail::to(form.new_email.as_str())
         .queue(EmailChangeConfirmation {
             new_email: form.new_email.clone(),
             url,
         })
-        .await?;
-    mail::to(&user)
+        .await
+    {
+        tracing::error!(
+            error = error_details(&error),
+            "Could not queue email change confirmation"
+        );
+        invalid!(new_email => "profile.changeEmail.errors.mailDeliveryFailed");
+    }
+    if let Err(error) = mail::to(&user)
         .queue(EmailChangeNotice {
             new_email: form.new_email,
         })
-        .await?;
+        .await
+    {
+        tracing::error!(error = error_details(&error), "Could not queue email change notice");
+    }
 
     Ok(Redirect::back().with("status", "profile.changeEmail.success"))
 }

@@ -3,6 +3,7 @@ import { Form, useForm } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AddressForm from '@/components/shop/AddressForm.vue';
+import ShippingCountriesAlert from '@/components/shop/ShippingCountriesAlert.vue';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -10,6 +11,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PasswordInput } from '@/components/ui/password-input';
+import { useShippingCountries } from '@/composables/useShippingCountries';
 import { translateMessage } from '@/i18n';
 import ShopLayout from '@/layouts/ShopLayout.vue';
 import { type Address, addressFrom } from '@/types/address';
@@ -27,11 +29,12 @@ const props = defineProps<{
         billing_address: StoredAddress;
         has_separate_billing_address: boolean;
     };
-    countries: ShippingCountry[];
+    countries: ShippingCountry[] | null;
     status: string | null;
 }>();
 
 const { t } = useI18n();
+const { countries, failed, loading, retry } = useShippingCountries(() => props.countries);
 
 const addresses = useForm({
     shipping_address: addressFrom(props.profile.shipping_address),
@@ -40,9 +43,10 @@ const addresses = useForm({
 });
 
 /** Without a shippable list there is no shipping country to save, so the form stays blocked. */
-const countriesUnavailable = computed(() => props.countries.length === 0);
+const countriesUnavailable = computed(() => countries.value.length === 0);
 
 function handleSaveAddresses() {
+    if (countriesUnavailable.value) return;
     addresses
         .transform((data) => ({
             ...data,
@@ -109,9 +113,12 @@ function formatDate(dateString: string) {
                     />
                 </div>
 
-                <Alert v-if="countriesUnavailable" variant="destructive">
-                    {{ t('profile.countriesUnavailable') }}
-                </Alert>
+                <ShippingCountriesAlert
+                    v-if="countriesUnavailable"
+                    :failed="failed"
+                    :loading="loading"
+                    @retry="retry"
+                />
 
                 <Alert v-if="addresses.hasErrors" variant="destructive">
                     <ul class="list-disc space-y-1 pl-4">

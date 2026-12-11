@@ -1,6 +1,9 @@
 import '../css/app.css';
 import { createInertiaApp, router } from '@inertiajs/vue3';
 import i18n from './i18n';
+import { watchShopNavigation } from './stores/shop/navigation';
+
+if (typeof window !== 'undefined') watchShopNavigation();
 
 void createInertiaApp({
     serverHead: true,

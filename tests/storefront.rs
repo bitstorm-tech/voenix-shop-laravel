@@ -219,3 +219,44 @@ async fn the_seeded_shop_has_priced_mugs_and_styles(app: Application) {
         .has_count("prompts", 3)
         .equals("prompts.0.price", 499);
 }
+
+fn without_debug_pages() -> Application {
+    app::testing::configure().with_env("APP_DEBUG", "false").create()
+}
+
+#[laravel::test(app = without_debug_pages)]
+async fn failed_shop_reads_are_distinct_from_empty_lists(app: Application) -> laravel::Result<()> {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    for (path, table, list) in [
+        ("/products", "mugs", "articles"),
+        ("/wizard", "mugs", "articles"),
+        ("/wizard", "prompts", "prompts"),
+        ("/orders", "orders", "orders"),
+    ] {
+        let unavailable = Arc::new(AtomicBool::new(true));
+        let fail = unavailable.clone();
+        let source = format!("from \"{table}\"");
+        laravel::db::default_connection()?.before_executing(move |query| {
+            if query.sql.contains(&source) && fail.load(Ordering::Relaxed) {
+                return Err(laravel::Error::msg("Shop read unavailable"));
+            }
+            Ok(())
+        });
+        let first = app.get(path).await;
+        let error = first.assert_internal_server_error().assert_inertia();
+        error.component("Error").equals("error.status", 500);
+        app.get(path)
+            .header("x-inertia", "true")
+            .header("x-inertia-version", &error.page().version)
+            .await
+            .assert_internal_server_error()
+            .assert_header("x-inertia", "true")
+            .assert_inertia()
+            .component("Error");
+        unavailable.store(false, Ordering::Relaxed);
+        app.get(path).await.assert_ok().assert_inertia().has_count(list, 0);
+    }
+    Ok(())
+}

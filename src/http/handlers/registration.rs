@@ -44,7 +44,9 @@ pub async fn store(
     .await?;
 
     auth.login(&user).await?;
-    email_confirmations::send(&verification, &user).await?;
+    if !email_confirmations::send(&verification, &user).await? {
+        return Ok(redirect!(email_confirmations::show).with("status", "auth.register.errors.mailDeliveryFailed"));
+    }
 
     Ok(redirect!(email_confirmations::show))
 }

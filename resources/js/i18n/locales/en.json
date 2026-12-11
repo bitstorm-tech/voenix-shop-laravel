@@ -157,11 +157,11 @@
         "confirmEmail": {
             "pending": {
                 "title": "Check your inbox",
-                "message": "We sent a confirmation link to {email}. Open it while signed in to activate your account. Until then you cannot order with your account.",
+                "message": "Open the confirmation link for {email} while signed in to start ordering with your account. If the email does not arrive, request another link.",
                 "resend": "Resend confirmation email",
                 "logout": "Sign out"
             },
-            "resent": "We sent you a new confirmation email.",
+            "resent": "A new confirmation email is queued for delivery.",
             "resendFailed": "The link could not be sent just now. Please try again in a minute.",
             "invalidLink": "This link is invalid or has expired. Request a new one.",
             "success": {
@@ -201,7 +201,6 @@
         "saveAddresses": "Save Addresses",
         "savingAddresses": "Saving...",
         "addressesSaved": "Addresses saved.",
-        "countriesUnavailable": "Countries could not be loaded. Address saving is paused until the list is available.",
         "errors": {
             "saveAddresses": "Addresses could not be saved. Please try again."
         },
@@ -213,7 +212,7 @@
             "currentPassword": "Current Password",
             "submit": "Change Email",
             "submitting": "Sending...",
-            "success": "A confirmation link has been sent to your new email address.",
+            "success": "The confirmation link is queued for delivery. Your current email address stays valid until you confirm the change. If the email does not arrive, request the change again.",
             "errors": {
                 "generic": "Email address could not be changed. Please try again.",
                 "wrongPassword": "The current password is not correct.",
@@ -861,7 +860,8 @@
                 "totalExhausted": "This Promotion Code has reached its usage limit.",
                 "perUserExhausted": "You have already used this Promotion Code the maximum number of times.",
                 "loginRequired": "Log in or register to use this customer-limited Promotion Code."
-            }
+            },
+            "noCountries": "No shipping destinations are currently available."
         },
         "termsLabel": "I accept the {link}",
         "termsLinkText": "Terms and Conditions",
@@ -1189,7 +1189,9 @@
         "not-found": "Page Not Found"
     },
     "errorPage": {
-        "title": "Something went wrong"
+        "title": "Something went wrong",
+        "readFailed": "The page could not be loaded. Please try again.",
+        "retry": "Try again"
     },
     "notFound": {
         "title": "Page Not Found",

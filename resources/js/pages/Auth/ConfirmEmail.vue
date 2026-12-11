@@ -45,18 +45,18 @@ function failed() {
                 :message="t('auth.confirmEmail.pending.message', { email })"
             />
 
+            <Alert v-if="resendFailed" variant="destructive" class="mt-6">
+                {{ t('auth.confirmEmail.resendFailed') }}
+            </Alert>
             <Alert
-                v-if="status === 'auth.confirmEmail.resent'"
+                v-else-if="status === 'auth.confirmEmail.resent'"
                 variant="info"
                 class="mt-6 border-success/20 bg-success-surface text-success"
             >
                 {{ t('auth.confirmEmail.resent') }}
             </Alert>
-            <Alert v-else-if="status === 'auth.confirmEmail.invalidLink'" variant="destructive" class="mt-6">
-                {{ t('auth.confirmEmail.invalidLink') }}
-            </Alert>
-            <Alert v-if="resendFailed" variant="destructive" class="mt-6">
-                {{ t('auth.confirmEmail.resendFailed') }}
+            <Alert v-else-if="status" variant="destructive" class="mt-6">
+                {{ t(status) }}
             </Alert>
 
             <Form
@@ -66,6 +66,7 @@ function failed() {
                 class="mt-6"
                 :on-start="() => (resendFailed = false)"
                 :on-http-exception="failed"
+                :on-network-error="failed"
             >
                 <Button type="submit" size="lg" class="w-full" :disabled="processing">
                     {{ t('auth.confirmEmail.pending.resend') }}

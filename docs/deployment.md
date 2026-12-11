@@ -334,6 +334,10 @@ Ohne Worker bleiben Mails und ein gestarteter SPOD-Katalog-Sync in der Queue lie
 
 Ein Deploy startet auch den Worker neu, damit er den neuen Code ausführt. Ein laufender Sync wird dabei abgebrochen; nach spätestens fünf Minuten zeigt der Admin ihn als gestoppt, und er lässt sich neu starten. Deploys also nicht mitten in einen Sync legen.
 
+**Kontomails prüfen.** Bei Registrierung und E-Mail-Wechsel bestätigt der Shop nur, dass der Versand vorgemerkt ist. Scheitert schon das Einreihen, steht der Fehler im App-Log. Der Nutzer kann die Bestätigung unter `/verify-email` oder die Adressänderung unter `/profile` erneut anfordern. Die bisherige E-Mail-Adresse bleibt bis zur Bestätigung gültig.
+
+Endgültige Ablehnungen nach dem Einreihen meldet der Worker. Mit `./voenix-shop queue:failed` die Einträge in `failed_jobs` kontrollieren und neue Fehler im Worker-Log überwachen. Die Operations-Befunde der Bestellmail-Outbox decken diese Queue nicht ab. Bei abgelaufenen oder ersetzten Links nach Behebung der Ursache einen neuen Link anfordern.
+
 ### Scheduler
 
 Ohne Scheduler bleiben bezahlte Bestellungen liegen: keine Produktion, keine Bestell- und Versandmails. Er führt aus (`src/console/mod.rs`):

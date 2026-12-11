@@ -2,6 +2,7 @@ use laravel::prelude::*;
 use serde::Serialize;
 
 use crate::models::Country;
+use crate::support::logging::error_details;
 
 /// A country as the storefront sees it: no id, and the dial code its address form needs.
 #[derive(Serialize)]
@@ -26,7 +27,21 @@ impl From<Country> for Destination {
 }
 
 pub async fn index() -> laravel::Result<Json<Vec<Destination>>> {
-    let countries = Country::query().order_by(Country::code).get().await?;
+    Ok(Json(destinations().await?))
+}
 
-    Ok(Json(countries.into_iter().map(Destination::from).collect()))
+/// A failed lookup must leave the address form usable. An empty list means no routes are open.
+pub async fn for_address_form() -> Option<Vec<Destination>> {
+    match destinations().await {
+        Ok(countries) => Some(countries),
+        Err(error) => {
+            tracing::warn!(error = error_details(&error), "Could not load shipping countries");
+            None
+        }
+    }
+}
+
+pub async fn destinations() -> laravel::Result<Vec<Destination>> {
+    let countries = Country::query().order_by(Country::code).get().await?;
+    Ok(countries.into_iter().map(Destination::from).collect())
 }

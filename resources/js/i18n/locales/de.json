@@ -157,11 +157,11 @@
         "confirmEmail": {
             "pending": {
                 "title": "Prüfe dein Postfach",
-                "message": "Wir haben dir einen Bestätigungslink an {email} gesendet. Öffne ihn, während du angemeldet bist, um dein Konto zu aktivieren. Vorher kannst du mit deinem Konto nicht bestellen.",
+                "message": "Öffne den Bestätigungslink für {email}, während du angemeldet bist. Erst danach kannst du mit deinem Konto bestellen. Falls keine E-Mail ankommt, fordere den Link erneut an.",
                 "resend": "Bestätigungs-E-Mail erneut senden",
                 "logout": "Abmelden"
             },
-            "resent": "Wir haben dir eine neue Bestätigungs-E-Mail gesendet.",
+            "resent": "Eine neue Bestätigungs-E-Mail ist für den Versand vorgemerkt.",
             "resendFailed": "Der Link konnte gerade nicht gesendet werden. Bitte versuche es in einer Minute erneut.",
             "invalidLink": "Der Link ist abgelaufen oder ungültig. Fordere einen neuen an.",
             "success": {
@@ -201,7 +201,6 @@
         "saveAddresses": "Adressen speichern",
         "savingAddresses": "Wird gespeichert...",
         "addressesSaved": "Adressen gespeichert.",
-        "countriesUnavailable": "Die Länder konnten nicht geladen werden. Das Speichern der Adressen ist pausiert, bis die Liste verfügbar ist.",
         "errors": {
             "saveAddresses": "Adressen konnten nicht gespeichert werden. Bitte versuche es erneut."
         },
@@ -213,7 +212,7 @@
             "currentPassword": "Aktuelles Passwort",
             "submit": "E-Mail ändern",
             "submitting": "Wird gesendet...",
-            "success": "Bestätigungslink wurde an deine neue E-Mail-Adresse gesendet.",
+            "success": "Der Bestätigungslink ist für den Versand vorgemerkt. Bis zur Bestätigung gilt deine bisherige Adresse. Kommt keine E-Mail an, fordere die Änderung erneut an.",
             "errors": {
                 "generic": "E-Mail-Adresse konnte nicht geändert werden. Bitte versuche es erneut.",
                 "wrongPassword": "Das aktuelle Passwort ist nicht korrekt.",
@@ -861,7 +860,8 @@
                 "totalExhausted": "Dieser Aktionscode hat sein Nutzungslimit erreicht.",
                 "perUserExhausted": "Du hast diesen Aktionscode bereits so oft wie möglich verwendet.",
                 "loginRequired": "Melde dich an oder registriere dich, um diesen kundenbegrenzten Aktionscode zu verwenden."
-            }
+            },
+            "noCountries": "Derzeit sind keine Versandländer hinterlegt."
         },
         "termsLabel": "Ich akzeptiere die {link}",
         "termsLinkText": "Allgemeinen Geschäftsbedingungen",
@@ -1189,7 +1189,9 @@
         "not-found": "Seite nicht gefunden"
     },
     "errorPage": {
-        "title": "Etwas ist schiefgelaufen"
+        "title": "Etwas ist schiefgelaufen",
+        "readFailed": "Die Seite konnte nicht geladen werden. Bitte versuche es erneut.",
+        "retry": "Erneut laden"
     },
     "notFound": {
         "title": "Seite nicht gefunden",

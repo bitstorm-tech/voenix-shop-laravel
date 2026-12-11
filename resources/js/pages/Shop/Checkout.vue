@@ -1,19 +1,22 @@
 <script setup lang="ts">
-import { Link, useForm } from '@inertiajs/vue3';
-import { computed, shallowRef } from 'vue';
+import { Link } from '@inertiajs/vue3';
+import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ArrowLeft, CircleCheck, CreditCard, Loader2, Tag } from 'lucide-vue-next';
 import AddressForm from '@/components/shop/AddressForm.vue';
+import ShippingCountriesAlert from '@/components/shop/ShippingCountriesAlert.vue';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
+import { useShippingCountries } from '@/composables/useShippingCountries';
 import { useToast } from '@/composables/useToast';
 import ShopLayout from '@/layouts/ShopLayout.vue';
 import { calculateCartTotals } from '@/lib/cartTotals';
 import { checkoutErrorKey } from '@/lib/checkoutErrors';
 import { formatPrice } from '@/lib/formatPrice';
+import { useCheckoutForm } from '@/stores/shop/checkout';
 import { type Address, addressFrom } from '@/types/address';
 import type { ShippingCountry } from '@/types/country';
 import type { CartView } from '@/types/shop';
@@ -24,7 +27,7 @@ type StoredAddress = Partial<Record<keyof Address, string | null>> | null;
 
 const props = defineProps<{
     cart: CartView;
-    countries: ShippingCountry[];
+    countries: ShippingCountry[] | null;
     /** The signed-in customer's contact and addresses, which fill the form; `null` for a guest. */
     profile: { email: string; shipping_address: StoredAddress; billing_address: StoredAddress } | null;
 }>();
@@ -34,26 +37,31 @@ const SHIPPING_PHONE_FIELD = 'shipping_address.phone';
 const BILLING_COUNTRY_PATTERN = /^[A-Z]{2}$/;
 
 const { t } = useI18n();
+const { countries, failed, loading, retry } = useShippingCountries(() => props.countries);
 const { toast } = useToast();
 
-/** A stored country the shop no longer ships to falls back to Germany, or the first destination. */
-function shippableCountry(code: string): string {
-    const normalized = code.trim().toUpperCase();
-    if (props.countries.some((country) => country.code === normalized)) {
-        return normalized;
-    }
-    return props.countries.find((country) => country.code === 'DE')?.code ?? props.countries[0]?.code ?? '';
-}
-
 const shippingAddress = addressFrom(props.profile?.shipping_address ?? null);
-const form = useForm({
-    shipping_address: { ...shippingAddress, country: shippableCountry(shippingAddress.country) },
+shippingAddress.country = shippingAddress.country.trim().toUpperCase();
+const form = useCheckoutForm(props.cart.id, props.profile?.email ?? null, {
+    shipping_address: shippingAddress,
     email: props.profile?.email ?? '',
     same_as_shipping: props.profile?.billing_address == null,
     billing_address: addressFrom(props.profile?.billing_address ?? null),
     remember_shipping_address: false,
     remember_billing_address: false,
 });
+watch(
+    countries,
+    (options) => {
+        if (options.some((country) => country.code === form.shipping_address.country)) {
+            form.clearErrors(SHIPPING_COUNTRY_FIELD as never);
+        } else if (!form.shipping_address.country && options.length) {
+            form.shipping_address.country = options.find((country) => country.code === 'DE')?.code ?? options[0].code;
+        }
+    },
+    { immediate: true },
+);
+
 const errors = computed(() => form.errors as Record<string, string | undefined>);
 
 const termsAccepted = shallowRef(false);
@@ -70,7 +78,7 @@ const isPhoneRequired = computed(() => props.cart.items.some((item) => item.arti
 const isPhoneMissing = computed(() => isPhoneRequired.value && form.shipping_address.phone.trim() === '');
 
 const selectedShippingCountry = computed(
-    () => props.countries.find((country) => country.code === form.shipping_address.country) ?? null,
+    () => countries.value.find((country) => country.code === form.shipping_address.country) ?? null,
 );
 
 function isAddressComplete(address: Address) {
@@ -102,11 +110,15 @@ const hasBillingCountryShape = computed(
     () => form.same_as_shipping || BILLING_COUNTRY_PATTERN.test(form.billing_address.country),
 );
 
-const areCountriesUnavailable = computed(() => props.countries.length === 0);
-const isSubmitDisabled = computed(() => form.processing || isRedirecting.value || areCountriesUnavailable.value);
+const hasUnavailableItem = computed(() => props.cart.items.some((item) => !item.available));
+const isSubmitDisabled = computed(
+    () => form.processing || isRedirecting.value || !selectedShippingCountry.value || hasUnavailableItem.value,
+);
 
 const shippingCountryError = computed(() =>
-    errors.value[SHIPPING_COUNTRY_FIELD] ? t('checkout.errors.shippingCountryUnavailable') : null,
+    errors.value[SHIPPING_COUNTRY_FIELD] || (countries.value.length > 0 && !selectedShippingCountry.value)
+        ? t('checkout.errors.shippingCountryUnavailable')
+        : null,
 );
 
 /** Whoever says it first, the browser after an attempt or the server, both mean the same thing. */
@@ -220,9 +232,12 @@ function handleSubmit() {
                 <Card class="bg-muted/30 p-6">
                     <h2 class="font-heading text-lg font-semibold">{{ t('checkout.shippingAddress') }}</h2>
                     <div class="mt-4 space-y-4">
-                        <Alert v-if="areCountriesUnavailable" variant="destructive">
-                            {{ t('checkout.errors.countriesUnavailable') }}
-                        </Alert>
+                        <ShippingCountriesAlert
+                            v-if="!countries.length"
+                            :failed="failed"
+                            :loading="loading"
+                            @retry="retry"
+                        />
                         <AddressForm
                             :model-value="form.shipping_address"
                             id-prefix="shipping"
@@ -358,6 +373,9 @@ function handleSubmit() {
                         </Label>
                     </div>
 
+                    <Alert v-if="hasUnavailableItem" variant="destructive" class="mt-4">
+                        {{ t('checkout.errors.itemUnavailable') }}
+                    </Alert>
                     <!-- PAYMENT_NOT_STARTED leaves the cart in place, so trying again is the offer. -->
                     <Alert
                         v-if="submitError"

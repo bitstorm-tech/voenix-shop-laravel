@@ -2,9 +2,12 @@ use laravel::inertia::{self, Page, props};
 
 use crate::support::storefront;
 
-pub async fn show() -> laravel::Result<Page> {
-    let articles = storefront::articles().await?;
-    let prompts = storefront::prompts().await?;
-
-    Ok(inertia::render("Shop/Wizard", props! { articles, prompts }))
+pub async fn show() -> Page {
+    inertia::render(
+        "Shop/Wizard",
+        props! {
+            articles => inertia::lazy(storefront::articles),
+            prompts => inertia::lazy(storefront::prompts),
+        },
+    )
 }

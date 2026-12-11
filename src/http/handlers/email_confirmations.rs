@@ -7,6 +7,7 @@ use laravel::url::InvalidSignature;
 
 use crate::mail::AccountConfirmation;
 use crate::models::User;
+use crate::support::logging::error_details;
 
 /// Asks a signed-in customer to confirm the address, or says it is done.
 #[laravel::auth::page(verification_notice)]
@@ -23,8 +24,8 @@ pub async fn store(
     Authenticated(user): Authenticated<User>,
     verification: EmailVerification<User>,
 ) -> laravel::Result<Redirect> {
-    if !user.has_verified_email() {
-        send(&verification, &user).await?;
+    if !user.has_verified_email() && !send(&verification, &user).await? {
+        return Ok(Redirect::back().with("status", "auth.confirmEmail.resendFailed"));
     }
 
     Ok(Redirect::back().with("status", "auth.confirmEmail.resent"))
@@ -44,8 +45,11 @@ pub async fn update(verification: EmailVerification<User>) -> laravel::Result<Re
     Ok(Redirect::intended(show, ()))
 }
 
-pub async fn send(verification: &EmailVerification<User>, user: &User) -> laravel::Result<()> {
+pub async fn send(verification: &EmailVerification<User>, user: &User) -> laravel::Result<bool> {
     let url = verification.url(user)?;
-
-    mail::to(user).queue(AccountConfirmation { url }).await
+    if let Err(error) = mail::to(user).queue(AccountConfirmation { url }).await {
+        tracing::error!(error = error_details(&error), "Could not queue account confirmation");
+        return Ok(false);
+    }
+    Ok(true)
 }

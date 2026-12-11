@@ -5,8 +5,10 @@ import { useI18n } from 'vue-i18n';
 import ShopFooter from '@/components/shop/Footer.vue';
 import ShopHeader from '@/components/shop/Header.vue';
 import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import { Toaster } from '@/components/ui/toast';
 import { useLocaleSync } from '@/stores/shared/locale';
+import { failedRead, restoringCart, retryRead } from '@/stores/shop/navigation';
 
 const { t, te, locale } = useI18n();
 const page = usePage();
@@ -72,7 +74,13 @@ watchEffect(() => {
             <Alert v-if="page.flash.remember_address_failed === true" variant="warning" class="mb-4">
                 {{ t('checkout.errors.rememberAddressFailed') }}
             </Alert>
-            <slot />
+            <Alert v-if="failedRead" variant="destructive" class="sticky top-2 z-50 mb-4 bg-background shadow-md">
+                <p>{{ t('errorPage.readFailed') }}</p>
+                <Button type="button" variant="outline" size="sm" class="mt-2" @click="retryRead(failedRead)">
+                    {{ t('errorPage.retry') }}
+                </Button>
+            </Alert>
+            <slot v-if="!restoringCart" />
         </main>
 
         <ShopFooter v-if="shouldRenderFooter" />

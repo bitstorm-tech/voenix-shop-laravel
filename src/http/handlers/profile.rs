@@ -4,8 +4,8 @@ use laravel::inertia::{self, Page, props};
 use laravel::model::update;
 use laravel::prelude::*;
 
-use crate::http::handlers::countries::Destination;
-use crate::models::{Country, PostalAddress, User};
+use crate::http::handlers::countries;
+use crate::models::{PostalAddress, User};
 
 #[laravel::input]
 #[validate(authenticated, form = "addresses")]
@@ -16,13 +16,7 @@ pub struct Profile {
 }
 
 pub async fn edit(Authenticated(user): Authenticated<User>) -> laravel::Result<Page> {
-    let countries: Vec<Destination> = Country::query()
-        .order_by(Country::code)
-        .get()
-        .await?
-        .into_iter()
-        .map(Destination::from)
-        .collect();
+    let countries = countries::for_address_form().await;
 
     head::merge(Head::new().title("Mein Profil"));
 

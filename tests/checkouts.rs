@@ -627,3 +627,61 @@ async fn only_selected_addresses_replace_the_customers_saved_addresses(app: Appl
 
     Ok(())
 }
+
+#[laravel::test]
+async fn a_country_read_failure_leaves_checkout_and_profile_editable(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("local")?;
+    let customer = customer_with_cart(&app, &mug_on_sale(1990).await?).await?;
+    let attempts = std::sync::atomic::AtomicUsize::new(0);
+    db::default_connection()?.before_executing(move |query| {
+        if query.sql.contains("from \"countries\"") && attempts.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 2 {
+            return Err(laravel::Error::msg("Country list unavailable"));
+        }
+        Ok(())
+    });
+    for path in ["/checkout", "/profile"] {
+        app.get(path)
+            .acting_as(&customer)
+            .await
+            .assert_inertia()
+            .equals("countries", json!(null));
+    }
+    app.get("/api/countries").await.assert_ok().assert_json_count(8);
+    Ok(())
+}
+
+#[laravel::test(app = app_with_mollie)]
+async fn checkout_requires_a_destination_and_recovers_when_one_returns(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("local")?;
+    let http = client::fake().prevent_stray_requests().with(
+        "api.mollie.com/v2/payments",
+        mollie_payment("tr_recovered", "open", "24.80"),
+    );
+    let customer = customer_with_cart(&app, &mug_on_sale(1990).await?).await?;
+    Country::query().delete().await?;
+    for path in ["/checkout", "/profile"] {
+        app.get(path)
+            .acting_as(&customer)
+            .await
+            .assert_inertia()
+            .has_count("countries", 0);
+    }
+    app.get("/api/countries").await.assert_ok().assert_json_count(0);
+    app.post("/checkout")
+        .acting_as(&customer)
+        .json(checkout_body())
+        .await
+        .assert_invalid(&["shipping_address.country"]);
+    app.assert_database_count("orders", 0).await;
+    http.assert_nothing_sent();
+
+    create!(Country::factory() { name: "Germany", code: "DE" }).await?;
+    app.get("/api/countries").await.assert_ok().assert_json_count(1);
+    app.post("/checkout")
+        .acting_as(&customer)
+        .json(checkout_body())
+        .await
+        .assert_redirect_to("https://www.mollie.com/checkout/tr_recovered");
+    app.assert_database_count("orders", 1).await;
+    Ok(())
+}
