@@ -70,8 +70,12 @@ async fn a_customer_out_of_coins_asks_for_more(app: Application) -> laravel::Res
     assert_eq!(request.user_id, customer.id);
     assert_eq!(request.status, MagicCoinRequestStatus::Pending);
     let alerts = outbox(MailKind::MagicCoinRequestAlert).await?;
-    assert_eq!(alerts.len(), 1);
-    assert_eq!(alerts[0].recipients, "ops@example.com,alerts@example.com");
+    let recipients: Vec<&str> = alerts.iter().map(|alert| alert.recipients.as_str()).collect();
+    assert_eq!(
+        recipients,
+        ["ops@example.com", "alerts@example.com"],
+        "one mail per address"
+    );
     let html = outbox_html(&alerts[0]);
     assert!(html.contains(&customer.email) && html.contains("/admin/magic-coin-requests"));
 

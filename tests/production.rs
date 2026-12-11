@@ -129,6 +129,50 @@ async fn a_paid_order_is_split_rendered_and_its_upload_retried(_app: Application
 }
 
 #[laravel::test]
+async fn an_unreadable_secret_fails_its_delivery_and_spares_the_next(_app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("local")?;
+    let mut deliveries = Vec::new();
+    for _ in 0..2 {
+        let supplier = Supplier::factory().create().await?;
+        let destination = create!(ProductionDestination::factory() {
+            supplier: &supplier,
+            host: "127.0.0.1",
+            port: 1,
+            timeout_seconds: 2,
+        })
+        .await?;
+        mug_order(Some(supplier.id), 1).await?;
+        deliveries.push(destination.id);
+    }
+    production::run().await?;
+    // As after an `APP_KEY` change without the old key.
+    let unreadable = deliveries[0];
+    db::query!("UPDATE production_destinations SET secret = 'unreadable' WHERE id = {unreadable}")
+        .update()
+        .await?;
+
+    production::run().await?;
+
+    let mut codes = Vec::new();
+    for destination_id in deliveries {
+        let delivery =
+            ProductionDelivery::first_where(ProductionDelivery::production_destination_id.eq(destination_id))
+                .await?
+                .expect("one delivery per destination");
+        codes.push((delivery.attempt_count, delivery.last_error_code));
+    }
+    assert_eq!(
+        codes,
+        [
+            (2, Some("DELIVERY_FAILED".to_owned())),
+            (2, Some("CONNECTION_FAILED".to_owned()))
+        ]
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_line_without_a_supplier_holds_the_whole_order(_app: Application) -> laravel::Result<()> {
     let _disk = storage::fake("local")?;
     let order = mug_order(None, 1).await?;

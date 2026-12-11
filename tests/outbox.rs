@@ -112,6 +112,68 @@ async fn a_transient_failure_retries_with_a_growing_pause_until_the_tenth(app: A
 }
 
 #[laravel::test(app = app_with_sweego)]
+async fn sweego_gets_the_customers_name_and_the_mails_campaign(_app: Application) -> laravel::Result<()> {
+    let http = client::fake().prevent_stray_requests().with("api.sweego.io/send", 200);
+    let order = paid_order().await?;
+    let id = only_mail().await?.id;
+
+    outbox::send_due().await?;
+
+    let name = format!(
+        "{} {}",
+        order.shipping_address.first_name, order.shipping_address.last_name
+    );
+    http.assert_sent(|request| {
+        let body = request.data();
+        request.has_header("Api-Key", "key")
+            && body["recipients"] == serde_json::json!([{ "email": order.email, "name": name }])
+            && body["campaign-id"] == format!("voenix-email-{id}")
+    });
+    assert!(only_mail().await?.sent_at.is_some());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_name_with_a_line_break_is_left_out(_app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let mut order = Order::factory().create().await?;
+    let mut address = order.shipping_address.clone();
+    address.first_name = "Ada\r\nBcc: eve@example.com".to_owned();
+    update!(order {
+        shipping_address: address
+    })
+    .await?;
+    db::transaction(async |_| Order::mark_paid(order.id, PaidBy::FreeOrder).await).await?;
+
+    outbox::send_due().await?;
+
+    mail.assert_sent_where::<Message>(|sent| sent.has_to(&order.email) && sent.to()[0].name().is_none());
+    assert!(only_mail().await?.sent_at.is_some());
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_sweego)]
+async fn a_redirect_from_sweego_is_a_failure(_app: Application) -> laravel::Result<()> {
+    let _http = client::fake().prevent_stray_requests().with(
+        "api.sweego.io/send",
+        client::response()
+            .status(302)
+            .header("location", "https://elsewhere.example/send"),
+    );
+    paid_order().await?;
+
+    outbox::send_due().await?;
+
+    let failed = only_mail().await?;
+    assert_eq!(failed.last_error_code.as_deref(), Some("PROVIDER_HTTP_302"));
+    assert!(failed.sent_at.is_none());
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_sweego)]
 async fn a_final_refusal_ends_the_mail_at_once(_app: Application) -> laravel::Result<()> {
     let _http = client::fake().with("api.sweego.io/send", 422);
     paid_order().await?;

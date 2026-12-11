@@ -1,6 +1,6 @@
 use laravel::crypt::Encrypted;
 use laravel::db::{self, Condition};
-use laravel::mail::{self, Mailable};
+use laravel::mail::{self, Address, Mailable};
 use laravel::model::{create, model};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
@@ -27,6 +27,8 @@ pub struct MailContent {
     pub subject: String,
     pub html: Option<String>,
     pub text: Option<String>,
+    #[serde(default)]
+    pub recipient_name: Option<String>,
 }
 
 /// One mail in the outbox. It is open until it is sent or has failed permanently; see
@@ -35,7 +37,7 @@ pub struct MailContent {
 pub struct OutboxMail {
     pub id: i64,
     pub kind: MailKind,
-    /// Comma-separated addresses.
+    /// One address; the name is in `content`.
     pub recipients: String,
     pub order_id: Option<i64>,
     #[serde(skip)]
@@ -50,27 +52,35 @@ pub struct OutboxMail {
 }
 
 impl OutboxMail {
-    /// Renders the mail and stores it in the caller's transaction, so a rollback discards it together
-    /// with the change it reports. `order_id` lists the mail in that order's timeline.
+    /// Renders the mail and stores one copy per recipient in the caller's transaction, so a rollback
+    /// discards them together with the change they report, and one refused address holds up no
+    /// other. `order_id` lists the mail in that order's timeline.
     pub async fn enqueue(
         kind: MailKind,
-        recipients: &[impl AsRef<str>],
+        recipients: impl IntoIterator<Item = impl Into<Address>>,
         order_id: Option<i64>,
         mailable: impl Mailable,
     ) -> laravel::Result<()> {
         let email = mail::render(mailable)?;
-        let recipients: Vec<&str> = recipients.iter().map(AsRef::as_ref).collect();
-        create!(OutboxMail {
-            kind,
-            recipients: recipients.join(","),
-            order_id,
-            content: (MailContent {
-                subject: email.subject().to_owned(),
-                html: email.html().map(str::to_owned),
-                text: email.text().map(str::to_owned),
-            }),
-        })
-        .await?;
+        for recipient in recipients {
+            let recipient = recipient.into();
+            create!(OutboxMail {
+                kind,
+                recipients: recipient.email(),
+                order_id,
+                content: (MailContent {
+                    subject: email.subject().to_owned(),
+                    html: email.html().map(str::to_owned),
+                    text: email.text().map(str::to_owned),
+                    // The mailer refuses a name with a line break, and the mail matters more than the name.
+                    recipient_name: recipient
+                        .name()
+                        .filter(|name| !name.chars().any(char::is_control))
+                        .map(str::to_owned),
+                }),
+            })
+            .await?;
+        }
 
         Ok(())
     }

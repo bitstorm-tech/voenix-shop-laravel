@@ -149,7 +149,13 @@ impl Order {
             .await?;
         OutboxMail::enqueue(
             MailKind::OrderConfirmation,
-            &[order.email.as_str()],
+            [(
+                order.email.as_str(),
+                format!(
+                    "{} {}",
+                    order.shipping_address.first_name, order.shipping_address.last_name
+                ),
+            )],
             Some(id),
             OrderConfirmation::new(&order, &items)?,
         )

@@ -5,6 +5,7 @@ use crate::mail::ProducerPdfNotification;
 use crate::models::{
     MailKind, Order, OutboxMail, ProductionDelivery, ProductionDestination, ProductionJob, ProductionJobItem,
 };
+use crate::support::logging::error_details;
 
 /// Pushes every generated artifact to its destinations, one attempt per open delivery and scan.
 /// `delivered_at` is set only after the server accepted the file, and the producer's mail is
@@ -23,7 +24,15 @@ pub async fn run() -> laravel::Result<()> {
         if job.generated_at.is_none() || !delivery.start_attempt().await? {
             continue;
         }
-        if let Err(code) = deliver(&delivery, job).await? {
+        let outcome = deliver(&delivery, job).await.unwrap_or_else(|error| {
+            tracing::error!(
+                delivery_id = delivery.id,
+                error = error_details(&error),
+                "Production delivery failed unexpectedly"
+            );
+            Err("DELIVERY_FAILED")
+        });
+        if let Err(code) = outcome {
             if delivery.last_error_code.as_deref() != Some(code) {
                 tracing::warn!(delivery_id = delivery.id, code, "Production delivery failed");
             }
@@ -83,7 +92,10 @@ async fn deliver(delivery: &ProductionDelivery, job: &ProductionJob) -> laravel:
 
         OutboxMail::enqueue(
             MailKind::ProducerPdfNotification,
-            &[email],
+            [(
+                email,
+                destination.notification_name.as_deref().unwrap_or(&destination.label),
+            )],
             Some(order.id),
             notification,
         )

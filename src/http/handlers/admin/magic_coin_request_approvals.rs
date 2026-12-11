@@ -67,7 +67,7 @@ pub async fn notify_granted(user: &User) -> laravel::Result<()> {
 
     OutboxMail::enqueue(
         MailKind::MagicCoinsGranted,
-        &[user.email.as_str()],
+        [user.email.as_str()],
         None,
         MagicCoinsGranted { url },
     )

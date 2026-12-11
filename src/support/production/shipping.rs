@@ -110,7 +110,7 @@ pub async fn ship(job_id: i64, reporter: Reporter, shipment: &Shipment) -> larav
         };
         OutboxMail::enqueue(
             MailKind::ShippingNotification,
-            &[order.email.as_str()],
+            [(order.email.as_str(), order.shipping_address.first_name.as_str())],
             Some(order.id),
             notification,
         )

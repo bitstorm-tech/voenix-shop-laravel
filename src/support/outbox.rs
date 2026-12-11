@@ -4,12 +4,13 @@
 //! crash between the provider's acceptance and `sent_at` sends the mail again.
 
 use laravel::http::client;
-use laravel::mail::{self, Message};
+use laravel::mail::{self, Address, Message};
 use laravel::model::update;
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 
 use crate::models::{Finding, FindingKind, MailContent, OutboxMail, SubjectType};
+use crate::support::sweego::SweegoCampaign;
 
 pub const MAX_ATTEMPTS: i32 = 10;
 /// An open mail older than this is stalled, whatever its attempts say.
@@ -124,10 +125,13 @@ async fn send(outbox_mail: &OutboxMail) -> Result<(), String> {
     if let Some(text) = &content.text {
         message = message.text(text.clone());
     }
-    let recipients: Vec<&str> = outbox_mail.recipients.split(',').collect();
+    let mut recipient = Address::new(&outbox_mail.recipients);
+    if let Some(name) = &content.recipient_name {
+        recipient = recipient.with_name(name);
+    }
 
-    mail::to(recipients)
-        .send(message)
+    mail::to(recipient)
+        .send(message.with(SweegoCampaign(format!("voenix-email-{}", outbox_mail.id))))
         .await
         .map(|_| ())
         .map_err(|error| error_code(&error))

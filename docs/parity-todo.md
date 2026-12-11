@@ -161,24 +161,28 @@ Paket 1 muss vor dem Umschalten fertig sein. Die übrigen Pakete ändern Randfä
 
 ## Paket 4 · Bestellung, Mail, Produktion
 
-- [ ] **18 · Sweego-Client angleichen (S)**
+- [x] **18 · Sweego-Client angleichen (S)**
   - Der Client folgt Weiterleitungen (`src/support/sweego.rs`), und der `Api-Key` ginge mit. Mollie (`src/support/mollie.rs:21`) und fal.ai (`src/support/fal.rs:30`) schalten das mit `Policy::none()` ab. Quelle: `redirect: 'manual'` (`Q:backend/src/modules/email/delivery/sweego.ts:45`).
   - Mails gehen ohne Anzeigenamen des Empfängers und ohne `campaign-id` raus (`Q:…/sweego.ts:43`).
   - **Fertig wenn:** Ein Test prüft den gesendeten Request und dass eine 302-Antwort als Fehler zählt.
+  - **Erledigt:** Eigener Client ohne Weiterleitungen und mit 30 s Timeout wie die Quelle. Die Outbox schickt `campaign-id` `voenix-email-{id}` als Transport-Option `SweegoCampaign` mit; Mails außerhalb der Outbox (Kontomails) gehen ohne, wie in der Quelle. Der Anzeigename steht verschlüsselt im Inhalt der Outbox-Zeile: Bestellbestätigung Vor- und Nachname der Lieferadresse, Versandmail deren Vorname, Produzentenmail `notification_name`, sonst die Bezeichnung des Ziels. Einen Namen mit Steuerzeichen lässt die Outbox weg, weil das Framework die Mail sonst ablehnt. Tests in `tests/outbox.rs`: `sweego_gets_the_customers_name_and_the_mails_campaign`, `a_redirect_from_sweego_is_a_failure`, `a_name_with_a_line_break_is_left_out`. Der Fake prüft nur, dass eine 302 als Fehler zählt; dass der Client ihr nicht folgt, sichert `Policy::none()` wie bei Mollie.
 
-- [ ] **19 · Alarm-Mails je Empfänger (S) — Erst nachweisen**
+- [x] **19 · Alarm-Mails je Empfänger (S) — Erst nachweisen**
   - **Quelle:** eine Outbox-Zeile je Adresse aus `OPERATIONS_ALERT_EMAIL` (`Q:backend/src/modules/operations/worker.ts:63`, `Q:backend/src/modules/production/spod/repository.ts:89`).
   - **Ziel:** eine Zeile für alle (`src/support/operations.rs:59`, `src/support/spod.rs:657-677`). Lehnt Sweego eine Adresse ab, hängt die Mail vermutlich für alle.
   - **Fertig wenn:** Ein Test mit zwei Adressen findet zwei Outbox-Zeilen.
+  - **Erledigt:** `OutboxMail::enqueue` schreibt eine Zeile je Adresse; das gilt für alle drei Alarmarten (Betrieb, SPOD, Magic-Coin-Anfrage), die Quelle macht es bei allen dreien so. Die Spalte heißt weiter `recipients`, hält aber nur noch eine Adresse. Test: `a_customer_out_of_coins_asks_for_more` in `tests/magic_coins.rs` mit zwei Adressen.
 
-- [ ] **20 · Fehler einer SFTP-Zustellung isolieren (S)**
+- [x] **20 · Fehler einer SFTP-Zustellung isolieren (S)**
   - **Problem:** `deliver(...).await?` reicht einen unerwarteten Fehler nach oben (`src/support/production/delivery.rs:26`), etwa ein Passwort, das sich nach einem `APP_KEY`-Wechsel nicht entschlüsseln lässt. Der ganze Produktionslauf bricht ab, jede Minute erneut, und alle späteren Zustellungen warten.
   - **Quelle:** fängt den Fehler und vermerkt `DELIVERY_FAILED` (`Q:backend/src/modules/production/delivery/deliverer.ts:218-225`).
   - **Fertig wenn:** Test: Eine Zustellung mit unlesbarem Geheimnis endet als `DELIVERY_FAILED`, die nächste wird trotzdem zugestellt.
+  - **Erledigt:** Bestätigt: Der Lauf brach mit `decoding column secret` ab. Ein unerwarteter Fehler einer Zustellung wird jetzt mit `error_details` geloggt und als `DELIVERY_FAILED` vermerkt. Test `an_unreadable_secret_fails_its_delivery_and_spares_the_next` in `tests/production.rs`; die zweite Zustellung wird versucht (`CONNECTION_FAILED`), zustellen ginge nur mit einem echten SFTP-Server. **Nebenbefund:** Jedes Laden des Ziels scheitert an einem unlesbaren Geheimnis, also auch der Split einer neuen Bestellung dieses Lieferanten (bleibt je Anfrage isoliert und wird als Befund sichtbar) und die Admin-Liste der Ziele. Bei einem Schlüsselwechsel gehört der alte Schlüssel in `APP_PREVIOUS_KEYS`.
 
-- [ ] **21 · Mollie-Webhook mit unbekannter Zahlungs-ID (S) — Erst nachweisen**
+- [x] **21 · Mollie-Webhook mit unbekannter Zahlungs-ID (S) — Erst nachweisen**
   - **Ziel:** antwortet 200, ohne Mollie zu fragen (`src/support/payments.rs`). **Quelle:** fragt Mollie und antwortet 502, wenn Mollie nichts Brauchbares sagt, damit Mollie den Aufruf wiederholt (`Q:backend/src/modules/order/payment/routes.ts:7-25`).
   - **Soll:** Klären, ob eine unbekannte ID eine echte Zahlung sein kann, zum Beispiel ein Webhook vor dem Commit der Zahlungszeile. Wenn ja, wie die Quelle antworten.
+  - **Erledigt, kein Handlungsbedarf:** Mollie ruft den Webhook nur bei einer Statusänderung, und die Zahlungszeile wird in derselben Transaktion geschrieben, die Mollie aufruft (`src/support/payments.rs`, `start`). Der Kunde bekommt den Checkout-Link erst nach dem Commit, eine Statusänderung davor gibt es also nicht. Scheitert der Commit, storniert das Ziel die Zahlung; deren Webhook ist zu Recht unbekannt. Auch die Quelle antwortet einer Zahlung, die Mollie kennt und sie nicht, mit 200 (`unknownPayment`); 502 gibt sie nur, wenn Mollie nichts Brauchbares sagt. Eine Wiederholung würde also auch dort nichts heilen. Abgedeckt von `tests/payments.rs` (`tr_unknown` → 200).
 
 - [ ] **22 · MwSt.-Aufteilung auf der Rechnung (S) — Erst nachweisen**
   - **Entschieden (E5):** erst zählen. Ohne betroffene Bestellungen bleibt das Ziel, wie es ist; mit betroffenen rechnet es wie die Quelle.
