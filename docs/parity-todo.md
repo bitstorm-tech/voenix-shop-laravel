@@ -28,8 +28,11 @@ Größen: S = Stunden, M = etwa ein Tag.
 | ✅ | 4 | Bestellung, Mail, Produktion | 18, 19, 20, 21, 22 | 22: Joe zählt vorher (E5) |
 | ✅ | 5 | Bilder, MCP, Eingaben | 23, 24, 25, 26 | — |
 | ✅ | 6 | UI-Kleinkram | 27, 28, 29, 30 | — |
+| ⬜ | 7 | Nachzug der Quelle bis `e7347004` | 32, 33 | — |
 
-Ohne Paket: 31 wartet auf Merges in der Quelle.
+Ohne Paket: 31 wartet auf den Merge von `feat/deploy-resilience` in der Quelle.
+
+Paket 7 hat Vorrang vor dem Umschalten, soweit es den Import betrifft (32 und 33, je der Teil „Import").
 
 Entfallen: 16 (E3) und 17 (E4).
 
@@ -272,12 +275,39 @@ Paket 1 muss vor dem Umschalten fertig sein. Die übrigen Pakete ändern Randfä
 
 ---
 
+## Paket 7 · Nachzug der Quelle bis `e7347004`
+
+Die Quelle steht jetzt bei `e7347004` (`origin/main`, 2026-12-11). Seit `d1133b0f` kamen genau die beiden Branches aus Punkt 31 dazu. Die Begründungen stehen in `Q:docs/dev/backend/packages/order-package.md` („The manual status change"), `production-package.md` („Cancelling the production of an order"), `operations-package.md`, `prompt-package.md` („The image model") und `generator-package.md`.
+
+- [ ] **32 · Bestellstatus von Hand ändern (M)** — Quelle: `d1133b0f..232fab35`, Migration `Q:backend/migrations/V49__manual_order_status.sql`
+  - **Verhalten:** Ein Admin setzt eine Bestellung von `PENDING` auf `PAID` oder von `PENDING`/`PAID` auf `CANCELLED`, jeweils mit Pflichtbegründung (getrimmt, 1 bis 1000 Zeichen). Jeder andere Wechsel ist ein Konflikt (Quelle: 409).
+    - `PENDING → PAID` läuft wie eine Zahlung: Einlösung der Promotion, `PAID`, Produktionsanfrage, Bestätigungsmail.
+    - `PENDING → CANCELLED`: Reservierung frei, die Bestellung zählt nicht mehr als offener Warenkorb.
+    - `PAID → CANCELLED`: Die Produktion stoppt, Einlösung und Geld bleiben. Erstattet wird im Mollie-Dashboard, der Webhook verbucht `PAYMENT_REFUNDED` wie bisher.
+    - Das Ereignis (`ORDER_PAID`/`ORDER_CANCELLED`) trägt Akteur `ADMIN`, die User-ID, Ursache `MANUAL` und die Begründung in der neuen Spalte `order_events.note`.
+    - Eine laufende Mollie-Zahlung wird nach dem Commit storniert. Die Antwort meldet, ob das klappte (`paymentCancelled`: ja, nein, keine Zahlung); die Seite warnt bei „nein". Ein spätes `PAID` nach manuellem `PAID` erzeugt eine Warnung im Log.
+  - **Produktion:** Neue Spalte `production_requests.cancelled_at`. Jede Stufe, die Arbeit holt oder meldet, filtert darauf: Aufteilung, Generierung, SFTP-Lieferung, SPOD-Übermittlung, offene Jobliste von Lieferant und Admin, Befunde, Badge der unversandten Bestellungen. Jede Stufe prüft `cancelled_at` zusätzlich beim Start je Zeile; die SPOD-Übermittlung prüft auch direkt vor `createOrder` und vor `confirmOrder`. Versandliste, Einzeljob, SPOD-Freigabe und Versand-Eintrag funktionieren weiter.
+  - **Befunde:** `PAYMENT_PAID_ORDER_UNPAID` schließt bei manueller Stornierung schon bei einer Teilerstattung (`refunded_amount_cents > 0`), sonst erst bei voller. `SPOD_QUARANTINED` und `SPOD_REMOTE_ATTENTION` mit `NEEDS_ACTION` bleiben auch bei gestoppter Anfrage offen, `SPOD_REMOTE_ATTENTION` mit `CANCELLED` nur bei aktiver. Die übrigen Produktionsbefunde entfallen bei gestoppter Anfrage.
+  - **Admin-Seite:** Auf der Bestellseite „Mark as paid" und „Cancel order" mit Dialog für die Begründung (`Q:frontend/src/components/admin/orders/OrderStatusChangeDialog.vue`). Die Begründung steht in der Historie, und die Zeitleiste zeigt die Anfrage als gestoppt (`OrderTimelineView.vue`, `OrderTimelineProduction.vue`, `ReleaseSpodJobDialog.vue`).
+  - **Ziel:** Als Sub-Ressource, etwa `POST /admin/orders/{order}/status` mit `Valid<T>`; Fehlercodes werden Validierungsfehler oder Flash. Ein `MANUAL` für die Ursache und `ADMIN` als Akteur prüfen, ob es sie im Ziel schon gibt.
+  - **Import:** `note` und `cancelled_at` übernehmen, sobald die Live-Datenbank V49 hat. Vorher müssen beide Spalten im Import fehlen dürfen, oder der Import prüft die Version.
+  - **Fertig wenn:** Feature-Tests für die drei erlaubten Wechsel, einen verbotenen, die fehlende Begründung, die Mollie-Stornierung (Fake) und das Stehenbleiben jeder Produktionsstufe; Befund-Tests für die geänderten Regeln. Review vor dem Push, weil Geld und Kundendaten betroffen sind.
+
+- [ ] **33 · Bildmodell je Prompt (S bis M)** — Quelle: `232fab35..e7347004`, Migration `Q:backend/migrations/V50__prompt_image_model.sql`
+  - **Verhalten:** `prompts.llm` nennt das fal.ai-Modell, aus einer festen Liste: `fal-ai/nano-banana-2/edit` (Standard) oder `openai/gpt-image-2.6/sunburst/edit`. Die Spalte ist `NOT NULL` mit Standard und `CHECK`. Alle anderen Werte werden zum Standard. `prompt_slot_variants.llm` entfällt.
+  - **Generator:** Die URL ist `https://fal.run/<model>`. Nano Banana bekommt wie bisher `aspect_ratio`. GPT Image bekommt stattdessen `image_size` (`16:9` → 1376×768, `1:1` → 1024×1024) und `quality: "high"`. Beide kosten einen Coin. Im Ziel: `src/support/fal.rs` und `src/http/handlers/generated_images.rs` (`Prompt::composed_text` liefert dann auch das Modell).
+  - **Admin:** Im Prompt-Formular eine Auswahl statt Freitext, ein fehlendes Feld ist der Standard. Das Feld `llm` verschwindet aus Slot-Varianten (Dialog, Liste, Eingabe). Im Shop liefert die Prompt-Liste `llm` nicht aus (prüfen, ob das Ziel es heute ausliefert).
+  - **Import:** Dringend. `src/console/legacy_import.sql:207-208` liest `prompt_slot_variants.llm`; nach V50 in der Live-Datenbank scheitert der Import. Die Zuordnung der Prompt-Werte auf die Liste übernimmt das Ziel ebenso wie V50.
+  - **Fertig wenn:** Test je Modell mit dem Request-Body (Fake-HTTP), ein Validierungstest für ein unbekanntes Modell, ein Import-Test gegen ein Quellschema mit und ohne V50.
+
+---
+
 ## Ohne Paket
 
 - [ ] **31 · Ungemergte Branches der Quelle nachziehen (je M)**
   - Jeder Unterpunkt wird fällig, sobald der Branch in `main` der Quelle liegt.
-  - `origin/feat/manual-order-status` (2026-12-11): Ein Admin ändert den Bestellstatus von Hand, mit Pflichtbegründung.
-  - `origin/feat/prompt-image-model` (2026-12-08): Jeder Prompt wählt sein fal.ai-Modell.
+  - ~~`origin/feat/manual-order-status`~~: am 2026-12-11 gemergt (PR #311), jetzt Punkt 32.
+  - ~~`origin/feat/prompt-image-model`~~: am 2026-12-11 gemergt (PR #310), jetzt Punkt 33.
   - `origin/feat/deploy-resilience` (2026-12-02): enthält das `sw.js` aus Punkt 1; den Rest sichten.
 
 ---
