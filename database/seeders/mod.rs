@@ -206,7 +206,6 @@ pub async fn database() -> laravel::Result<()> {
         prompt_categories_by_name.insert(name, category);
     }
 
-    let llm = "gemini-2.5-flash-image-preview";
     let prompt_slots: [(&str, &[(&str, &str)]); 6] = [
         (
             "Standard Anfang",
@@ -252,7 +251,6 @@ pub async fn database() -> laravel::Result<()> {
                 prompt_slot_id: slot.id,
                 name,
                 prompt,
-                llm,
             })
             .await?;
         }
@@ -361,7 +359,6 @@ pub async fn database() -> laravel::Result<()> {
             prompt_category_id: prompt_categories_by_name[category].id,
             prompt_subcategory_id: subcategory.map(|name| prompt_subcategories[name].id),
             price_id: price.id,
-            llm,
             active: true,
             archived: false,
         })

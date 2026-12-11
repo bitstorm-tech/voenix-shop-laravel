@@ -8,7 +8,8 @@ use serde::Serialize;
 
 use super::filtered_list;
 use crate::models::{
-    Price, Prompt, PromptCategory, PromptPolicy, PromptSlot, PromptSlotVariant, PromptSubcategory, User, Vat,
+    ImageModel, Price, Prompt, PromptCategory, PromptPolicy, PromptSlot, PromptSlotVariant, PromptSubcategory, User,
+    Vat,
 };
 use crate::support::example_images;
 use crate::support::pricing::{self, CalculatedPrice, PriceInput};
@@ -27,8 +28,8 @@ pub struct PromptInput {
     pub prompt_subcategory_id: Option<i64>,
     #[validate(max_length(255), label = "example image")]
     pub example_image_filename: Option<String>,
-    #[validate(max_length(255), label = "LLM")]
-    pub llm: Option<String>,
+    #[serde(default)]
+    pub llm: ImageModel,
     pub active: bool,
     pub archived: bool,
     #[fill(skip)]

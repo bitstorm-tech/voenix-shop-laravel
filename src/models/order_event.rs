@@ -95,6 +95,8 @@ pub struct OrderEvent {
     pub actor_id: Option<i64>,
     pub cause: Option<String>,
     pub details: Option<Value>,
+    /// The admin's reason for a manual status change; `None` on every other event.
+    pub note: Option<String>,
 }
 
 impl PaymentCause {

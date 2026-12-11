@@ -11,7 +11,6 @@ pub struct PromptSlotVariant {
     pub name: String,
     pub prompt: String,
     pub description: Option<String>,
-    pub llm: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

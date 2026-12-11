@@ -23,7 +23,6 @@ const open = defineModel<boolean>('open', { required: true });
 const MAX_NAME_LENGTH = 255;
 const MAX_PROMPT_LENGTH = 10000;
 const MAX_DESCRIPTION_LENGTH = 1000;
-const MAX_LLM_LENGTH = 255;
 
 // The server trims the text, turns blank optional fields into null, and ignores the slot on an update.
 const form = useForm({
@@ -31,7 +30,6 @@ const form = useForm({
     name: '',
     prompt: '',
     description: '',
-    llm: '',
 });
 const deletion = useForm<{ prompt_slot_variant?: string }>({});
 
@@ -51,7 +49,6 @@ const { isDeleteDialogOpen } = useDialogForm({
             name: props.slotVariant?.name ?? '',
             prompt: props.slotVariant?.prompt ?? '',
             description: props.slotVariant?.description ?? '',
-            llm: props.slotVariant?.llm ?? '',
         });
         form.reset();
         form.clearErrors();
@@ -59,7 +56,7 @@ const { isDeleteDialogOpen } = useDialogForm({
     },
 });
 
-function update(field: 'name' | 'prompt' | 'description' | 'llm', value: string | number) {
+function update(field: 'name' | 'prompt' | 'description', value: string | number) {
     form[field] = String(value);
     form.clearErrors(field);
 }
@@ -120,18 +117,6 @@ function deleteSlotVariant() {
                             :maxlength="MAX_NAME_LENGTH"
                             :aria-invalid="form.errors.name ? true : undefined"
                             @update:model-value="update('name', $event)"
-                        />
-                    </FormField>
-
-                    <FormField label="LLM (optional)" for="prompt-slot-variant-llm" :error="form.errors.llm">
-                        <Input
-                            id="prompt-slot-variant-llm"
-                            :model-value="form.llm"
-                            type="text"
-                            placeholder="Optional model hint"
-                            :maxlength="MAX_LLM_LENGTH"
-                            :aria-invalid="form.errors.llm ? true : undefined"
-                            @update:model-value="update('llm', $event)"
                         />
                     </FormField>
 

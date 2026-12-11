@@ -11,7 +11,25 @@ use sha2::{Digest, Sha256};
 use crate::models::ProductionDestination;
 
 /// The last source migration the mapping in `legacy_import.sql` was written against.
-const SOURCE_VERSION: i32 = 48;
+const SOURCE_VERSION: i32 = 50;
+/// The oldest source migration the import still brings forward to `SOURCE_VERSION` itself.
+const OLDEST_SOURCE_VERSION: i32 = 48;
+
+/// The source's own V49 and V50, minus what the mapping does not read: the restored schema is
+/// dropped after the import, so changing it in place costs nothing.
+const SOURCE_UPGRADES: [(i32, &str); 2] = [
+    (
+        49,
+        "ALTER TABLE voenix.order_events ADD COLUMN note text;
+        ALTER TABLE voenix.production_requests ADD COLUMN cancelled_at timestamptz",
+    ),
+    (
+        50,
+        "UPDATE voenix.prompts SET llm = 'fal-ai/nano-banana-2/edit'
+            WHERE llm IS NULL OR llm NOT IN ('fal-ai/nano-banana-2/edit', 'openai/gpt-image-2.6/sunburst/edit');
+        ALTER TABLE voenix.prompt_slot_variants DROP COLUMN llm",
+    ),
+];
 
 /// Replace this shop's data with the TypeScript shop's, read from its schema `voenix` restored into
 /// this database. Runs in one transaction and drops the schema when it succeeds.
@@ -34,12 +52,12 @@ pub async fn import(
     } else {
         None
     };
-    if version != Some(SOURCE_VERSION) {
+    let Some(version) = version.filter(|version| (OLDEST_SOURCE_VERSION..=SOURCE_VERSION).contains(version)) else {
         console.error(format!(
-            "Restore the schema `voenix` of the TypeScript shop at migration V{SOURCE_VERSION} into this database first."
+            "Restore the schema `voenix` of the TypeScript shop at a migration from V{OLDEST_SOURCE_VERSION} to V{SOURCE_VERSION} into this database first."
         ));
         return Ok(1);
-    }
+    };
 
     let refused = accounts_with_refused_email().await?;
     if !refused.is_empty() {
@@ -72,6 +90,9 @@ pub async fn import(
     };
 
     let (counts, unpaid) = db::transaction(async |tx| {
+        for (_, upgrade) in SOURCE_UPGRADES.iter().filter(|(target, _)| *target > version) {
+            tx.query(*upgrade).unprepared().await?;
+        }
         tx.query(include_str!("legacy_import.sql")).unprepared().await?;
         reseal_destination_secrets(&secrets_key).await?;
         let counts = verify_counts().await?;

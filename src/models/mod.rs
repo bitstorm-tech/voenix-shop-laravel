@@ -75,7 +75,7 @@ pub use production_spod_order::{CreateState, ProductionSpodDesign, ProductionSpo
 pub use promotion::{Promotion, PromotionFactory, PromotionPolicy, PromotionRejection};
 pub use promotion_redemption::{PromotionRedemption, PromotionRedemptionFactory};
 pub use promotion_reservation::PromotionReservation;
-pub use prompt::{Prompt, PromptFactory, PromptPolicy};
+pub use prompt::{ImageModel, Prompt, PromptFactory, PromptPolicy};
 pub use prompt_category::{PromptCategory, PromptCategoryFactory, PromptCategoryPolicy};
 pub use prompt_slot::{PromptSlot, PromptSlotFactory, PromptSlotPolicy};
 pub use prompt_slot_variant::{PromptSlotVariant, PromptSlotVariantFactory};

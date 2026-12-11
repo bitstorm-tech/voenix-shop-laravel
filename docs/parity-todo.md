@@ -293,7 +293,7 @@ Die Quelle steht jetzt bei `e7347004` (`origin/main`, 2026-12-11). Seit `d1133b0
   - **Import:** `note` und `cancelled_at` übernehmen, sobald die Live-Datenbank V49 hat. Vorher müssen beide Spalten im Import fehlen dürfen, oder der Import prüft die Version.
   - **Fertig wenn:** Feature-Tests für die drei erlaubten Wechsel, einen verbotenen, die fehlende Begründung, die Mollie-Stornierung (Fake) und das Stehenbleiben jeder Produktionsstufe; Befund-Tests für die geänderten Regeln. Review vor dem Push, weil Geld und Kundendaten betroffen sind.
 
-- [ ] **33 · Bildmodell je Prompt (S bis M)** — Quelle: `232fab35..e7347004`, Migration `Q:backend/migrations/V50__prompt_image_model.sql`
+- [x] **33 · Bildmodell je Prompt (S bis M)** — Quelle: `232fab35..e7347004`, Migration `Q:backend/migrations/V50__prompt_image_model.sql`
   - **Verhalten:** `prompts.llm` nennt das fal.ai-Modell, aus einer festen Liste: `fal-ai/nano-banana-2/edit` (Standard) oder `openai/gpt-image-2.6/sunburst/edit`. Die Spalte ist `NOT NULL` mit Standard und `CHECK`. Alle anderen Werte werden zum Standard. `prompt_slot_variants.llm` entfällt.
   - **Generator:** Die URL ist `https://fal.run/<model>`. Nano Banana bekommt wie bisher `aspect_ratio`. GPT Image bekommt stattdessen `image_size` (`16:9` → 1376×768, `1:1` → 1024×1024) und `quality: "high"`. Beide kosten einen Coin. Im Ziel: `src/support/fal.rs` und `src/http/handlers/generated_images.rs` (`Prompt::composed_text` liefert dann auch das Modell).
   - **Admin:** Im Prompt-Formular eine Auswahl statt Freitext, ein fehlendes Feld ist der Standard. Das Feld `llm` verschwindet aus Slot-Varianten (Dialog, Liste, Eingabe). Im Shop liefert die Prompt-Liste `llm` nicht aus (prüfen, ob das Ziel es heute ausliefert).

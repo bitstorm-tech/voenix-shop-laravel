@@ -3,7 +3,7 @@ import { router, useForm, useHttp } from '@inertiajs/vue3';
 import { useAdminPriceForm } from '@/composables/useAdminPriceForm';
 import { revealFirstFormError } from '@/lib/formErrors';
 import type { CalculatedPrice } from '@/types/price';
-import type { EditablePrompt } from '@/types/prompt';
+import { DEFAULT_IMAGE_MODEL, type EditablePrompt, type ImageModel } from '@/types/prompt';
 import type { PromptSubcategory } from '@/types/promptCategory';
 import type { PromptSlot, PromptSlotVariant } from '@/types/promptSlot';
 
@@ -19,7 +19,7 @@ export interface AdminPromptEditProps {
 export interface AdminPromptFormState {
     title: string;
     prompt_text: string;
-    llm: string;
+    llm: ImageModel;
     example_image_filename: string | null;
     prompt_category_id: number | null;
     prompt_subcategory_id: number | null;
@@ -32,7 +32,6 @@ export interface AdminPromptFormState {
 export type AdminPromptFieldErrors = Partial<Record<keyof AdminPromptFormState, string>>;
 
 export const PROMPT_TITLE_MAX_LENGTH = 255;
-export const PROMPT_LLM_MAX_LENGTH = 255;
 
 const PROMPT_FIELDS = [
     'title',
@@ -54,7 +53,7 @@ export function useAdminPromptEdit(props: AdminPromptEditProps, listQuery: strin
     const form = useForm<AdminPromptFormState>({
         title: props.prompt?.title ?? '',
         prompt_text: props.prompt?.prompt_text ?? '',
-        llm: props.prompt?.llm ?? '',
+        llm: props.prompt?.llm ?? DEFAULT_IMAGE_MODEL,
         example_image_filename: props.prompt?.example_image_filename ?? null,
         prompt_category_id: props.prompt?.prompt_category_id ?? null,
         prompt_subcategory_id: props.prompt?.prompt_subcategory_id ?? null,
@@ -145,7 +144,7 @@ export function useAdminPromptEdit(props: AdminPromptEditProps, listQuery: strin
         clearFieldError('prompt_text');
     }
 
-    function setLlm(value: string) {
+    function setLlm(value: ImageModel) {
         form.llm = value;
         clearFieldError('llm');
     }

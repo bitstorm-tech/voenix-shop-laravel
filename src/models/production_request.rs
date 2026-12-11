@@ -16,6 +16,8 @@ pub struct ProductionRequest {
     pub last_error_code: Option<String>,
     pub created_at: Timestamp,
     pub processed_at: Option<Timestamp>,
+    /// Set when the order was cancelled: every production stage skips the request and its jobs.
+    pub cancelled_at: Option<Timestamp>,
 
     #[belongs_to]
     pub order: BelongsTo<Order>,

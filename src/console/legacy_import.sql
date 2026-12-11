@@ -1,4 +1,4 @@
--- Maps the TypeScript shop's schema `voenix` (at its migration V48) onto this application's tables.
+-- Maps the TypeScript shop's schema `voenix` (at its migration V50) onto this application's tables.
 -- Runs inside the transaction of `legacy:import`, which checks the input before and the row counts
 -- after. Source ids are kept; the secrets of the production destinations follow in Rust.
 
@@ -204,8 +204,8 @@ INSERT INTO prompt_slots (id, name, position, created_at, updated_at)
 SELECT id, name, position, now(), now()
 FROM voenix.prompt_slots;
 
-INSERT INTO prompt_slot_variants (id, prompt_slot_id, name, prompt, description, llm, created_at, updated_at)
-SELECT id, slot_id, name, prompt, description, llm, now(), now()
+INSERT INTO prompt_slot_variants (id, prompt_slot_id, name, prompt, description, created_at, updated_at)
+SELECT id, slot_id, name, prompt, description, now(), now()
 FROM voenix.prompt_slot_variants;
 
 INSERT INTO prompts (
@@ -336,8 +336,8 @@ SELECT
     prompt_price_cents, prompt_id, print_image_id, created_at, created_at
 FROM voenix.order_items;
 
-INSERT INTO order_events (id, order_id, occurred_at, kind, actor_type, actor_id, cause, details)
-SELECT id, order_id, occurred_at, kind, actor_type, actor_id, cause, details
+INSERT INTO order_events (id, order_id, occurred_at, kind, actor_type, actor_id, cause, details, note)
+SELECT id, order_id, occurred_at, kind, actor_type, actor_id, cause, details, note
 FROM voenix.order_events;
 
 INSERT INTO payments (
@@ -353,8 +353,8 @@ INSERT INTO promotion_redemptions (id, promotion_id, user_id, redeemed_at, order
 SELECT id, promotion_id, user_id, redeemed_at, order_id
 FROM voenix.promotion_redemptions;
 
-INSERT INTO production_requests (id, order_id, attempt_count, last_error_code, created_at, processed_at)
-SELECT id, order_id, attempt_count, last_error_code, created_at, processed_at
+INSERT INTO production_requests (id, order_id, attempt_count, last_error_code, created_at, processed_at, cancelled_at)
+SELECT id, order_id, attempt_count, last_error_code, created_at, processed_at, cancelled_at
 FROM voenix.production_requests;
 
 INSERT INTO production_jobs (

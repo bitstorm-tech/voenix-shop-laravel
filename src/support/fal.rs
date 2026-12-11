@@ -13,10 +13,9 @@ use serde::de::DeserializeOwned;
 use serde_json::json;
 
 use crate::config::services::Generator;
-use crate::models::PrintAspectRatio;
+use crate::models::{ImageModel, PrintAspectRatio};
 use crate::support::images;
 
-const EDIT_URL: &str = "https://fal.run/fal-ai/nano-banana-2/edit";
 /// Bria RMBG 2.0, $0.018 per image.
 const BACKGROUND_REMOVAL_URL: &str = "https://fal.run/fal-ai/bria/background/remove";
 /// How large one picture may be: the upload, the provider's answer and the generated image.
@@ -43,9 +42,9 @@ struct FalImage {
     url: String,
 }
 
-/// Generates the design from the customer's photo and the composed prompt, in the article's
-/// print shape. In dummy mode the photo comes back unchanged.
-pub async fn generate(image: &Image, prompt: &str, aspect_ratio: PrintAspectRatio) -> Option<Image> {
+/// Generates the design from the customer's photo and the composed prompt with the prompt's model,
+/// in the article's print shape. In dummy mode the photo comes back unchanged.
+pub async fn generate(image: &Image, prompt: &str, aspect_ratio: PrintAspectRatio, model: ImageModel) -> Option<Image> {
     #[derive(Deserialize)]
     struct Answer {
         #[serde(default)]
@@ -55,13 +54,12 @@ pub async fn generate(image: &Image, prompt: &str, aspect_ratio: PrintAspectRati
     if is_dummy_mode() {
         return Some(image.clone());
     }
-    let body = json!({
-        "image_urls": [data_uri(image)],
-        "prompt": prompt,
-        "num_images": 1,
-        "aspect_ratio": aspect_ratio,
-    });
-    let answer: Answer = call("generation", EDIT_URL, body).await?;
+    let answer: Answer = call(
+        "generation",
+        edit_url(model),
+        generation_body(image, prompt, aspect_ratio, model),
+    )
+    .await?;
     let Some(result) = answer.images.into_iter().next() else {
         tracing::error!("fal.ai answered a generation without an image");
         return None;
@@ -101,6 +99,43 @@ pub fn image_content_type(bytes: &[u8]) -> Option<&'static str> {
         [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, ..] => Some("image/png"),
         [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Some("image/webp"),
         _ => None,
+    }
+}
+
+/// One fixed URL per model, so no setting can point the paid call anywhere else.
+fn edit_url(model: ImageModel) -> &'static str {
+    match model {
+        ImageModel::NanoBanana => "https://fal.run/fal-ai/nano-banana-2/edit",
+        ImageModel::GptImage => "https://fal.run/openai/gpt-image-2.6/sunburst/edit",
+    }
+}
+
+/// The models share `image_urls`, `prompt` and `num_images`, not the size. GPT Image has no ratio
+/// field; its explicit pixel sizes match Nano Banana 2's 1K outputs.
+fn generation_body(
+    image: &Image,
+    prompt: &str,
+    aspect_ratio: PrintAspectRatio,
+    model: ImageModel,
+) -> serde_json::Value {
+    let image_urls = [data_uri(image)];
+    match model {
+        ImageModel::NanoBanana => {
+            json!({ "image_urls": image_urls, "prompt": prompt, "num_images": 1, "aspect_ratio": aspect_ratio })
+        }
+        ImageModel::GptImage => {
+            let (width, height) = match aspect_ratio {
+                PrintAspectRatio::Wide => (1376, 768),
+                PrintAspectRatio::Square => (1024, 1024),
+            };
+            json!({
+                "image_urls": image_urls,
+                "prompt": prompt,
+                "num_images": 1,
+                "image_size": { "width": width, "height": height },
+                "quality": "high",
+            })
+        }
     }
 }
 

@@ -1,4 +1,6 @@
-use app::models::{MagicCoinBalance, Mug, PrintAspectRatio, Prompt, PromptSlot, PromptSlotVariant, SpodArticle, User};
+use app::models::{
+    ImageModel, MagicCoinBalance, Mug, PrintAspectRatio, Prompt, PromptSlot, PromptSlotVariant, SpodArticle, User,
+};
 use laravel::http::client::{self, Attachment};
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -111,6 +113,39 @@ async fn the_prompt_is_composed_with_its_slot_variants_in_slot_order(app: Applic
         request.data()["prompt"] == "A royal dog\n\nwearing a crown\n\nin a castle"
             && request.data()["aspect_ratio"] == "1:1"
     });
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_gpt_image_prompt_asks_for_explicit_pixel_sizes(app: Application) -> laravel::Result<()> {
+    const GPT_IMAGE: &str = "fal.run/openai/gpt-image-2.6/sunburst/edit";
+    let http = client::fake()
+        .with(GPT_IMAGE, generated(RESULT_URL))
+        .with(RESULT_URL, result_image())
+        .prevent_stray_requests();
+    let prompt = create!(Prompt::factory() { llm: ImageModel::GptImage }).await?;
+    let mug = Mug::factory().create().await?;
+    let article = SpodArticle::factory().create().await?;
+
+    for (article_type, article_id) in [("MUG", mug.id), ("SPOD", article.id)] {
+        app.post("/generated-images")
+            .attach("image", Attachment::fake_image("dog.png", 10, 10))
+            .form(generation(&prompt, article_type, article_id))
+            .await
+            .assert_ok();
+    }
+
+    for (width, height) in [(1376, 768), (1024, 1024)] {
+        http.assert_sent(|request| {
+            let body = request.data();
+            request.url().contains(GPT_IMAGE)
+                && body["image_size"] == json!({ "width": width, "height": height })
+                && body["quality"] == "high"
+                && body["num_images"] == 1
+                && body.get("aspect_ratio").is_none()
+        });
+    }
 
     Ok(())
 }

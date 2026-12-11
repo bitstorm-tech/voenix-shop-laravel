@@ -54,7 +54,7 @@ pub async fn store(auth: Auth<User>, input: ValidRequest<Generation>) -> laravel
     let aspect_ratio = print_aspect_ratio(input.article_type, input.article_id)
         .await?
         .ok_or(GenerationRefused::UnknownArticle)?;
-    let prompt = Prompt::composed_text(input.prompt_id)
+    let (prompt, model) = Prompt::generation_prompt(input.prompt_id)
         .await?
         .ok_or(GenerationRefused::UnknownPrompt)?;
     let bytes = input.image.bytes().await?.to_vec();
@@ -66,7 +66,7 @@ pub async fn store(auth: Auth<User>, input: ValidRequest<Generation>) -> laravel
     if !MagicCoinBalance::spend(&owner).await? {
         return Err(GenerationRefused::InsufficientCoins.into());
     }
-    let response = match fal::generate(&image, &prompt, aspect_ratio).await {
+    let response = match fal::generate(&image, &prompt, aspect_ratio, model).await {
         Some(generated) => Response::new(generated.bytes)
             .with_headers([("content-type", generated.content_type), ("cache-control", "no-store")]),
         None => {

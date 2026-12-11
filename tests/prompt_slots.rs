@@ -57,7 +57,6 @@ async fn an_administrator_sees_slots_in_order_and_variants_by_name(app: Applicat
         name: "Beach",
         prompt: "On a beach",
         description: "Summer",
-        llm: "flux",
     })
     .await?;
 
@@ -76,7 +75,6 @@ async fn an_administrator_sees_slots_in_order_and_variants_by_name(app: Applicat
                 .equals("name", "Beach")
                 .equals("prompt", "On a beach")
                 .equals("description", "Summer")
-                .equals("llm", "flux")
                 .etc()
         });
 
@@ -183,7 +181,6 @@ async fn an_administrator_creates_a_variant(app: Application) -> laravel::Result
             "name": " Portrait ",
             "prompt": " A close portrait ",
             "description": " ",
-            "llm": "flux",
         }))
         .follow_redirects()
         .await
@@ -198,7 +195,6 @@ async fn an_administrator_creates_a_variant(app: Application) -> laravel::Result
             "name": "Portrait",
             "prompt": "A close portrait",
             "description": null,
-            "llm": "flux",
         }),
     )
     .await;
@@ -221,10 +217,9 @@ async fn variant_input_is_validated(app: Application) -> laravel::Result<()> {
             "name": " ",
             "prompt": "x".repeat(10001),
             "description": "x".repeat(1001),
-            "llm": "x".repeat(256),
         }))
         .await
-        .assert_invalid(&["prompt_slot_id", "name", "prompt", "description", "llm"]);
+        .assert_invalid(&["prompt_slot_id", "name", "prompt", "description"]);
     app.post("/admin/prompt-slot-variants")
         .acting_as(&admin)
         .json(json!({ "prompt_slot_id": background.id, "name": "Shore", "prompt": " " }))
@@ -251,11 +246,11 @@ async fn an_update_keeps_the_variants_slot(app: Application) -> laravel::Result<
     let admin = User::factory().admin().create().await?;
     let subject = PromptSlot::factory().create().await?;
     let background = PromptSlot::factory().create().await?;
-    let beach = create!(PromptSlotVariant::factory() { prompt_slot: &background, llm: "flux" }).await?;
+    let beach = create!(PromptSlotVariant::factory() { prompt_slot: &background }).await?;
 
     app.put(format!("/admin/prompt-slot-variants/{}", beach.id))
         .acting_as(&admin)
-        .json(json!({ "prompt_slot_id": subject.id, "name": "Shore", "prompt": "At the shore", "llm": "" }))
+        .json(json!({ "prompt_slot_id": subject.id, "name": "Shore", "prompt": "At the shore" }))
         .follow_redirects()
         .await
         .assert_inertia()
@@ -263,7 +258,7 @@ async fn an_update_keeps_the_variants_slot(app: Application) -> laravel::Result<
 
     app.assert_database_has(
         "prompt_slot_variants",
-        json!({ "id": beach.id, "prompt_slot_id": background.id, "name": "Shore", "prompt": "At the shore", "llm": null }),
+        json!({ "id": beach.id, "prompt_slot_id": background.id, "name": "Shore", "prompt": "At the shore" }),
     )
     .await;
 

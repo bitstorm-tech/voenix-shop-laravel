@@ -11,13 +11,13 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import {
-    PROMPT_LLM_MAX_LENGTH,
     PROMPT_TITLE_MAX_LENGTH,
     type AdminPromptFieldErrors,
     type AdminPromptFormState,
 } from '@/composables/useAdminPromptEdit';
 import { useClipboardImagePaste } from '@/composables/useClipboardImagePaste';
 import { promptExampleImageUrl } from '@/lib/promptExampleImage';
+import { IMAGE_MODEL_LABELS, type ImageModel } from '@/types/prompt';
 import type { PromptCategory, PromptSubcategory } from '@/types/promptCategory';
 import type { PromptSlot, PromptSlotVariant } from '@/types/promptSlot';
 
@@ -39,7 +39,7 @@ const props = withDefaults(defineProps<Props>(), {
 const emit = defineEmits<{
     titleChange: [value: string];
     promptTextChange: [value: string];
-    llmChange: [value: string];
+    llmChange: [value: ImageModel];
     exampleImageFilenameChange: [value: string | null];
     categoryIdChange: [value: number | null];
     subcategoryIdChange: [value: number | null];
@@ -195,17 +195,25 @@ onBeforeUnmount(() => {
                 />
             </FormField>
 
-            <FormField label="LLM" for="prompt-llm" :error="props.fieldErrors.llm">
-                <Input
-                    id="prompt-llm"
-                    class="min-w-0"
+            <FormField label="Image model" for="prompt-llm" :error="props.fieldErrors.llm">
+                <Select
                     :model-value="props.form.llm"
-                    type="text"
-                    :maxlength="PROMPT_LLM_MAX_LENGTH"
                     :disabled="props.disabled"
-                    placeholder="e.g. gpt-image-1"
-                    @update:model-value="emit('llmChange', String($event))"
-                />
+                    @update:model-value="emit('llmChange', $event as ImageModel)"
+                >
+                    <SelectTrigger
+                        id="prompt-llm"
+                        class="min-w-0"
+                        :aria-invalid="props.fieldErrors.llm ? true : undefined"
+                    >
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem v-for="(label, model) in IMAGE_MODEL_LABELS" :key="model" :value="model">
+                            {{ label }}
+                        </SelectItem>
+                    </SelectContent>
+                </Select>
             </FormField>
 
             <div class="space-y-2 border-t border-border pt-5">

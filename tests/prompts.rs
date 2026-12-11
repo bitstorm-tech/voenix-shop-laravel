@@ -1,5 +1,6 @@
 use app::models::{
-    Price, Prompt, PromptCategory, PromptSlot, PromptSlotVariant, PromptSubcategory, SalesActiveRow, User, Vat,
+    ImageModel, Price, Prompt, PromptCategory, PromptSlot, PromptSlotVariant, PromptSubcategory, SalesActiveRow, User,
+    Vat,
 };
 use laravel::http::client::Attachment;
 use laravel::model::create;
@@ -33,7 +34,7 @@ fn prompt(category: &PromptCategory, vat: &Vat) -> serde_json::Value {
         "prompt_category_id": category.id,
         "prompt_subcategory_id": null,
         "example_image_filename": null,
-        "llm": "gpt-image-1",
+        "llm": "openai/gpt-image-2.6/sunburst/edit",
         "active": true,
         "archived": false,
         "prompt_slot_variant_ids": [],
@@ -210,7 +211,7 @@ async fn a_new_prompt_goes_last_with_its_price_and_slot_variants(app: Applicatio
     assert_eq!(created.position, 2);
     assert_eq!(created.prompt_subcategory_id, Some(subcategory.id));
     assert_eq!(created.example_image_filename.as_deref(), Some("example.png"));
-    assert_eq!(created.llm.as_deref(), Some("gpt-image-1"));
+    assert_eq!(created.llm, ImageModel::GptImage);
     let price = Price::find_or_fail(created.price_id.unwrap()).await?;
     assert_eq!(price.sales_total_input_cents, 1990);
     let mut variant_ids = created
@@ -289,6 +290,11 @@ async fn prompt_input_is_validated(app: Application) -> laravel::Result<()> {
         .json(with(prompt(&category, &vat), json!({ "price": price(&vat, -1) })))
         .await
         .assert_invalid(&["price.sales_total_input_cents"]);
+    app.post("/admin/prompts")
+        .acting_as(&admin)
+        .json(with(prompt(&category, &vat), json!({ "llm": "gpt-image-1" })))
+        .await
+        .assert_invalid(&["llm"]);
 
     app.assert_database_count("prompts", 0).await;
     app.assert_database_count("prices", 0).await;
@@ -311,17 +317,19 @@ async fn an_update_keeps_position_and_price_row_and_drops_the_replaced_image(app
         position: 3,
         price_id: price.id,
         example_image_filename: "old.png",
+        llm: ImageModel::GptImage,
     })
     .await?;
     stored.prompt_slot_variants().attach([&kept, &dropped]).await?;
+    let mut without_model = prompt(&category, &vat);
+    without_model.as_object_mut().unwrap().remove("llm");
 
     app.put(format!("/admin/prompts/{}", stored.id))
         .acting_as(&admin)
         .json(with(
-            prompt(&category, &vat),
+            without_model,
             json!({
                 "title": "Oil",
-                "llm": null,
                 "active": false,
                 "archived": true,
                 "example_image_filename": "new.png",
@@ -337,7 +345,7 @@ async fn an_update_keeps_position_and_price_row_and_drops_the_replaced_image(app
     assert_eq!(updated.position, 3);
     assert_eq!(updated.price_id, Some(price.id));
     assert_eq!(updated.prompt_category_id, category.id);
-    assert_eq!(updated.llm, None);
+    assert_eq!(updated.llm, ImageModel::NanoBanana);
     assert!(!updated.active && updated.archived);
     assert_eq!(
         updated

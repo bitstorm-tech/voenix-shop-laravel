@@ -2,6 +2,14 @@ import type { CalculatedPrice } from '@/types/price';
 import type { PromptCategory, PromptSubcategory } from '@/types/promptCategory';
 import type { PromptSlotVariant } from '@/types/promptSlot';
 
+/** The fal.ai models a prompt can generate with, keyed by the model id stored in `llm`. */
+export const IMAGE_MODEL_LABELS = {
+    'fal-ai/nano-banana-2/edit': 'Nano Banana 2',
+    'openai/gpt-image-2.6/sunburst/edit': 'GPT Image 2.6',
+} as const;
+export type ImageModel = keyof typeof IMAGE_MODEL_LABELS;
+export const DEFAULT_IMAGE_MODEL: ImageModel = 'fal-ai/nano-banana-2/edit';
+
 export interface Prompt {
     id: number;
     position: number;
@@ -11,7 +19,7 @@ export interface Prompt {
     prompt_subcategory_id: number | null;
     example_image_filename: string | null;
     price_id: number | null;
-    llm: string | null;
+    llm: ImageModel;
     active: boolean;
     archived: boolean;
 }

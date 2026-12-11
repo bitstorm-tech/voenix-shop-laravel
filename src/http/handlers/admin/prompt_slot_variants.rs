@@ -19,8 +19,6 @@ pub struct NewPromptSlotVariant {
     pub prompt: String,
     #[validate(max_length(1000))]
     pub description: Option<String>,
-    #[validate(max_length(255), label = "LLM")]
-    pub llm: Option<String>,
 }
 
 /// Has no slot: a variant never changes its slot.
@@ -33,8 +31,6 @@ pub struct PromptSlotVariantInput {
     pub prompt: String,
     #[validate(max_length(1000))]
     pub description: Option<String>,
-    #[validate(max_length(255), label = "LLM")]
-    pub llm: Option<String>,
 }
 
 pub async fn store(Valid(input): Valid<NewPromptSlotVariant>) -> laravel::Result<Redirect> {

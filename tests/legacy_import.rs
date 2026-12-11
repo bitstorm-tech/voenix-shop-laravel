@@ -1,4 +1,4 @@
-use app::models::{CartItem, Order, ProductionDestination, User};
+use app::models::{CartItem, ImageModel, Order, OrderEvent, ProductionDestination, ProductionRequest, Prompt, User};
 use laravel::db;
 use laravel::testing::prelude::*;
 
@@ -216,6 +216,70 @@ async fn the_import_names_an_account_whose_address_the_login_would_refuse(app: A
         .assert_failed()
         .assert_error_output_contains("accounts whose email address the login refuses: 2, 3");
     assert!(old_schema_exists().await?);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_source_before_v50_gets_the_default_image_model(app: Application) -> laravel::Result<()> {
+    restore_old_shop().await?;
+    db::query!(
+        "UPDATE voenix.prompts SET llm = 'gpt-image-1';
+        UPDATE voenix.prompt_slot_variants SET llm = 'flux'"
+    )
+    .unprepared()
+    .await?;
+
+    app.command("legacy:import --force")
+        .expects_password(KEY_QUESTION, "legacy-secrets-key")
+        .await
+        .assert_successful();
+
+    assert_eq!(Prompt::find_or_fail(1).await?.llm, ImageModel::NanoBanana);
+    assert!(ProductionRequest::find_or_fail(1).await?.cancelled_at.is_none());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_source_at_v50_keeps_its_image_model_notes_and_stopped_production(app: Application) -> laravel::Result<()> {
+    restore_old_shop().await?;
+    // The source's V49 and V50 as they are, then what an admin did with them.
+    db::query!(
+        "SET search_path TO voenix;
+        ALTER TABLE order_events
+            ADD COLUMN note text,
+            ADD CONSTRAINT ck_order_events_note_length CHECK (note IS NULL OR char_length(note) BETWEEN 1 AND 1000);
+        ALTER TABLE production_requests ADD COLUMN cancelled_at timestamptz;
+        UPDATE prompts SET llm = 'fal-ai/nano-banana-2/edit'
+        WHERE llm IS NULL OR llm NOT IN ('fal-ai/nano-banana-2/edit', 'openai/gpt-image-2.6/sunburst/edit');
+        ALTER TABLE prompts
+            ALTER COLUMN llm SET NOT NULL,
+            ALTER COLUMN llm SET DEFAULT 'fal-ai/nano-banana-2/edit',
+            ADD CONSTRAINT ck_prompts_llm CHECK (llm IN ('fal-ai/nano-banana-2/edit', 'openai/gpt-image-2.6/sunburst/edit'));
+        ALTER TABLE prompt_slot_variants DROP COLUMN llm;
+        INSERT INTO schema_migrations (version, name, checksum)
+        VALUES (49, 'manual_order_status', '-'), (50, 'prompt_image_model', '-');
+        RESET search_path;
+        UPDATE voenix.prompts SET llm = 'openai/gpt-image-2.6/sunburst/edit';
+        UPDATE voenix.production_requests SET cancelled_at = '2025-02-12 09:00:00+01';
+        INSERT INTO voenix.order_events (id, order_id, occurred_at, kind, actor_type, actor_id, cause, details, note)
+        VALUES (3, 11000, '2025-02-12 09:00:00+01', 'ORDER_CANCELLED', 'ADMIN', 1, 'MANUAL', '{{}}', 'Kundin hat storniert')"
+    )
+    .unprepared()
+    .await?;
+
+    app.command("legacy:import --force")
+        .expects_password(KEY_QUESTION, "legacy-secrets-key")
+        .await
+        .assert_successful();
+
+    assert_eq!(Prompt::find_or_fail(1).await?.llm, ImageModel::GptImage);
+    assert!(ProductionRequest::find_or_fail(1).await?.cancelled_at.is_some());
+    assert_eq!(
+        OrderEvent::find_or_fail(3).await?.note.as_deref(),
+        Some("Kundin hat storniert")
+    );
 
     Ok(())
 }

@@ -1,8 +1,20 @@
 use laravel::auth::policy;
 use laravel::model::{BelongsTo, BelongsToMany, Faker, IntoCreate, create, factory, model, update};
+use laravel::prelude::*;
 use laravel::time::Timestamp;
+use serde::{Deserialize, Serialize};
 
 use crate::models::{PromptCategory, PromptSlotVariant, PromptSubcategory, User};
+
+/// The fal.ai model a prompt generates its images with, by its fal model id.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
+pub enum ImageModel {
+    #[default]
+    #[serde(rename = "fal-ai/nano-banana-2/edit")]
+    NanoBanana,
+    #[serde(rename = "openai/gpt-image-2.6/sunburst/edit")]
+    GptImage,
+}
 
 /// A style a customer picks in the storefront: its text, together with the texts of its slot
 /// variants, is what an image is generated from. Prompts are shown by `position`, which runs 1..n;
@@ -17,7 +29,8 @@ pub struct Prompt {
     pub prompt_subcategory_id: Option<i64>,
     pub example_image_filename: Option<String>,
     pub price_id: Option<i64>,
-    pub llm: Option<String>,
+    #[default]
+    pub llm: ImageModel,
     pub active: bool,
     pub archived: bool,
     pub created_at: Timestamp,
@@ -61,10 +74,11 @@ impl Prompt {
         format!("{}/{filename}", Self::EXAMPLE_IMAGE_FOLDER)
     }
 
-    /// The text an image is generated from: the prompt's own text, then the text of each slot
-    /// variant in slot order, every part trimmed, blank ones dropped, separated by a blank line.
-    /// `None` when the prompt is unknown, inactive, archived, or has no text of its own.
-    pub async fn composed_text(id: i64) -> laravel::Result<Option<String>> {
+    /// What an image is generated from: the prompt's model and its text, the prompt's own text, then
+    /// the text of each slot variant in slot order, every part trimmed, blank ones dropped,
+    /// separated by a blank line. `None` when the prompt is unknown, inactive, archived, or has no
+    /// text of its own.
+    pub async fn generation_prompt(id: i64) -> laravel::Result<Option<(String, ImageModel)>> {
         let prompt = Self::first_where(Self::id.eq(id) & Self::active.eq(true) & Self::archived.eq(false)).await?;
         let Some(prompt) = prompt.filter(|prompt| !prompt.prompt_text.trim().is_empty()) else {
             return Ok(None);
@@ -88,7 +102,7 @@ impl Prompt {
             .map(str::trim)
             .filter(|part| !part.is_empty());
 
-        Ok(Some(parts.collect::<Vec<_>>().join("\n\n")))
+        Ok(Some((parts.collect::<Vec<_>>().join("\n\n"), prompt.llm)))
     }
 }
 
