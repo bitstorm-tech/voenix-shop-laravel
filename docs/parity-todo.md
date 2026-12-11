@@ -25,7 +25,7 @@ Größen: S = Stunden, M = etwa ein Tag.
 | ✅ | 1 | Vor dem Umschalten | 1, 2, 3, 4, 5 | — |
 | ✅ | 2 | Betrieb | 6, 7, 8, 9, 10, 11 | — |
 | ✅ | 3 | Konto und Zugriff | 12, 13, 14, 15 | — |
-| ⬜ | 4 | Bestellung, Mail, Produktion | 18, 19, 20, 21, 22 | 22: Joe zählt vorher (E5) |
+| ✅ | 4 | Bestellung, Mail, Produktion | 18, 19, 20, 21, 22 | 22: Joe zählt vorher (E5) |
 | ⬜ | 5 | Bilder, MCP, Eingaben | 23, 24, 25, 26 | — |
 | ⬜ | 6 | UI-Kleinkram | 27, 28, 29, 30 | — |
 
@@ -184,7 +184,7 @@ Paket 1 muss vor dem Umschalten fertig sein. Die übrigen Pakete ändern Randfä
   - **Soll:** Klären, ob eine unbekannte ID eine echte Zahlung sein kann, zum Beispiel ein Webhook vor dem Commit der Zahlungszeile. Wenn ja, wie die Quelle antworten.
   - **Erledigt, kein Handlungsbedarf:** Mollie ruft den Webhook nur bei einer Statusänderung, und die Zahlungszeile wird in derselben Transaktion geschrieben, die Mollie aufruft (`src/support/payments.rs`, `start`). Der Kunde bekommt den Checkout-Link erst nach dem Commit, eine Statusänderung davor gibt es also nicht. Scheitert der Commit, storniert das Ziel die Zahlung; deren Webhook ist zu Recht unbekannt. Auch die Quelle antwortet einer Zahlung, die Mollie kennt und sie nicht, mit 200 (`unknownPayment`); 502 gibt sie nur, wenn Mollie nichts Brauchbares sagt. Eine Wiederholung würde also auch dort nichts heilen. Abgedeckt von `tests/payments.rs` (`tr_unknown` → 200).
 
-- [ ] **22 · MwSt.-Aufteilung auf der Rechnung (S) — Erst nachweisen**
+- [x] **22 · MwSt.-Aufteilung auf der Rechnung (S) — Erst nachweisen**
   - **Entschieden (E5):** erst zählen. Ohne betroffene Bestellungen bleibt das Ziel, wie es ist; mit betroffenen rechnet es wie die Quelle.
   - **Ziel:** `vat_breakdown` verteilt Versand minus Rabatt in einem Schritt auf die Sätze (`src/support/invoice.rs:40-88`), damit bei einer kostenlosen Bestellung mit zwei Sätzen keiner bei −1 Cent landet. **Quelle:** verteilt Versand und Rabatt getrennt (`Q:backend/src/modules/order/invoice.ts:32-56`). Bei gemischten Sätzen weicht das je Satz um bis zu 1 Cent ab; die Summe ist gleich.
   - **Risiko:** Rechnungen entstehen bei jedem Download neu. Eine übernommene Bestellung mit zwei Sätzen bekäme andere Beträge je Satz als das PDF, das der Kunde schon hat.
@@ -203,6 +203,7 @@ Paket 1 muss vor dem Umschalten fertig sein. Die übrigen Pakete ändern Randfä
 
   - **Soll:** Bei `0` den Punkt mit „kein Handlungsbedarf" abhaken. Sonst Versand und Rabatt getrennt verteilen wie die Quelle.
   - **Fertig wenn:** Im zweiten Fall zeigt ein Test für eine Bestellung mit zwei Sätzen, Versand und Rabatt dieselben Beträge je Satz wie die Quelle.
+  - **Erledigt, kein Handlungsbedarf (E5):** Laut Joe (2026-12-11) gibt es in der Quelle keine Rechnung mit zwei MwSt.-Sätzen; das Ziel bleibt, wie es ist. Zwei Befunde fürs Protokoll: Die Rechnungen weichen nur ab, wenn Versand *und* Rabatt über 0 liegen; die Abfrage oben zählt mit `OR` zu viel. Und die Begründung im Kommentar von `vat_breakdown` trägt nicht: Bei einer kostenlosen Bestellung ist der Rabattanteil eines Satzes dessen Versandanteil plus sein ganzzahliger Warenwert, beide runden gleich, also landet auch die Quelle bei jedem Satz auf genau 0. Neue Bestellungen rechnen weiter nach dem Ziel; der Unterschied je Satz liegt bei höchstens 1 Cent.
 
 ---
 
