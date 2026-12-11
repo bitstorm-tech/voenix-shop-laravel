@@ -19,6 +19,7 @@ pub mod mugs;
 pub mod operations;
 pub mod order_payment_rechecks;
 pub mod order_production_pdfs;
+pub mod order_statuses;
 pub mod orders;
 pub mod orphan_images;
 pub mod price_calculations;

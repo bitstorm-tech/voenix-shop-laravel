@@ -13,7 +13,7 @@ use crate::support::logging::error_details;
 /// with a bounded code, and one destination's failure never holds up a sibling.
 pub async fn run() -> laravel::Result<()> {
     let deliveries = ProductionDelivery::query()
-        .filter(ProductionDelivery::delivered_at.is_null())
+        .filter(ProductionDelivery::delivered_at.is_null() & ProductionDelivery::is_active())
         .with(ProductionDelivery::production_job)
         .order_by(ProductionDelivery::id)
         .get()

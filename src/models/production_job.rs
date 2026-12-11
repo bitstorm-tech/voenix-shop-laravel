@@ -1,4 +1,5 @@
 use laravel::auth::policy;
+use laravel::db::Condition;
 use laravel::model::{BelongsTo, Faker, HasMany, HasOne, IntoCreate, create, factory, model};
 use laravel::prelude::*;
 use laravel::storage;
@@ -7,7 +8,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::models::{
-    Order, ProductionChannel, ProductionDelivery, ProductionJobItem, ProductionSpodOrder, Supplier, User,
+    Order, ProductionChannel, ProductionDelivery, ProductionJobItem, ProductionRequest, ProductionSpodOrder, Supplier,
+    User,
 };
 
 /// The carriers a shipment may name. The shipping mail leaves under the shop's name, so its
@@ -79,6 +81,16 @@ impl ArtifactProblem {
 }
 
 impl ProductionJob {
+    /// The jobs whose order's production was not stopped by a cancellation: the only ones a stage
+    /// picks up or starts.
+    pub fn is_active() -> Condition {
+        let stopped = ProductionRequest::query()
+            .filter(ProductionRequest::cancelled_at.is_not_null())
+            .select_column(ProductionRequest::order_id);
+
+        Self::order_id.is_not_in(stopped)
+    }
+
     /// The PDF artifacts can outgrow the default read limit; nothing else on this path is held whole.
     const MAX_ARTIFACT_BYTES: u64 = 256 * 1024 * 1024;
 

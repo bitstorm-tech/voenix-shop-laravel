@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::mail::OrderConfirmation;
 use crate::models::{
-    Cart, CartOwner, MailKind, OrderEvent, OrderEventKind, OrderItem, OutboxMail, PaidBy, Payment, ProductionRequest,
-    Promotion, PromotionReservation, User,
+    CancelledBy, Cart, CartOwner, MailKind, OrderEvent, OrderEventKind, OrderItem, OutboxMail, PaidBy, Payment,
+    ProductionRequest, Promotion, PromotionReservation, User,
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
@@ -165,28 +165,34 @@ impl Order {
         Ok(PaidOutcome::Paid)
     }
 
-    /// Gives up a pending order whose payment could not even be started, in the caller's
-    /// transaction, which already holds the order lock: it frees the cart and its coupon capacity.
-    /// A paid order is never taken back.
-    pub async fn cancel(id: i64) -> laravel::Result<()> {
+    /// Cancels an order in the caller's transaction: it frees the cart, and a pending order's coupon
+    /// capacity. Two callers: the payment start when Mollie refuses to create a payment, which
+    /// already holds the order lock, and an admin by hand. Only the admin takes a paid order back:
+    /// its production stops, while the redemption and the money stay (a refund is done in Mollie).
+    /// Answers whether the order was cancelled now.
+    pub async fn cancel(id: i64, by: CancelledBy) -> laravel::Result<bool> {
         let Some(mut order) = Self::lock(id).await? else {
-            return Ok(());
+            return Ok(false);
         };
-        if order.status != OrderStatus::Pending {
-            tracing::warn!(order_id = id, status = ?order.status, "The cancellation changed nothing");
-            return Ok(());
-        }
-        if order.promotion_id.is_some() {
-            PromotionReservation::release(order.cart_id).await?;
+        match (order.status, &by) {
+            (OrderStatus::Pending, _) if order.promotion_id.is_some() => {
+                PromotionReservation::release(order.cart_id).await?;
+            }
+            (OrderStatus::Pending, _) => {}
+            (OrderStatus::Paid, CancelledBy::Admin(_)) => ProductionRequest::cancel(id).await?,
+            (status, _) => {
+                tracing::warn!(order_id = id, ?status, "The cancellation changed nothing");
+                return Ok(false);
+            }
         }
         update!(order {
             status: OrderStatus::Cancelled
         })
         .await?;
-        OrderEvent::record(id, OrderEventKind::Cancelled).await?;
+        OrderEvent::record(id, OrderEventKind::Cancelled(by)).await?;
         tracing::info!(order_id = id, "Order cancelled");
 
-        Ok(())
+        Ok(true)
     }
 
     /// A payment ended for good while the order stays `PENDING`, so the customer may pay again:

@@ -13,16 +13,18 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import type { AdminJob } from '@/types/production';
 
 /**
  * Releases a SPOD job the submission quarantined after two creations nobody knows the outcome of.
  * Releasing starts a paid production, so the dialog keeps the three guards of the runbook: the
  * admin chooses what the partner's backoffice shows, types the job's reference by hand, and the
  * server records the release with the admin. The submit stays disabled until the typed reference
- * matches and the decision is complete.
+ * matches and the decision is complete. On a cancelled order releasing only clears the quarantine:
+ * the job is never submitted or confirmed again.
  */
-const props = defineProps<{ job: AdminJob | null }>();
+const props = withDefaults(defineProps<{ job: { job_id: number; order_id: number } | null; cancelled?: boolean }>(), {
+    cancelled: false,
+});
 
 const open = defineModel<boolean>('open', { required: true });
 
@@ -71,7 +73,12 @@ function confirmRelease() {
         <DialogContent @interact-outside.prevent class="w-[calc(100%-2rem)] max-w-lg rounded-xl">
             <DialogHeader>
                 <DialogTitle>Release {{ reference }}</DialogTitle>
-                <DialogDescription>
+                <DialogDescription v-if="cancelled">
+                    Twice in a row nobody learned whether the partner created this order. This order is cancelled, so
+                    releasing clears the quarantine without creating or confirming a partner order. Search the partner's
+                    backoffice for {{ reference }} first and cancel any existing order there.
+                </DialogDescription>
+                <DialogDescription v-else>
                     Twice in a row nobody learned whether the partner created this order. Search the partner's
                     backoffice for {{ reference }} first: releasing starts a paid production, and a wrong order id
                     confirms somebody else's order.
@@ -88,10 +95,18 @@ function confirmRelease() {
                         @update:model-value="form.decision = $event as 'NOT_CREATED' | 'CREATED'"
                     >
                         <RadioGroupItem value="NOT_CREATED" data-testid="release-not-created">
-                            No order with this reference: create it again
+                            {{
+                                cancelled
+                                    ? 'No order with this reference: clear quarantine'
+                                    : 'No order with this reference: create it again'
+                            }}
                         </RadioGroupItem>
                         <RadioGroupItem value="CREATED" data-testid="release-created">
-                            Exactly one order: adopt its id and confirm it
+                            {{
+                                cancelled
+                                    ? 'An order exists: record its partner id without confirming'
+                                    : 'Exactly one order: adopt its id and confirm it'
+                            }}
                         </RadioGroupItem>
                     </RadioGroup>
                     <p v-if="form.errors.decision" class="text-sm text-destructive">{{ form.errors.decision }}</p>

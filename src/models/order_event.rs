@@ -28,16 +28,33 @@ pub enum PaymentCause {
     },
 }
 
-/// Who paid an order: the shop on a payment Mollie reported, or the customer's free checkout.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// An admin's status change by hand, with the reason the admin had to give.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ManualChange {
+    pub admin_id: i64,
+    pub note: String,
+}
+
+/// Who paid an order: the shop on a payment Mollie reported, the customer's free checkout, or an
+/// admin by hand.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PaidBy {
     Payment(PaymentCause),
     FreeOrder,
+    Admin(ManualChange),
+}
+
+/// Who cancelled an order: the payment start Mollie refused, or an admin by hand.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CancelledBy {
+    PaymentStartRefused,
+    Admin(ManualChange),
 }
 
 /// The transitions an order's history records, each with the actor and details it was written
-/// with. Details hold bounded values only, never provider text.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// with. Details hold bounded values only, never provider text; only a manual change carries the
+/// admin's free text, as the note.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OrderEventKind {
     Placed,
     PaymentStarted {
@@ -62,7 +79,7 @@ pub enum OrderEventKind {
         total_charged_back_cents: i64,
     },
     Paid(PaidBy),
-    Cancelled,
+    Cancelled(CancelledBy),
     /// A supplier or admin user, or the partner's channel, reported one job's package sent.
     JobShipped {
         actor: ActorType,
@@ -118,8 +135,8 @@ impl PaymentCause {
 }
 
 impl OrderEventKind {
-    fn payment_cause(self) -> Option<PaymentCause> {
-        match self {
+    fn payment_cause(&self) -> Option<PaymentCause> {
+        match *self {
             Self::PaymentStatusChanged { cause, .. }
             | Self::PaymentRefunded { cause, .. }
             | Self::PaymentChargeback { cause, .. }
@@ -132,6 +149,7 @@ impl OrderEventKind {
 impl OrderEvent {
     pub async fn record(order_id: i64, event: OrderEventKind) -> laravel::Result<OrderEvent> {
         let mut actor_id = event.payment_cause().and_then(PaymentCause::admin_id);
+        let mut note = None;
         let (kind, actor_type, cause, details) = match event {
             OrderEventKind::Placed => ("ORDER_PLACED", ActorType::Customer, None, None),
             OrderEventKind::PaymentStarted { payment_id } => (
@@ -185,12 +203,20 @@ impl OrderEvent {
                 ("ORDER_PAID", ActorType::System, Some(cause.as_str()), None)
             }
             OrderEventKind::Paid(PaidBy::FreeOrder) => ("ORDER_PAID", ActorType::Customer, Some("FREE_ORDER"), None),
-            OrderEventKind::Cancelled => (
+            OrderEventKind::Paid(PaidBy::Admin(change)) => {
+                (actor_id, note) = (Some(change.admin_id), Some(change.note));
+                ("ORDER_PAID", ActorType::Admin, Some("MANUAL"), None)
+            }
+            OrderEventKind::Cancelled(CancelledBy::PaymentStartRefused) => (
                 "ORDER_CANCELLED",
                 ActorType::System,
                 Some("PAYMENT_START_REFUSED"),
                 None,
             ),
+            OrderEventKind::Cancelled(CancelledBy::Admin(change)) => {
+                (actor_id, note) = (Some(change.admin_id), Some(change.note));
+                ("ORDER_CANCELLED", ActorType::Admin, Some("MANUAL"), None)
+            }
             OrderEventKind::JobShipped {
                 actor,
                 actor_id: by,
@@ -234,6 +260,7 @@ impl OrderEvent {
             actor_id,
             cause: cause.map(str::to_owned),
             details,
+            note,
         })
         .await
     }

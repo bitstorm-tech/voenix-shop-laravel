@@ -55,7 +55,7 @@ pub use mug::{Mug, MugFactory, MugPolicy, PrintAspectRatio};
 pub use mug_variant::{MugVariant, MugVariantFactory};
 pub use operations_finding::{Finding, FindingKind, OperationsFinding, OperationsFindingPolicy, Recorded, SubjectType};
 pub use order::{Order, OrderAddress, OrderFactory, OrderPolicy, OrderStatus, PaidOutcome};
-pub use order_event::{ActorType, OrderEvent, OrderEventKind, PaidBy, PaymentCause};
+pub use order_event::{ActorType, CancelledBy, ManualChange, OrderEvent, OrderEventKind, PaidBy, PaymentCause};
 pub use order_item::{OrderItem, OrderItemFactory};
 pub use outbox_mail::{MailContent, MailKind, OutboxMail};
 pub use payment::{Payment, PaymentAdjustments, PaymentFactory, PaymentStatus};

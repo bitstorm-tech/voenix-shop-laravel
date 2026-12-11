@@ -28,7 +28,7 @@ Größen: S = Stunden, M = etwa ein Tag.
 | ✅ | 4 | Bestellung, Mail, Produktion | 18, 19, 20, 21, 22 | 22: Joe zählt vorher (E5) |
 | ✅ | 5 | Bilder, MCP, Eingaben | 23, 24, 25, 26 | — |
 | ✅ | 6 | UI-Kleinkram | 27, 28, 29, 30 | — |
-| ⬜ | 7 | Nachzug der Quelle bis `e7347004` | 32, 33 | — |
+| ✅ | 7 | Nachzug der Quelle bis `e7347004` | 32, 33 | — |
 
 Ohne Paket: 31 wartet auf den Merge von `feat/deploy-resilience` in der Quelle.
 
@@ -279,7 +279,7 @@ Paket 1 muss vor dem Umschalten fertig sein. Die übrigen Pakete ändern Randfä
 
 Die Quelle steht jetzt bei `e7347004` (`origin/main`, 2026-12-11). Seit `d1133b0f` kamen genau die beiden Branches aus Punkt 31 dazu. Die Begründungen stehen in `Q:docs/dev/backend/packages/order-package.md` („The manual status change"), `production-package.md` („Cancelling the production of an order"), `operations-package.md`, `prompt-package.md` („The image model") und `generator-package.md`.
 
-- [ ] **32 · Bestellstatus von Hand ändern (M)** — Quelle: `d1133b0f..232fab35`, Migration `Q:backend/migrations/V49__manual_order_status.sql`
+- [x] **32 · Bestellstatus von Hand ändern (M)** — Quelle: `d1133b0f..232fab35`, Migration `Q:backend/migrations/V49__manual_order_status.sql`
   - **Verhalten:** Ein Admin setzt eine Bestellung von `PENDING` auf `PAID` oder von `PENDING`/`PAID` auf `CANCELLED`, jeweils mit Pflichtbegründung (getrimmt, 1 bis 1000 Zeichen). Jeder andere Wechsel ist ein Konflikt (Quelle: 409).
     - `PENDING → PAID` läuft wie eine Zahlung: Einlösung der Promotion, `PAID`, Produktionsanfrage, Bestätigungsmail.
     - `PENDING → CANCELLED`: Reservierung frei, die Bestellung zählt nicht mehr als offener Warenkorb.

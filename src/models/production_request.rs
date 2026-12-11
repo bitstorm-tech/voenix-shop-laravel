@@ -58,8 +58,25 @@ impl ProductionRequest {
         Ok(())
     }
 
+    /// Stops the production of a cancelled order in the caller's transaction: every stage skips
+    /// the request and the jobs under it. What a stage already handed out is not taken back. An
+    /// order without a request, and one already stopped, is left as it is.
+    pub async fn cancel(order_id: i64) -> laravel::Result<()> {
+        update!(Self::query().filter(Self::order_id.eq(order_id) & Self::cancelled_at.is_null()) {
+            cancelled_at: laravel::now()
+        })
+        .await?;
+
+        Ok(())
+    }
+
+    /// Open and not stopped: what the split may still work on.
+    pub fn is_open() -> Condition {
+        Self::processed_at.is_null() & Self::cancelled_at.is_null()
+    }
+
     fn open(id: i64) -> Condition {
-        Self::id.eq(id) & Self::processed_at.is_null()
+        Self::id.eq(id) & Self::is_open()
     }
 }
 

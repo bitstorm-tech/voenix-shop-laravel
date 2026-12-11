@@ -2,13 +2,15 @@
 //! about it through the webhook, a customer's refresh, or the reconciliation. The order lock is
 //! always taken before the payment row, so the paths cannot deadlock each other.
 
+use std::collections::HashSet;
+
 use laravel::db;
 use laravel::model::create;
 use laravel::prelude::*;
 use laravel::time::{Dates, Timestamp};
 
 use crate::models::{
-    Finding, FindingKind, Order, OrderEvent, OrderEventKind, OrderStatus, PaidBy, PaidOutcome, Payment,
+    CancelledBy, Finding, FindingKind, Order, OrderEvent, OrderEventKind, OrderStatus, PaidBy, PaidOutcome, Payment,
     PaymentAdjustments, PaymentCause, PaymentStatus, Promotion, PromotionRejection, PromotionReservation, SubjectType,
 };
 use crate::support::logging::error_details;
@@ -60,7 +62,7 @@ pub async fn start(order_id: i64, cancel_on_failure: bool) -> laravel::Result<St
 
         let Some(created) = mollie::create(&order).await else {
             if cancel_on_failure {
-                Order::cancel(order.id).await?;
+                Order::cancel(order.id, CancelledBy::PaymentStartRefused).await?;
             } else if reserved_now {
                 PromotionReservation::release(order.cart_id).await?;
             }
@@ -118,22 +120,35 @@ pub async fn apply_reported(stored: &Payment, reported: &MolliePayment, cause: P
                  the order is not confirmed and needs a human"
             );
         }
-        let paid = db::transaction(async |_| {
+        let (paid, moved) = db::transaction(async |_| {
             let paid = match amount_matches {
                 true => Some(Order::mark_paid(stored.order_id, PaidBy::Payment(cause)).await?),
                 false => None,
             };
-            move_payment(stored, PaymentStatus::Paid, cause).await?;
+            let moved = move_payment(stored, PaymentStatus::Paid, cause).await?;
             record_adjustments(stored, reported, cause).await?;
-            Ok(paid)
+            Ok((paid, moved))
         })
         .await?;
-        if matches!(paid, Some(PaidOutcome::Cancelled | PaidOutcome::NotFound)) {
-            tracing::error!(
+        match paid {
+            // An admin may have marked the order paid by hand while this payment was under way.
+            Some(PaidOutcome::AlreadyPaid) if moved => tracing::warn!(
                 payment_id = stored.id,
                 order_id = stored.order_id,
-                "A payment was paid for an order that is cancelled or gone: the amount has to be refunded by hand"
-            );
+                amount_cents = stored.amount_cents,
+                "A payment was paid for an order that was already PAID: check whether the customer paid twice"
+            ),
+            Some(PaidOutcome::Cancelled) if moved => tracing::error!(
+                payment_id = stored.id,
+                order_id = stored.order_id,
+                "A payment was paid for a CANCELLED order: the amount has to be refunded by hand"
+            ),
+            Some(PaidOutcome::NotFound) => tracing::error!(
+                payment_id = stored.id,
+                order_id = stored.order_id,
+                "A payment was paid for an order that does not exist"
+            ),
+            _ => {}
         }
     } else if reported.status.is_under_way() {
         if stored.status != reported.status {
@@ -198,8 +213,10 @@ pub async fn reconcile() -> laravel::Result<()> {
 }
 
 /// The payments that need a human: one under way for over an hour while its order waits, a paid
-/// one whose order is not paid, and one Mollie reported a chargeback on. A pending order whose
-/// payment ended is an abandoned checkout, not a finding.
+/// one whose order is not paid until it is refunded, and one Mollie reported a chargeback on. A
+/// pending order whose payment ended is an abandoned checkout, not a finding. An order an admin
+/// cancelled by hand is settled by any refund, because part of it may have been produced already;
+/// otherwise only a full refund settles it.
 pub async fn findings(now: Timestamp) -> laravel::Result<Vec<Finding>> {
     let unresolved_before = now.minus(UNRESOLVED_AFTER_MINUTES.minutes());
     let payments = Payment::query()
@@ -215,6 +232,16 @@ pub async fn findings(now: Timestamp) -> laravel::Result<Vec<Finding>> {
         .order_by(Payment::id)
         .get()
         .await?;
+    let manually_cancelled: HashSet<i64> = OrderEvent::query()
+        .filter(
+            OrderEvent::order_id.is_in(payments.iter().map(|payment| payment.order_id).collect::<Vec<_>>())
+                & OrderEvent::kind.eq("ORDER_CANCELLED")
+                & OrderEvent::cause.eq("MANUAL"),
+        )
+        .pluck(OrderEvent::order_id)
+        .await?
+        .into_iter()
+        .collect();
 
     let mut findings = Vec::new();
     for payment in payments {
@@ -233,7 +260,11 @@ pub async fn findings(now: Timestamp) -> laravel::Result<Vec<Finding>> {
         {
             findings.push(finding(FindingKind::PaymentUnresolved, payment.created_at));
         }
-        if payment.status == PaymentStatus::Paid && payment.order.status != OrderStatus::Paid {
+        let refunded_enough = payment.refunded_amount_cents >= payment.amount_cents
+            || (payment.refunded_amount_cents > 0
+                && payment.order.status == OrderStatus::Cancelled
+                && manually_cancelled.contains(&payment.order_id));
+        if payment.status == PaymentStatus::Paid && payment.order.status != OrderStatus::Paid && !refunded_enough {
             findings.push(finding(FindingKind::PaymentPaidOrderUnpaid, payment.updated_at));
         }
         if payment.charged_back_amount_cents > 0 {

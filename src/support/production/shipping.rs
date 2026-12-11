@@ -200,13 +200,14 @@ pub async fn of_orders(order_ids: &[i64]) -> laravel::Result<HashMap<i64, (Shipp
         .collect())
 }
 
-/// How many paid orders are not fully shipped: a request not split yet, or one with a job that
-/// has not been sent. "Fully shipped" is derived from the jobs, never stored.
+/// How many paid, not cancelled orders are not fully shipped: a request not split yet, or one
+/// with a job that has not been sent. "Fully shipped" is derived from the jobs, never stored.
 pub async fn unshipped_order_count() -> laravel::Result<u64> {
     let jobs = db::table("production_jobs")
         .filter(db::col("production_jobs.order_id").eq(db::col("production_requests.order_id")));
 
     ProductionRequest::query()
+        .filter(ProductionRequest::cancelled_at.is_null())
         .filter(!db::exists(jobs.clone()) | db::exists(jobs.filter(db::col("production_jobs.shipped_at").is_null())))
         .count()
         .await

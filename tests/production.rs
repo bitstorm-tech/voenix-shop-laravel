@@ -654,3 +654,97 @@ async fn an_order_with_a_line_without_a_supplier_offers_no_production_pdf(app: A
 
     Ok(())
 }
+
+/// Stops the production of the job's order the way an admin's cancellation does.
+async fn stop(order_id: i64) -> laravel::Result<()> {
+    if ProductionRequest::first_where(ProductionRequest::order_id.eq(order_id))
+        .await?
+        .is_none()
+    {
+        create!(ProductionRequest {
+            order_id: order_id,
+            processed_at: laravel::now()
+        })
+        .await?;
+    }
+    db::transaction(async |_| ProductionRequest::cancel(order_id).await).await
+}
+
+#[laravel::test]
+async fn a_cancelled_orders_production_stands_still_but_can_still_be_shipped(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("local")?;
+    let http = client::fake().prevent_stray_requests();
+    let supplier = Supplier::factory().create().await?;
+    let login = User::factory().supplier_login(supplier.id).create().await?;
+    let admin = User::factory().admin().create().await?;
+    create!(ProductionDestination::factory() { supplier: &supplier, host: "127.0.0.1", port: 1 }).await?;
+    let unsplit = mug_order(Some(supplier.id), 1).await?;
+    let ungenerated = create!(ProductionJob::factory() { supplier: &supplier }).await?;
+    let undelivered = prepared_job(&supplier).await?;
+    let delivery = create!(ProductionDelivery {
+        production_job_id: undelivered.id,
+        production_destination_id: ProductionDestination::query().first().await?.unwrap().id,
+    })
+    .await?;
+    let unsubmitted = create!(ProductionJob::factory() {
+        supplier: &supplier,
+        fulfillment_channel: ProductionChannel::Spod,
+    })
+    .await?;
+    for order_id in [
+        unsplit.id,
+        ungenerated.order_id,
+        undelivered.order_id,
+        unsubmitted.order_id,
+    ] {
+        stop(order_id).await?;
+    }
+
+    production::run().await?;
+
+    let request = ProductionRequest::first_where(ProductionRequest::order_id.eq(unsplit.id))
+        .await?
+        .unwrap();
+    assert_eq!((request.attempt_count, request.processed_at), (0, None));
+    assert_eq!(
+        ProductionJob::query()
+            .filter(ProductionJob::order_id.eq(unsplit.id))
+            .count()
+            .await?,
+        0
+    );
+    let ungenerated = ProductionJob::find_or_fail(ungenerated.id).await?;
+    assert_eq!(
+        (ungenerated.generation_attempt_count, ungenerated.generated_at),
+        (0, None)
+    );
+    assert_eq!(ProductionDelivery::find_or_fail(delivery.id).await?.attempt_count, 0);
+    assert_eq!(ProductionSpodOrder::query().count().await?, 0);
+    http.assert_sent_count(0);
+
+    app.get("/supplier/production-jobs")
+        .acting_as(&login)
+        .await
+        .assert_inertia()
+        .has_count("jobs", 0);
+    app.get("/admin/production-jobs")
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .has_count("jobs", 0);
+    assert_eq!(production::shipping::unshipped_order_count().await?, 0);
+
+    app.post(format!("/production-jobs/{}/shipment", undelivered.id))
+        .acting_as(&login)
+        .json(json!({ "carrier": "DHL" }))
+        .await
+        .assert_redirect();
+    assert!(ProductionJob::find_or_fail(undelivered.id).await?.shipped_at.is_some());
+    app.get("/supplier/production-jobs?status=SHIPPED")
+        .acting_as(&login)
+        .await
+        .assert_inertia()
+        .has_count("jobs", 1);
+
+    Ok(())
+}

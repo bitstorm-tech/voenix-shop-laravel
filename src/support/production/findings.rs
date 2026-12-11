@@ -15,7 +15,9 @@ const STALLED_ATTEMPTS: i32 = 3;
 /// The pipeline's rows that stand still at `now`: a request that does not split, an SFTP job
 /// without its document or without any delivery, a delivery that does not arrive, a SPOD job that
 /// is not submitted, quarantined, or flagged by the partner, a prepared job nobody ships; and a
-/// supplier without an enabled destination, whose next order could not reach it.
+/// supplier without an enabled destination, whose next order could not reach it. A cancelled
+/// order's production raises none of the shop's own work, only the two SPOD findings that point at
+/// a partner order which may still be active.
 pub async fn findings(now: Timestamp) -> laravel::Result<Vec<Finding>> {
     let mut findings = requests(now).await?;
     findings.extend(jobs(now).await?);
@@ -27,7 +29,7 @@ pub async fn findings(now: Timestamp) -> laravel::Result<Vec<Finding>> {
 
 async fn requests(now: Timestamp) -> laravel::Result<Vec<Finding>> {
     let requests = ProductionRequest::query()
-        .filter(ProductionRequest::processed_at.is_null())
+        .filter(ProductionRequest::is_open())
         .order_by(ProductionRequest::id)
         .get()
         .await?;
@@ -58,9 +60,25 @@ async fn jobs(now: Timestamp) -> laravel::Result<Vec<Finding>> {
                 | ProductionJob::production_spod_order
                     .exists_where(ProductionSpodOrder::create_state.eq(CreateState::OutcomeUnknown)),
         )
+        .filter(
+            ProductionJob::is_active()
+                | ProductionJob::production_spod_order.exists_where(
+                    ProductionSpodOrder::create_state.eq(CreateState::OutcomeUnknown)
+                        | ProductionSpodOrder::remote_state.eq(RemoteState::NeedsAction),
+                ),
+        )
         .order_by(ProductionJob::id)
         .get()
         .await?;
+    let stopped: HashSet<i64> = ProductionRequest::query()
+        .filter(
+            ProductionRequest::order_id.is_in(jobs.iter().map(|job| job.order_id).collect::<Vec<_>>())
+                & ProductionRequest::cancelled_at.is_not_null(),
+        )
+        .pluck(ProductionRequest::order_id)
+        .await?
+        .into_iter()
+        .collect();
 
     let mut findings = Vec::new();
     for job in jobs {
@@ -81,8 +99,10 @@ async fn jobs(now: Timestamp) -> laravel::Result<Vec<Finding>> {
         let spod_attempts = spod.map_or(0, |order| order.attempt_count);
         let spod_error = spod.and_then(|order| order.last_error_code.as_ref());
         let sftp = job.fulfillment_channel == ProductionChannel::Sftp;
+        let cancelled = stopped.contains(&job.order_id);
 
-        if sftp
+        if !cancelled
+            && sftp
             && job.generated_at.is_none()
             && (older_than(job.created_at, now, 15.minutes())
                 || job.generation_attempt_count >= STALLED_ATTEMPTS
@@ -97,10 +117,11 @@ async fn jobs(now: Timestamp) -> laravel::Result<Vec<Finding>> {
         }
         // The split creates an SFTP job's deliveries with it, so none means the supplier had no
         // enabled destination then; one configured later does not reach this job...
-        if sftp && job.production_deliveries.count() == 0 && job.shipped_at.is_none() {
+        if !cancelled && sftp && job.production_deliveries.count() == 0 && job.shipped_at.is_none() {
             finding(FindingKind::JobWithoutDestination, job.created_at, None, None);
         }
-        if !sftp
+        if !cancelled
+            && !sftp
             && job.prepared_at.is_none()
             && create_state != Some(CreateState::OutcomeUnknown)
             && (older_than(job.created_at, now, 1.hour())
@@ -123,16 +144,16 @@ async fn jobs(now: Timestamp) -> laravel::Result<Vec<Finding>> {
             );
         }
         // The state change has no timestamp of its own; the partner order's row is the oldest fact...
+        // On a cancelled order the partner's CANCELLED is the expected cleanup, NEEDS_ACTION is not.
         if let Some(order) = spod
-            && matches!(
-                order.remote_state,
-                Some(RemoteState::NeedsAction | RemoteState::Cancelled)
-            )
+            && (order.remote_state == Some(RemoteState::NeedsAction)
+                || (!cancelled && order.remote_state == Some(RemoteState::Cancelled)))
             && job.shipped_at.is_none()
         {
             finding(FindingKind::SpodRemoteAttention, order.created_at, None, None);
         }
-        if let Some(prepared_at) = job.prepared_at
+        if !cancelled
+            && let Some(prepared_at) = job.prepared_at
             && older_than(prepared_at, now, 7.days())
             && job.shipped_at.is_none()
         {
@@ -148,7 +169,7 @@ async fn jobs(now: Timestamp) -> laravel::Result<Vec<Finding>> {
 async fn deliveries(now: Timestamp) -> laravel::Result<Vec<Finding>> {
     let deliveries = ProductionDelivery::query()
         .with(ProductionDelivery::production_job)
-        .filter(ProductionDelivery::delivered_at.is_null())
+        .filter(ProductionDelivery::delivered_at.is_null() & ProductionDelivery::is_active())
         .has_where(
             ProductionDelivery::production_job,
             ProductionJob::generated_at.is_not_null(),

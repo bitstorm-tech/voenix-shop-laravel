@@ -88,6 +88,8 @@ export interface OrderEvent {
     actor_id: number | null;
     cause: string | null;
     details: Record<string, string | number | null> | null;
+    /** The admin's reason for a manual status change; `null` on every other event. */
+    note: string | null;
 }
 
 export interface TimelineDelivery {
@@ -172,6 +174,8 @@ export interface OrderTimeline {
         last_error_code: string | null;
         created_at: string;
         processed_at: string | null;
+        /** Set when the order was cancelled: every production stage skips the request. */
+        cancelled_at: string | null;
     } | null;
     production_jobs: TimelineJob[];
     events: OrderEvent[];

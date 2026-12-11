@@ -9,7 +9,7 @@ use crate::support::logging::error_details;
 /// line attached whose PDF already exists, and that line would never be produced.
 pub async fn run() -> laravel::Result<()> {
     let requests = ProductionRequest::query()
-        .filter(ProductionRequest::processed_at.is_null())
+        .filter(ProductionRequest::is_open())
         .order_by(ProductionRequest::id)
         .get()
         .await?;

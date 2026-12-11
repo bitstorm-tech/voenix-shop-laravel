@@ -14,7 +14,11 @@ use crate::support::logging::error_details;
 /// digest always describes the bytes under the final path. A SPOD job never comes here.
 pub async fn run() -> laravel::Result<()> {
     let jobs = ProductionJob::query()
-        .filter(ProductionJob::generated_at.is_null() & ProductionJob::fulfillment_channel.eq(ProductionChannel::Sftp))
+        .filter(
+            ProductionJob::generated_at.is_null()
+                & ProductionJob::fulfillment_channel.eq(ProductionChannel::Sftp)
+                & ProductionJob::is_active(),
+        )
         .order_by(ProductionJob::id)
         .get()
         .await?;
@@ -28,7 +32,7 @@ pub async fn run() -> laravel::Result<()> {
             continue;
         }
         let code = match generate(&job).await? {
-            Ok(()) => {
+            Ok(true) => {
                 tracing::info!(
                     job_id = job.id,
                     attempt = job.generation_attempt_count + 1,
@@ -36,6 +40,7 @@ pub async fn run() -> laravel::Result<()> {
                 );
                 continue;
             }
+            Ok(false) => continue,
             Err(code) => code,
         };
         update!(ProductionJob::query().filter(open(job.id)) {
@@ -47,7 +52,8 @@ pub async fn run() -> laravel::Result<()> {
     Ok(())
 }
 
-async fn generate(job: &ProductionJob) -> laravel::Result<Result<(), &'static str>> {
+/// `Ok(false)` when the job was generated or its production stopped meanwhile.
+async fn generate(job: &ProductionJob) -> laravel::Result<Result<bool, &'static str>> {
     let order = match ProductionOrder::load(job.order_id).await {
         Ok(order) => order,
         Err(error) => return Ok(Err(error.code())),
@@ -76,7 +82,7 @@ async fn generate(job: &ProductionJob) -> laravel::Result<Result<(), &'static st
     }
 
     // For this channel "the document exists" and "the job may be shipped" are one moment...
-    update!(ProductionJob::query().filter(open(job.id)) {
+    let completed = update!(ProductionJob::query().filter(open(job.id)) {
         content_sha256: sha256_hex(&bytes),
         generated_at: laravel::now(),
         prepared_at: laravel::now(),
@@ -84,7 +90,7 @@ async fn generate(job: &ProductionJob) -> laravel::Result<Result<(), &'static st
     })
     .await?;
 
-    Ok(Ok(()))
+    Ok(Ok(completed > 0))
 }
 
 /// Whether the lines routed to the supplier today are exactly the split's snapshot. An article
@@ -102,5 +108,5 @@ fn matches_snapshot(share: &[&ProductionItem], snapshot: &[ProductionJobItem]) -
 }
 
 fn open(job_id: i64) -> Condition {
-    ProductionJob::id.eq(job_id) & ProductionJob::generated_at.is_null()
+    ProductionJob::id.eq(job_id) & ProductionJob::generated_at.is_null() & ProductionJob::is_active()
 }

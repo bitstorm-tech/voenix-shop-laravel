@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { computed, shallowRef } from 'vue';
 import { router, usePage } from '@inertiajs/vue3';
-import { CreditCard, Download, RefreshCw } from 'lucide-vue-next';
+import { Ban, CircleCheck, CreditCard, Download, RefreshCw } from 'lucide-vue-next';
+import ReleaseSpodJobDialog from '@/components/admin/logistics/ReleaseSpodJobDialog.vue';
 import OperationsFindingsTable from '@/components/admin/operations/OperationsFindingsTable.vue';
+import OrderStatusChangeDialog from '@/components/admin/orders/OrderStatusChangeDialog.vue';
 import OrderTimelineOrder from '@/components/admin/orders/OrderTimelineOrder.vue';
 import OrderTimelineProduction from '@/components/admin/orders/OrderTimelineProduction.vue';
 import AdminPageHeader from '@/components/admin/shared/AdminPageHeader.vue';
+import ShipJobDialog from '@/components/shared/ShipJobDialog.vue';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -13,7 +16,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import { formatAdminStamp } from '@/lib/adminStamp';
 import { formatPrice } from '@/lib/formatPrice';
-import type { OrderEvent, OrderPaymentStatus, OrderStatus, OrderTimeline } from '@/types/order';
+import type { OrderEvent, OrderPaymentStatus, OrderStatus, OrderTimeline, TimelineJob } from '@/types/order';
 import { orderNumber } from '@/types/production';
 
 defineOptions({ layout: AdminLayout });
@@ -35,6 +38,37 @@ const recheck = computed(() => {
     const answer = page.flash.recheck as { status: OrderStatus; payment_status: OrderPaymentStatus } | undefined;
     return answer ?? null;
 });
+
+/** The answer of the manual status change; `payment_cancelled` is `null` when no payment was open. */
+const statusChange = computed(() => {
+    const answer = page.flash.status_change as { status: OrderStatus; payment_cancelled: boolean | null } | undefined;
+    return answer ?? null;
+});
+
+/** The status the open change dialog moves the order to. */
+const statusTarget = shallowRef<'PAID' | 'CANCELLED'>('CANCELLED');
+const statusDialogOpen = shallowRef(false);
+
+function openStatusChange(status: 'PAID' | 'CANCELLED') {
+    statusTarget.value = status;
+    statusDialogOpen.value = true;
+}
+
+/** The job the open ship or release dialog acts on, in the shape both dialogs take. */
+const shipTarget = shallowRef<{ job_id: number; order_id: number } | null>(null);
+const shipDialogOpen = shallowRef(false);
+const releaseTarget = shallowRef<{ job_id: number; order_id: number } | null>(null);
+const releaseDialogOpen = shallowRef(false);
+
+function openShipDialog(job: TimelineJob) {
+    shipTarget.value = { job_id: job.id, order_id: orderId.value };
+    shipDialogOpen.value = true;
+}
+
+function openReleaseDialog(job: TimelineJob) {
+    releaseTarget.value = { job_id: job.id, order_id: orderId.value };
+    releaseDialogOpen.value = true;
+}
 
 /** Who moved the order: the actor type, and the user behind an admin or supplier event. */
 function actor(event: OrderEvent): string {
@@ -77,6 +111,24 @@ function reload() {
                     <CreditCard class="size-4" />
                     {{ isRechecking ? 'Asking Mollie...' : 'Recheck payment' }}
                 </Button>
+                <Button
+                    v-if="timeline.order.status === 'PENDING'"
+                    variant="outline"
+                    size="sm"
+                    @click="openStatusChange('PAID')"
+                >
+                    <CircleCheck class="size-4" />
+                    Mark as paid
+                </Button>
+                <Button
+                    v-if="timeline.order.status !== 'CANCELLED'"
+                    variant="outline"
+                    size="sm"
+                    @click="openStatusChange('CANCELLED')"
+                >
+                    <Ban class="size-4" />
+                    Cancel order
+                </Button>
                 <Button variant="outline" size="sm" :disabled="isReloading" @click="reload">
                     <RefreshCw :class="['size-4', isReloading && 'animate-spin']" />
                     Reload
@@ -87,6 +139,19 @@ function reload() {
         <Alert v-if="recheck" variant="info">
             Recheck answer: the order is {{ recheck.status }}, the payment {{ recheck.payment_status }}.
         </Alert>
+
+        <Alert v-if="statusChange?.payment_cancelled === false" variant="warning">
+            The order is now {{ statusChange.status }}, but its open Mollie payment could not be cancelled. Check the
+            payment in Mollie so the customer does not pay it.
+        </Alert>
+
+        <OrderStatusChangeDialog v-model:open="statusDialogOpen" :order-id="orderId" :status="statusTarget" />
+        <ShipJobDialog v-model:open="shipDialogOpen" :job="shipTarget" />
+        <ReleaseSpodJobDialog
+            v-model:open="releaseDialogOpen"
+            :job="releaseTarget"
+            :cancelled="timeline.production_request?.cancelled_at != null"
+        />
 
         <OrderTimelineOrder :order="timeline.order" :payment-status="timeline.payment_status" />
 
@@ -124,7 +189,12 @@ function reload() {
         </Card>
 
         <h2 class="pt-2 text-lg font-semibold">Production</h2>
-        <OrderTimelineProduction :request="timeline.production_request" :jobs="timeline.production_jobs" />
+        <OrderTimelineProduction
+            :request="timeline.production_request"
+            :jobs="timeline.production_jobs"
+            @ship="openShipDialog"
+            @release="openReleaseDialog"
+        />
 
         <h2 class="pt-2 text-lg font-semibold">Production documents</h2>
         <Card v-if="production_supplier_ids === null" class="p-4 text-sm text-muted-foreground">
@@ -162,6 +232,7 @@ function reload() {
                         <TableHead>Actor</TableHead>
                         <TableHead>Cause</TableHead>
                         <TableHead>Details</TableHead>
+                        <TableHead>Note</TableHead>
                     </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -173,6 +244,7 @@ function reload() {
                         <TableCell>{{ actor(event) }}</TableCell>
                         <TableCell class="text-muted-foreground">{{ event.cause ?? '—' }}</TableCell>
                         <TableCell class="text-muted-foreground">{{ details(event) || '—' }}</TableCell>
+                        <TableCell class="whitespace-pre-wrap">{{ event.note ?? '—' }}</TableCell>
                     </TableRow>
                 </TableBody>
             </Table>

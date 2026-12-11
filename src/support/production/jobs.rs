@@ -114,7 +114,7 @@ async fn listed(supplier_id: Option<i64>, status: JobStatus) -> laravel::Result<
     }
     let query = match status {
         JobStatus::Open => query
-            .filter(ProductionJob::shipped_at.is_null())
+            .filter(ProductionJob::shipped_at.is_null() & ProductionJob::is_active())
             .order_by(ProductionJob::id),
         JobStatus::Shipped => query
             .filter(ProductionJob::shipped_at.is_not_null())

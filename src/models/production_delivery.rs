@@ -24,13 +24,14 @@ pub struct ProductionDelivery {
 }
 
 impl ProductionDelivery {
-    /// Counts an attempt; `false` when the delivery was closed meanwhile.
+    /// Counts an attempt; `false` when the delivery was closed or its order's production stopped
+    /// meanwhile.
     pub async fn start_attempt(&self) -> laravel::Result<bool> {
-        Ok(update!(Self::query().filter(Self::open(self.id)) { attempt_count += 1 }).await? > 0)
+        Ok(update!(Self::query().filter(Self::active(self.id)) { attempt_count += 1 }).await? > 0)
     }
 
     pub async fn record_failure(&self, code: &str) -> laravel::Result<()> {
-        update!(Self::query().filter(Self::open(self.id)) {
+        update!(Self::query().filter(Self::active(self.id)) {
             last_error_code: code
         })
         .await?;
@@ -49,7 +50,20 @@ impl ProductionDelivery {
         Ok(closed > 0)
     }
 
+    /// Deliveries of a job whose order's production was not stopped.
+    pub fn is_active() -> Condition {
+        Self::production_job_id.is_in(
+            ProductionJob::query()
+                .filter(ProductionJob::is_active())
+                .select_column(ProductionJob::id),
+        )
+    }
+
     fn open(id: i64) -> Condition {
         Self::id.eq(id) & Self::delivered_at.is_null()
+    }
+
+    fn active(id: i64) -> Condition {
+        Self::open(id) & Self::is_active()
     }
 }

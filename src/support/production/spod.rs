@@ -39,8 +39,9 @@ pub const PERMANENT_FAILURES: [&str; 6] = [
 const MAX_AMBIGUOUS_CREATES: i32 = 2;
 
 /// Prepares every open SPOD job, one attempt per job and scan. Left out on purpose: a quarantined
-/// job (no call until a person looked), a cancelled one (it never leaves that state), and one
-/// holding a permanent code, so a rejected job stops spending the partner's rate limit.
+/// job (no call until a person looked), a cancelled one (it never leaves that state), one holding
+/// a permanent code, so a rejected job stops spending the partner's rate limit, and one whose
+/// order was cancelled.
 pub async fn submit() -> laravel::Result<()> {
     if laravel::config()
         .section::<crate::config::services::Spod>()
@@ -54,7 +55,8 @@ pub async fn submit() -> laravel::Result<()> {
         .filter(
             ProductionJob::fulfillment_channel.eq(ProductionChannel::Spod)
                 & ProductionJob::prepared_at.is_null()
-                & ProductionJob::shipped_at.is_null(),
+                & ProductionJob::shipped_at.is_null()
+                & ProductionJob::is_active(),
         )
         .order_by(ProductionJob::id)
         .get()
@@ -72,7 +74,9 @@ pub async fn submit() -> laravel::Result<()> {
         if stored.as_ref().is_some_and(|order| !is_scanned(order)) {
             continue;
         }
-        start_attempt(job.id).await?;
+        if !start_attempt(job.id).await? {
+            continue;
+        }
         let external_reference = stored.and_then(|order| order.external_reference);
         if let Err(error) = prepare(&job, external_reference).await {
             tracing::error!(
@@ -218,6 +222,13 @@ async fn create(
         }
     };
 
+    if is_stopped(job.id).await? {
+        tracing::info!(
+            job_id = job.id,
+            "SPOD job submission stopped before create: order cancelled"
+        );
+        return Ok(None);
+    }
     match api.create_order(&request(job, order, lines, &designs, phone)).await {
         Ok(reference) => {
             if !record_created_order(job.id, &reference).await? {
@@ -442,6 +453,10 @@ fn request(
 async fn confirm(job: &ProductionJob, api: &SpodApi, external_reference: &str) -> laravel::Result<()> {
     match api.order_state(external_reference).await.as_deref() {
         Ok("NEW") => {
+            if is_stopped(job.id).await? {
+                tracing::info!(job_id = job.id, "SPOD job confirmation skipped: order cancelled");
+                return Ok(());
+            }
             if let Err(error) = api.confirm_order(external_reference).await {
                 let code = match error {
                     SpodError::Refused => "ORDER_CONFIRM_FAILED",
@@ -475,8 +490,16 @@ async fn confirm(job: &ProductionJob, api: &SpodApi, external_reference: &str) -
     Ok(())
 }
 
-/// Creates the job's order row on its first attempt and counts the attempt.
-async fn start_attempt(job_id: i64) -> laravel::Result<()> {
+/// Creates the job's order row on its first attempt and counts the attempt, only while the job
+/// is unprepared and its order not cancelled; answers whether the attempt started.
+async fn start_attempt(job_id: i64) -> laravel::Result<bool> {
+    let startable = ProductionJob::query()
+        .filter(ProductionJob::id.eq(job_id) & ProductionJob::prepared_at.is_null() & ProductionJob::is_active())
+        .count()
+        .await?;
+    if startable == 0 {
+        return Ok(false);
+    }
     db::table("production_spod_orders")
         .insert_or_ignore(values! { production_job_id: job_id })
         .await?;
@@ -485,7 +508,18 @@ async fn start_attempt(job_id: i64) -> laravel::Result<()> {
     })
     .await?;
 
-    Ok(())
+    Ok(true)
+}
+
+/// Whether the job's order was cancelled since its attempt started: no partner order is created or
+/// confirmed for it then.
+async fn is_stopped(job_id: i64) -> laravel::Result<bool> {
+    let active = ProductionJob::query()
+        .filter(ProductionJob::id.eq(job_id) & ProductionJob::is_active())
+        .count()
+        .await?;
+
+    Ok(active == 0)
 }
 
 /// Records a failed attempt's code. A permanent code alerts the operator once per job until an
