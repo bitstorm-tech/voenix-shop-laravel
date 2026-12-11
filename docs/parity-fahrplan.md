@@ -1,8 +1,8 @@
 # Fahrplan für Feature-Parity und Produktivwechsel
 
-Stand 11.12.2026 · TypeScript `e7347004` · Laravel Rust `0d490f89`
+Ausgangsvergleich vom 11.12.2026 · TypeScript `e7347004` · Laravel Rust `0d490f89`
 
-**Zuerst den Checkout absichern.** Ein Fehler beim optionalen Speichern der Adresse kann die Weiterleitung zu Mollie verhindern, obwohl die Bestellung bereits angelegt und der Warenkorb geschlossen ist. Danach folgen die übrigen Unterschiede, der Vergleich im Browser und die Generalprobe für den Wechsel.
+**Paket 1 ist abgeschlossen.** Scheitert das optionale Speichern der Adresse, erreichen Kunden weiterhin Mollie oder die Bestellbestätigung. Als Nächstes folgen die Checkout-Eingaben und Fehlerfälle aus Paket 2.
 
 Dieser Plan ergänzt [Portierung](porting-todo.md) und [Nachaudit](parity-todo.md). Grundlage ist ein Codevergleich. Die offenen Prüfpunkte sind noch keine im Browser oder mit Produktivdaten bestätigten Fehler. Das Ziel ist ein verlässlicher Wechsel mit dokumentierten Abweichungen. Solange etwa die Kampagnenseite und die PWA entfallen, bleibt eine vollständige Gleichheit beider Shops ausgeschlossen.
 
@@ -23,13 +23,13 @@ Die Reihenfolge und die Freigabekriterien sind Vorschläge. Für eine einzelne A
 
 ## Paket 1 · Bestellung und Zahlung absichern
 
-- [ ] **1.1 Fehler nach erfolgreicher Bestellung reproduzieren.** In [tests/checkouts.rs](../tests/checkouts.rs) den vorhandenen Test für gemerkte Adressen ergänzen. Einen angemeldeten Kunden mit „Adresse merken“ bestellen lassen. Nur das anschließende Profil-Update gezielt scheitern lassen. Mollie wie in den vorhandenen Tests simulieren. Bezahlung und kostenlose Bestellung separat prüfen.
-- [ ] **1.2 Fehlerbehandlung begrenzen.** In [checkouts.rs](../src/http/handlers/checkouts.rs#L48) das Ergebnis von [checkout.rs](../src/support/checkout.rs#L100) erhalten. Nur den Fehler beim optionalen Speichern abfangen. Ohne Adressdaten protokollieren und dem Kunden bei der nächsten passenden Shop-Ansicht einen verständlichen Hinweis geben. Als Vorlage dient `Q:frontend/src/views/shop/CheckoutView.vue`, Funktion `rememberAddresses`.
-- [ ] **1.3 Gegenproben durchführen.** Bei ungültiger Adresse, fehlendem Bestand oder abgelehnter Zahlung gelten weiterhin die bisherigen Fehlerpfade. Ohne Haken bleibt das Profil unverändert. Mit Haken und erfolgreichem Update werden nur die gewählten Adressen gespeichert.
+- [x] **1.1 Fehler nach erfolgreicher Bestellung reproduziert.** Mit dem Handler aus `a8f0e5e6` lieferte der Checkout in beiden [neuen Tests](../tests/checkouts.rs#L434) HTTP 500. Der Datenbank-Hook lehnte nur das Speichern der Lieferadresse im Profil eines angemeldeten Kunden ab. In beiden Fällen gab es bereits eine Bestellung und einen geschlossenen Warenkorb. Im bezahlpflichtigen Fall hatte die simulierte Mollie-API die Zahlungs-URL schon geliefert.
+- [x] **1.2 Fehlerbehandlung begrenzt.** Auf `d7b090b9` fängt der [Handler](../src/http/handlers/checkouts.rs#L58) nur Fehler beim Merken der Adressen ab. Er protokolliert [technische Fehlerdetails](../src/support/logging.rs) ohne Adressdaten. Die [nächste Shop-Ansicht](../resources/js/layouts/ShopLayout.vue#L72) zeigt den Hinweis einmal auf Deutsch oder Englisch. Beide Tests aus 1.1 erreichen die Bestätigung, einmal nach der Rückkehr von Mollie und einmal [direkt ohne Zahlung](../tests/checkouts.rs#L495).
+- [x] **1.3 Gegenproben bestanden.** Auf `d7b090b9` verhindern [ungültige Adressen und fehlender Bestand](../tests/checkouts.rs#L296) weiterhin die Bestellung. Bei [abgelehnter Zahlung](../tests/checkouts.rs#L265) wird die Bestellung storniert und der Warenkorb bleibt aktiv. Die [Profiltests](../tests/checkouts.rs#L543) prüfen beide Haken, jeden einzeln und keinen. Bereits gespeicherte Adressen bleiben erhalten, wenn sie nicht ausgewählt wurden.
 
 ### Abnahme
 
-Bei einem Profilfehler existiert genau eine Bestellung. Der bezahlpflichtige Fall liefert die bereits erzeugte Mollie-URL und erzeugt keine zweite Zahlung. Der kostenlose Fall führt ohne Mollie zur Bestätigung. Der Kunde muss in keinem der beiden Fälle erneut bestellen.
+**Bestanden auf `d7b090b9`.** `cargo test --test checkouts a_failed_profile_update` bestätigt in beiden Fällen genau eine Bestellung. Der bezahlpflichtige Fall liefert die bereits erzeugte Mollie-URL und erzeugt keine zweite Zahlung. Der kostenlose Fall führt ohne Mollie zur Bestätigung. Der Kunde muss in keinem der beiden Fälle erneut bestellen.
 
 ## Paket 2 · Eingaben erhalten und Fehler verständlich machen
 
@@ -130,4 +130,4 @@ Pro Durchlauf eine Zeile ergänzen. Keine Kundendaten, Tokens oder Zugangsdaten 
 
 | Datum | Commits Quelle / Ziel | Paket oder Fall | Ergebnis und Beleg | Nächster Schritt und Zuständigkeit |
 |---|---|---|---|---|
-| — | — | — | — | — |
+| 11.12.2026 | `e7347004` / `d7b090b9` | [Paket 1](#paket-1--bestellung-und-zahlung-absichern) | Alle 407 Rust-Tests bestanden, davon 12 Checkout-Tests mit PostgreSQL und simulierter Mollie-API. Formatprüfung, Clippy, TypeScript, Frontend-Lint und Build erfolgreich. | Entwicklung übernimmt Paket 2. Der Browservergleich folgt in Paket 4. |
