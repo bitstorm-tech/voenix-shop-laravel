@@ -85,6 +85,7 @@ fn shop_ready_for_customers() -> Application {
     app::testing::configure()
         .with_envs([
             ("APP_URL", "https://shop.voenix.de"),
+            ("LOG_FORMAT", "json"),
             ("MAIL_MAILER", "sweego"),
             ("MAIL_FROM_ADDRESS", "shop@voenix.de"),
             ("SWEEGO_API_KEY", "sweego-key"),
@@ -128,6 +129,7 @@ async fn an_incomplete_configuration_names_every_variable() {
             "MOLLIE_WEBHOOK_SECRET must be at least 16 characters",
             "PRODUCTION_SPOD_WEBHOOK_SECRET must be at least 32 characters",
             "OPERATIONS_ALERT_EMAIL must be a comma-separated list of email addresses",
+            "LOG_FORMAT must be json",
             "APP_URL must use HTTPS outside localhost",
         ]
     );

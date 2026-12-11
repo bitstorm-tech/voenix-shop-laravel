@@ -4,6 +4,8 @@
 
 -- The source stores timestamptz, this schema UTC timestamps without zone...
 SET LOCAL TimeZone = 'UTC';
+-- The pool's 30 s limit is for requests; copying a large table takes longer...
+SET LOCAL statement_timeout = 0;
 
 -- A table a later migration adds must be sorted into the TRUNCATE below or into the kept ones here...
 DO $$
@@ -55,6 +57,11 @@ BEGIN
         UNION ALL
         SELECT 'orders with a phone number over 50 characters: ' || string_agg(id::text, ', ')
         FROM voenix.orders WHERE length(phone) > 50 HAVING count(*) > 0
+        UNION ALL
+        SELECT 'promotion redemptions of deleted customers: ' || string_agg(r.id::text, ', ')
+        FROM voenix.promotion_redemptions r
+        WHERE r.user_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM voenix.users u WHERE u.id = r.user_id)
+        HAVING count(*) > 0
     ) found(problem);
     IF problems IS NOT NULL THEN
         RAISE EXCEPTION E'Fix these in the source first:\n%', problems;

@@ -180,3 +180,39 @@ async fn a_second_import_replaces_the_first(app: Application) -> laravel::Result
 
     Ok(())
 }
+
+#[laravel::test]
+async fn the_import_names_a_redemption_whose_customer_was_deleted(app: Application) -> laravel::Result<()> {
+    restore_old_shop().await?;
+    db::query!(
+        "INSERT INTO voenix.promotion_redemptions (id, promotion_id, user_id, redeemed_at, order_id)
+        VALUES (7, 1, 999, now(), 11000)"
+    )
+    .statement()
+    .await?;
+
+    app.command("legacy:import --force")
+        .expects_password(KEY_QUESTION, "legacy-secrets-key")
+        .await
+        .assert_failed()
+        .assert_error_output_contains("promotion redemptions of deleted customers: 7");
+    assert!(old_schema_exists().await?);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_import_names_an_account_whose_address_the_login_would_refuse(app: Application) -> laravel::Result<()> {
+    restore_old_shop().await?;
+    db::query!("UPDATE voenix.users SET email = CASE id WHEN 2 THEN 'kundin@example..com' ELSE '' END WHERE id IN (2, 3)")
+        .statement()
+        .await?;
+
+    app.command("legacy:import --force")
+        .await
+        .assert_failed()
+        .assert_error_output_contains("accounts whose email address the login refuses: 2, 3");
+    assert!(old_schema_exists().await?);
+
+    Ok(())
+}

@@ -1,4 +1,5 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated, RequireVerifiedEmail};
+use laravel::http::File;
 use laravel::http::middleware::{CacheHeaders, Throttle, Timeout};
 use laravel::prelude::*;
 use laravel::routing::{Action, resource};
@@ -43,6 +44,10 @@ pub fn routes(route: &mut Router) {
     route.get("/shipping", shipping::show);
     route.get("/privacy", privacy::show);
     route.get("/order/{token}", order_links::show).middleware(no_referrer);
+    // The browser must see the replacement for the old shop's worker on its next update check...
+    route
+        .get("/sw.js", async || File::new("public/sw.js"))
+        .middleware(CacheHeaders::new().no_cache());
 
     route.middleware(require_verified_customer).group(|route| {
         route.delete("/cart", carts::destroy);

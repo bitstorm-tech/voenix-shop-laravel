@@ -1,3 +1,4 @@
+use laravel::config::logging::LogFormat;
 use laravel::config::mail::Mail;
 use laravel::config::{Config, Section};
 use laravel::validation::Validate;
@@ -118,6 +119,12 @@ pub async fn startup_problems(config: &Config) -> Vec<String> {
             problem("OPERATIONS_ALERT_EMAIL must be a comma-separated list of email addresses");
             break;
         }
+    }
+
+    // Only a JSON line names the route in place of a path that carries a webhook secret or link token...
+    let logging = &config.logging;
+    if logging.channels.iter().any(|channel| channel.format.unwrap_or(logging.format) != LogFormat::Json) {
+        problem("LOG_FORMAT must be json");
     }
 
     // Every mailed link carries a token, which plain HTTP would put in the open...

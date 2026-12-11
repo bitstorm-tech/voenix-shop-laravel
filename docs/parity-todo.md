@@ -22,7 +22,7 @@ Größen: S = Stunden, M = etwa ein Tag.
 
 | Fertig | Paket | Inhalt | Punkte | Voraussetzung |
 |:-:|---|---|---|---|
-| ⬜ | 1 | Vor dem Umschalten | 1, 2, 3, 4, 5 | — |
+| ✅ | 1 | Vor dem Umschalten | 1, 2, 3, 4, 5 | — |
 | ⬜ | 2 | Betrieb | 6, 7, 8, 9, 10, 11 | — |
 | ⬜ | 3 | Konto und Zugriff | 12, 13, 14, 15 | — |
 | ⬜ | 4 | Bestellung, Mail, Produktion | 18, 19, 20, 21, 22 | 22: Joe zählt vorher (E5) |
@@ -39,33 +39,42 @@ Paket 1 muss vor dem Umschalten fertig sein. Die übrigen Pakete ändern Randfä
 
 ## Paket 1 · Vor dem Umschalten
 
-- [ ] **1 · Alten Service Worker abräumen (S)**
+- [x] **1 · Alten Service Worker abräumen (S)**
   - **Problem:** Die Quelle registriert bei jedem Besucher einen Service Worker, der Seitenaufrufe aus seinem Cache mit dem alten `index.html` beantwortet (`Q:frontend/src/pwa.ts`, `Q:frontend/vite.config.ts:17-50`, `navigateFallback: '/index.html'`). Das Ziel liefert kein `/sw.js`. Wiederkehrende Besucher sehen nach dem Umschalten weiter den alten Shop, und dessen `/api/…`-Aufrufe laufen ins Leere. Dass ein 404 auf `/sw.js` den Worker nicht abmeldet, ist aus der Spezifikation hergeleitet und nicht im Browser geprüft.
   - **Soll:** `public/sw.js`, das sich abmeldet und alle Caches löscht. Vorlage: `frontend/public/sw.js` im Quell-Branch `origin/feat/deploy-resilience`. Die Datei darf nicht lange gecacht werden (`Cache-Control: no-cache`).
   - **Fertig wenn:** Ein Test bekommt `/sw.js` mit 200 und JavaScript-Typ. Die Checkliste in `docs/deployment.md` enthält den Schritt „mit einem Browser prüfen, der den alten Shop schon geladen hatte".
+  - **Erledigt:** `public/sw.js` nach der Vorlage, aber mit `skipWaiting` und Neuladen der offenen Tabs: Anders als in der Quelle ist der alte Tab nach dem Umschalten ohnehin kaputt, weil seine API fehlt. Die Route `/sw.js` (`src/routes/web.rs`) liefert die Datei mit `Cache-Control: no-cache`; aus `public/` allein käme sie ohne. Umschalt-Schritt 8 in `docs/deployment.md`. Test in `tests/static_pages.rs`. Im Browser nicht geprüft.
 
-- [ ] **2 · Secrets und Tokens aus den Logs halten (S–M)**
+- [x] **2 · Secrets und Tokens aus den Logs halten (S–M)**
   - **Problem:** Das Framework hängt den Pfad an jede Logzeile einer Anfrage (`request{… path=…}`, Framework-Doku `logging.md`, „Request context"). Bei `/api/payments/webhook/{secret}` und `/api/production/webhooks/spod/{secret}` steht damit das Secret im Log, sobald etwas loggt: `src/support/payments.rs:253`, `src/support/production/webhook.rs:112-136` und jede Fehlerzeile des Frameworks. Beim SPOD-Webhook ist das Secret die einzige Authentifizierung. Dasselbe gilt für `/order/{token}`, `/reset-password/{token}` und `/verify-email/{id}/{hash}`.
   - **Quelle:** loggt das Routenmuster, nie den Pfad (`Q:backend/src/platform/http/app.ts:97-109`).
   - **Soll:** Für diese Routen das Routenmuster statt des Pfads loggen. Den Weg dafür in der Framework-Doku suchen. Die URLs selbst müssen bleiben, weil Mollie und SPOD die bestehenden aufrufen (alt 57).
   - **Fertig wenn:** Eine Logzeile aus jedem der beiden Webhooks enthält das Secret nicht mehr. Als Test, wenn das Framework Logs im Test abgreifen lässt; sonst lokal nachgewiesen und im Punkt vermerkt.
+  - **Erledigt:** Die Doku kennt keinen Weg; der Span entsteht im Kernel vor jeder Middleware. Die Middleware `log_route_instead_of_path` in den Gruppen `web` und `api` überschreibt `path` mit dem Routenmuster, für alle Routen wie in der Quelle. Das wirkt nur im JSON-Format; das Text-Format hängt den neuen Wert nur an. Deshalb verweigert die App in Produktion den Start ohne `LOG_FORMAT=json` (`src/config/services.rs`, Test in `tests/platform.rs`). **Joe:** `LOG_FORMAT=json` auf Sliplane setzen, in App, Worker und Scheduler.
+  - **Lokal nachgewiesen** (Logs lassen sich im Test nicht abgreifen), SPOD-Webhook mit unbekanntem Ereignistyp: JSON `"path":"/api/production/webhooks/spod/{secret}"`; Text `path=/api/production/webhooks/spod/<secret> … path="/api/production/webhooks/spod/{secret}"`. Der Mollie-Webhook läuft durch dieselbe Middleware.
+  - **Bleibt:** Die Zeile je Anfrage (`laravel::request`, in Produktion `debug`) nennt den echten Pfad; `docs/deployment.md` warnt davor, sie einzuschalten. Ebenso die Access-Logs des Sliplane-Proxys, wie bei der Quelle.
 
-- [ ] **3 · Zeitlimit für die Datenübernahme (S)**
+- [x] **3 · Zeitlimit für die Datenübernahme (S)**
   - **Problem:** Alt 42 vermerkt, die Datenübernahme setze ihr Limit selbst. Sie tut es nicht: `statement_timeout = 30s` aus `src/config/database.rs:14-15` gilt auch für `legacy:import` (`src/console/legacy_import.rs`, `legacy_import.sql`) und für `migrate --force`. Ein `INSERT … SELECT` über eine große Tabelle bricht dann ab.
   - **Soll:** Der Import hebt das Limit in seiner Transaktion auf (`SET LOCAL statement_timeout = 0`). `docs/deployment.md` nennt die 30 s für Migrationen.
   - **Fertig wenn:** Der Import setzt das Limit selbst, und der Vermerk in alt 42 stimmt wieder.
+  - **Erledigt:** `SET LOCAL statement_timeout = 0` am Anfang von `src/console/legacy_import.sql`; es gilt für die ganze Transaktion, also auch für Prüfung und Zählung danach. `docs/deployment.md` nennt die 30 s für Migrationen. Ohne eigenen Test: Ein Statement über 30 s lässt sich im Test nicht sinnvoll erzeugen.
 
-- [ ] **4 · Import: zwei strengere Regeln vorab melden (S) — Erst nachweisen**
+- [x] **4 · Import: zwei strengere Regeln vorab melden (S) — Erst nachweisen**
   - `promotion_redemptions.user_id` hat im Ziel einen Fremdschlüssel (`database/migrations/2026_12_03_170000_create_promotions_tables.rs:46`), in der Quelle keinen. Eine Einlösung, deren Nutzer gelöscht wurde, bricht den Import mit einem Datenbankfehler ab (`src/console/legacy_import.sql:344-346`).
   - Die `email`-Regel des Frameworks ist strenger als die der Quelle. Ein übernommenes Konto, dessen Adresse sie nicht besteht, scheitert im Login schon an der Validierung.
   - **Soll:** Beides in die Vorab-Prüfung von `legacy:import` aufnehmen. Ob danach etwas zu tun ist, zeigt der Probelauf gegen die Kopie der Produktivdaten (alt 57, macht Joe).
   - **Fertig wenn:** Tests in `tests/legacy_import.rs` mit je einer solchen Zeile: Der Befehl nennt sie, statt abzubrechen.
+  - **Nachgewiesen:** Die Einlösung brach mit `violates foreign key constraint "promotion_redemptions_user_id_foreign"` ab; die Adresse `kundin@example..com` wurde ohne Meldung übernommen.
+  - **Erledigt:** Einlösungen gelöschter Konten stehen in der SQL-Vorabprüfung. Die Adressen prüft `legacy:import` vorher in Rust mit der Regel des Logins (`required`, `email`, `max_length(255)`), weil SQL die Framework-Regel nicht nachbilden kann. Beide brechen mit einer Liste der IDs ab, bevor etwas geändert wird. Die Adressprüfung läuft vor der SQL-Prüfung; findet sie etwas, erscheinen die übrigen Fälle erst im nächsten Probelauf.
 
-- [ ] **5 · Scheduler-Sperren nach hartem Stopp (S) — Erst nachweisen**
+- [x] **5 · Scheduler-Sperren nach hartem Stopp (S) — Erst nachweisen**
   - **Problem:** Die vier Tasks halten ihre Überlappungssperre 30 min bis 2 h (`src/console/mod.rs:15,21,26,31`). Beendet ein Deploy den Scheduler mitten im Lauf, bleibt die Sperre vermutlich liegen. Produktion und Mail-Outbox stehen dann bis zum Ablauf. In der Quelle laufen die Worker im Prozess und starten mit ihm neu.
   - **Soll:** Nachweisen: Task starten, Prozess mit `SIGKILL` beenden, neu starten. Wenn bestätigt, `schedule:clear-cache` beim Start des Scheduler-Containers ausführen und in `docs/deployment.md` beschreiben.
   - **Achtung:** Der Befehl löst auch Sperren laufender Tasks (Framework-Doku `scheduling.md`). Das ist nur sicher, wenn Sliplane den alten Scheduler stoppt, bevor der neue startet.
   - **Fertig wenn:** Nach einem harten Stopp nimmt der Scheduler innerhalb von zwei Minuten wieder Arbeit auf.
+  - **Nachgewiesen** (lokal, `CACHE_STORE=database`): `production` per Tabellensperre aufgehalten, `schedule:work` samt Kindprozess mit `SIGKILL` beendet. Die Zeile `…:overlap` in `cache_locks` blieb mit 1 h 59 min Restlaufzeit liegen; der nächste Scheduler übersprang `production` ohne Meldung. Nach `schedule:clear-cache` („Overlap lock cleared for `production`") lief es in der nächsten Minute wieder.
+  - **Erledigt:** Der Scheduler startet mit `sh -c "./voenix-shop schedule:clear-cache && exec ./voenix-shop schedule:work"`, beschrieben in `docs/deployment.md`, Abschnitt Scheduler. Sicher, weil Sliplane mit Volume den alten Container stoppt, bevor der neue startet. **Joe:** Override CMD des Scheduler-Services auf Sliplane ändern. Ohne Test: Das Verhalten liegt in Framework und Startbefehl.
 
 ---
 

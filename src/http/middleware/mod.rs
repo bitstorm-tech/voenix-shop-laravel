@@ -79,6 +79,16 @@ pub async fn cache_build_assets(request: Request, next: Next) -> Response {
     }
 }
 
+/// Webhook secrets and link tokens are path segments, so a log line names the route instead. The
+/// JSON format replaces the request's `path` with it; the text format would only add a second one.
+#[middleware]
+pub async fn log_route_instead_of_path(request: Request, next: Next) -> Response {
+    if let Some(route) = request.current_route() {
+        tracing::Span::current().record("path", route.uri());
+    }
+    next.run(request).await
+}
+
 /// For a page whose URL carries a token, so no link on it hands the token to another site.
 #[middleware]
 pub async fn no_referrer(request: Request, next: Next) -> Response {

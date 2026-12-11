@@ -5,6 +5,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use laravel::console::{Console, command};
 use laravel::db;
 use laravel::model::update;
+use laravel::validation::Validate;
 use sha2::{Digest, Sha256};
 
 use crate::models::ProductionDestination;
@@ -36,6 +37,15 @@ pub async fn import(
     if version != Some(SOURCE_VERSION) {
         console.error(format!(
             "Restore the schema `voenix` of the TypeScript shop at migration V{SOURCE_VERSION} into this database first."
+        ));
+        return Ok(1);
+    }
+
+    let refused = accounts_with_refused_email().await?;
+    if !refused.is_empty() {
+        console.error(format!(
+            "Fix these in the source first:\naccounts whose email address the login refuses: {}",
+            refused.join(", ")
         ));
         return Ok(1);
     }
@@ -82,6 +92,29 @@ pub async fn import(
     console.success("The data of the TypeScript shop is imported.");
 
     Ok(0)
+}
+
+/// The login checks an address before it looks for the account, by a stricter rule than the source's...
+#[derive(Validate)]
+struct LoginEmail {
+    #[validate(required, email, max_length(255))]
+    email: String,
+}
+
+async fn accounts_with_refused_email() -> laravel::Result<Vec<String>> {
+    let rows = db::query!("SELECT id::text AS id, lower(email) AS email FROM voenix.users ORDER BY id")
+        .select()
+        .await?;
+
+    let mut refused = Vec::new();
+    for row in rows {
+        let email: String = row.try_get("email")?;
+        if (LoginEmail { email }).validate().await.is_err() {
+            refused.push(row.try_get("id")?);
+        }
+    }
+
+    Ok(refused)
 }
 
 async fn reseal_destination_secrets(key: &str) -> laravel::Result<()> {

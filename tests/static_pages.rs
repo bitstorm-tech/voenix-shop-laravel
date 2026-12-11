@@ -215,3 +215,13 @@ async fn an_unknown_page_shows_the_error_page(app: Application) {
         .component("Error")
         .equals("error.status", 404);
 }
+
+#[laravel::test]
+async fn the_old_shops_service_worker_is_replaced_by_one_that_removes_itself(app: Application) {
+    app.get("/sw.js")
+        .await
+        .assert_ok()
+        .assert_header_contains("content-type", "javascript")
+        .assert_header_contains("cache-control", "no-cache")
+        .assert_see("unregister()");
+}

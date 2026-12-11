@@ -206,6 +206,7 @@ SERVER_PORT=8000
 
 LOG_CHANNEL=stderr
 LOG_LEVEL=info
+LOG_FORMAT=json
 
 DB_CONNECTION=postgres
 DATABASE_URL=postgres://...
@@ -238,6 +239,7 @@ INERTIA_SSR=false
 - `MOLLIE_API_KEY` ist der Mollie-Key (`test_...` zum Ausprobieren). Mollie ruft den Webhook unter `APP_URL/api/payments/webhook/<MOLLIE_WEBHOOK_SECRET>` auf; ist das Secret kürzer als 16 Zeichen, wird jeder Webhook mit `403` abgelehnt und Zahlungen kommen nur über den Abgleich des Schedulers an.
 - `OPERATIONS_ALERT_EMAIL` (kommagetrennt) bekommt eine Mail bei jeder neuen Magic-Coins-Anfrage, bei jedem SPOD-Job, der einen Menschen braucht, und bei jedem neuen Betriebsbefund (hängende Zahlung, Produktion oder Mail). Bleibt die Variable leer, erscheint all das nur im Admin, es lässt sich kein SPOD-Ziel speichern, und mit gesetztem `PRODUCTION_SPOD_WEBHOOK_SECRET` startet die App nicht.
 - `PRODUCTION_SPOD_WEBHOOK_SECRET` (mindestens 32 Zeichen) ist der geheime Pfadteil des Webhooks, den SPOD aufruft; ohne ihn lässt sich kein SPOD-Ziel speichern und kein SPOD-Job abschicken. `PRODUCTION_SPOD_WEBHOOK_BASE_URL` nur setzen, wenn SPOD den Shop unter einer anderen Adresse als `APP_URL` erreicht.
+- `LOG_FORMAT=json` ist Pflicht, sonst startet die App nicht. Die Webhook-Secrets von Mollie und SPOD und die Tokens der Bestell-, Reset- und Bestätigungslinks stehen im Pfad. Jede Logzeile einer Anfrage trägt ihren Pfad; nur im JSON-Format ersetzt die App ihn durch das Routenmuster (`/api/payments/webhook/{secret}`), im Text-Format stünde das Secret daneben. Aus demselben Grund `laravel::request` nicht auf `debug` stellen: Die Zeile je Anfrage nennt den echten Pfad.
 - Änderungen an Variablen wirken erst nach **Save and redeploy**.
 
 **Deploy** starten. Der erste Build dauert wegen des Rust-Release-Builds einige Minuten; Fortschritt im Dashboard oder mit `sliplane logs <service> --follow`.
@@ -281,6 +283,8 @@ Ist das Image mit `USER app` schon live, hat die Shell keine root-Rechte mehr. D
 
 Migrationen laufen automatisch bei jedem Containerstart der App (`CMD` im Dockerfile). Der Seeder ist ein manueller Schritt, der Worker ein zweiter Service.
 
+Jede Datenbanksitzung bricht ein Statement nach 30 s ab (`statement_timeout` in `src/config/database.rs`), auch die der Migrationen. Eine Migration, die eine große Tabelle umschreibt, muss das Limit in ihrer Transaktion selbst aufheben (`SET LOCAL statement_timeout = 0`), sonst scheitert sie, und die App startet nicht. `legacy:import` tut das schon.
+
 ### Seeder – einmalig und mit Vorsicht
 
 Der Default-Seeder in `database/seeders/mod.rs` legt die Stammdaten an (MwSt., Lieferanten, Kategorien, Prompt-Slots; die acht Versandländer kommen schon aus einer Migration), aber auch `test@example.com` und `admin@example.com` mit dem Factory-Passwort. Er ist nicht idempotent: ein zweiter Lauf scheitert am Unique-Index auf `email`.
@@ -320,7 +324,15 @@ Ohne Scheduler bleiben bezahlte Bestellungen liegen: keine Produktion, keine Bes
 | `outbox` | jede Minute | verschickt die Bestell- und Betriebsmails der Outbox, mit Wiederholungen |
 | `spod-stock` | alle 5 min | gleicht den SPOD-Lagerbestand ab |
 
-Einen weiteren Service wie den Worker anlegen, mit demselben Volume an `/app/storage/app` und Override CMD `./voenix-shop schedule:work`. Sliplane hat keine Cron-Jobs; `schedule:work` ruft `schedule:run` jede Minute selbst auf. Die Framework-Doku nennt es für lokale Entwicklung, als Dauerprozess im Container erfüllt es denselben Zweck wie der Cron-Eintrag.
+Einen weiteren Service wie den Worker anlegen, mit demselben Volume an `/app/storage/app` und dieser Override CMD:
+
+```shell
+sh -c "./voenix-shop schedule:clear-cache && exec ./voenix-shop schedule:work"
+```
+
+Sliplane hat keine Cron-Jobs; `schedule:work` ruft `schedule:run` jede Minute selbst auf. Die Framework-Doku nennt es für lokale Entwicklung, als Dauerprozess im Container erfüllt es denselben Zweck wie der Cron-Eintrag.
+
+Jede Aufgabe hält während ihres Laufs eine Sperre in der Datenbank (`cache_locks`), damit sie nicht doppelt läuft. Stirbt der Scheduler mitten in einem Lauf, etwa weil ein Deploy ihn nach der Gnadenfrist hart beendet, bleibt die Sperre bis zu ihrem Ablauf liegen: bei `production` 2 h, bei `operations` und `outbox` 30 min, bei `spod-stock` 1 h. So lange stünden Produktion und Mails still. Deshalb löscht `schedule:clear-cache` beim Start alle Sperren. Das ist nur sicher, weil nie zwei Scheduler gleichzeitig laufen: Mit Volume stoppt Sliplane den alten Container, bevor der neue startet (siehe Hinweis unter [Umgebungsvariablen](#umgebungsvariablen)). Deshalb nie einen zweiten Scheduler-Service anlegen.
 
 ## Umstieg von der TypeScript-Version
 
@@ -347,7 +359,7 @@ Den Ablauf zuerst gegen eine Kopie der Produktivdatenbank üben, also gegen eine
     ./voenix-shop legacy:import
     ```
 
-    Er fragt nach einer Bestätigung und nach `PRODUCTION_SECRETS_KEY` der alten App: damit öffnet er die SFTP-Passwörter und SPOD-Tokens der Produktionsziele und verschlüsselt sie mit dem `APP_KEY` der neuen App neu. Am Ende zeigt er die Zeilenzahl je Tabelle; jede ist mit der Quelle abgeglichen. Verletzen Daten der Quelle eine strengere Regel der neuen App (Bestellposition ohne Druckbild, Ländercode, Aktion über 100 % oder mit Ende vor Beginn, Telefonnummer über 50 Zeichen), bricht er ab und listet alle Fälle auf. Dann in der alten Datenbank korrigieren, in der neuen `DROP SCHEMA voenix CASCADE` ausführen und ab Schritt 3 wiederholen. Eine Warnung nennt bezahlte Bestellungen ohne `ORDER_PAID`-Ereignis; deren Rechnung lässt sich nicht erzeugen.
+    Er fragt nach einer Bestätigung und nach `PRODUCTION_SECRETS_KEY` der alten App: damit öffnet er die SFTP-Passwörter und SPOD-Tokens der Produktionsziele und verschlüsselt sie mit dem `APP_KEY` der neuen App neu. Am Ende zeigt er die Zeilenzahl je Tabelle; jede ist mit der Quelle abgeglichen. Verletzen Daten der Quelle eine strengere Regel der neuen App (Bestellposition ohne Druckbild, Ländercode, Aktion über 100 % oder mit Ende vor Beginn, Telefonnummer über 50 Zeichen, Einlösung einer Aktion durch ein gelöschtes Konto, E-Mail-Adresse, die der Login ablehnt), bricht er ab und listet alle Fälle auf. Dann in der alten Datenbank korrigieren, in der neuen `DROP SCHEMA voenix CASCADE` ausführen und ab Schritt 3 wiederholen. Eine Warnung nennt bezahlte Bestellungen ohne `ORDER_PAID`-Ereignis; deren Rechnung lässt sich nicht erzeugen.
 
 5. **Dateien kopieren.** Die alte App legt alles unter `/app/data` ab, die neue unter `/app/storage/app`. Die Dateinamen bleiben, nur die Ordner ändern sich:
 
@@ -366,6 +378,7 @@ Den Ablauf zuerst gegen eine Kopie der Produktivdatenbank üben, also gegen eine
 
 6. **Webhooks und Domain übernehmen:** `MOLLIE_WEBHOOK_SECRET` und `PRODUCTION_SPOD_WEBHOOK_SECRET` mit denselben Werten wie in der alten App setzen und die Domain der alten App auf die neue umziehen. Die Pfade sind gleich, also bleiben offene Mollie-Zahlungen und die SPOD-Abos gültig.
 7. **Worker und Scheduler der neuen App starten** und prüfen: Ein bestehender Kunde meldet sich mit seinem bisherigen Passwort an und sieht seine Bestellungen samt Bildern; der Admin zeigt dieselben Bestellungen.
+8. **Mit einem Browser prüfen, der den alten Shop schon geladen hatte.** Die alte App hat in jedem Browser einen Service Worker hinterlassen, der Seiten aus seinem Cache liefert. Die neue App ersetzt ihn unter `/sw.js` durch einen, der sich abmeldet, alle Caches löscht und die offenen Tabs neu lädt. Nach dem ersten Aufruf, spätestens nach einem Neuladen, muss der neue Shop erscheinen, und in den Entwicklertools unter „Application → Service Workers" steht kein Worker mehr.
 
 ### Was nicht mitkommt
 

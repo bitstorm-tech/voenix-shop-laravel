@@ -9,7 +9,7 @@ use tower_http::compression::CompressionLayer;
 use crate::config::services::{self, Sweego};
 use crate::http::middleware::{
     HandleInertiaRequests, ProvideAdminDispatch, cache_build_assets, forget_cookies_of_bearer_requests,
-    prevent_request_forgery, redirect_legacy_pages, security_headers,
+    log_route_instead_of_path, prevent_request_forgery, redirect_legacy_pages, security_headers,
 };
 use crate::models::User;
 use crate::routes;
@@ -76,8 +76,12 @@ pub fn configure() -> ApplicationBuilder {
                 .append(redirect_legacy_pages)
                 .append(layer(CompressionLayer::new()));
             // A bearer request is decided by its access token alone: no cookie, and so no CSRF check...
+            middleware.api(|api| {
+                api.prepend(log_route_instead_of_path);
+            });
             middleware.web(|web| {
                 web.prepend(forget_cookies_of_bearer_requests)
+                    .prepend(log_route_instead_of_path)
                     .remove::<PreventRequestForgery>()
                     .append(prevent_request_forgery)
                     .append(inertia::middleware(HandleInertiaRequests));
