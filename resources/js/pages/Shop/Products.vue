@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import { useI18n } from 'vue-i18n';
 import { ChevronRight } from 'lucide-vue-next';
@@ -56,6 +56,32 @@ const activeSubcategory = computed(() => {
     const id = parseNumberParam(query.value.get('subcategory'));
     return activeCategory.value?.subcategories.find((subcategory) => subcategory.id === id) ?? null;
 });
+
+// Drops the parameters that filter nothing from the address, as the old page did.
+watch(
+    query,
+    (params) => {
+        const cleaned = new URLSearchParams(params);
+        const valid = {
+            type: articleType.value,
+            category: activeCategory.value?.id,
+            subcategory: activeSubcategory.value?.id,
+        };
+        for (const [name, value] of Object.entries(valid)) {
+            if (value == null) cleaned.delete(name);
+            else cleaned.set(name, String(value));
+        }
+        if (cleaned.toString() === params.toString()) return;
+
+        const search = cleaned.toString();
+        router.replace({
+            url: search ? `/products?${search}` : '/products',
+            preserveState: true,
+            preserveScroll: true,
+        });
+    },
+    { immediate: true },
+);
 
 const categoryId = computed(() => activeCategory.value?.id ?? null);
 const subcategoryId = computed(() => activeSubcategory.value?.id ?? null);

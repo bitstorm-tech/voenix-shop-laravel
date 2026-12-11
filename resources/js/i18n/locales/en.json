@@ -1188,6 +1188,9 @@
         "confirm-change-email": "Confirm Email Change",
         "not-found": "Page Not Found"
     },
+    "errorPage": {
+        "title": "Something went wrong"
+    },
     "notFound": {
         "title": "Page Not Found",
         "text": "The page you're looking for doesn't exist or has been moved.",

@@ -427,8 +427,9 @@ async fn a_customer_keeps_the_address_in_the_profile(app: Application) -> larave
         .acting_as(&customer)
         .json(json!({
             "shipping_address": address("DE"),
-            "billing_address": null,
+            "billing_address": address("DE"),
             "remember_shipping_address": true,
+            "remember_billing_address": true,
         }))
         .await
         .assert_redirect();
@@ -438,7 +439,8 @@ async fn a_customer_keeps_the_address_in_the_profile(app: Application) -> larave
     let customer = User::find_or_fail(customer.id).await?;
     let kept = customer.shipping_address.map(|address| address.0);
     assert_eq!(kept.and_then(|address| address.city), Some("München".to_owned()));
-    assert!(customer.billing_address.is_none());
+    assert!(customer.billing_address.is_some());
+    assert!(customer.has_separate_billing_address);
     assert_eq!(OrderItem::query().count().await?, 1);
 
     Ok(())

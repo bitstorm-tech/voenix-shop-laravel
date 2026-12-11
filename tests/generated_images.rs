@@ -234,6 +234,24 @@ async fn the_coin_comes_back_when_the_provider_delivers_nothing(app: Application
 }
 
 #[laravel::test]
+async fn a_guest_keeps_the_cookie_of_a_failed_first_generation(app: Application) -> laravel::Result<()> {
+    let _http = client::fake().with(GENERATION, client::response().status(500));
+    let mug = Mug::factory().create().await?;
+    let prompt = Prompt::factory().create().await?;
+
+    app.post("/generated-images")
+        .attach("image", Attachment::fake_image("dog.png", 10, 10))
+        .form(generation(&prompt, "MUG", mug.id))
+        .header("accept", "application/json")
+        .await
+        .assert_status(502)
+        .assert_cookie_present("voenix_guest")
+        .assert_json(json!({ "message": "The image could not be generated." }));
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_result_is_followed_through_safe_redirects_only(app: Application) -> laravel::Result<()> {
     let mug = Mug::factory().create().await?;
     let prompt = Prompt::factory().create().await?;

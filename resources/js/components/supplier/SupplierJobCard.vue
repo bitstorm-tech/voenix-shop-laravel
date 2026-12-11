@@ -51,6 +51,9 @@ const shippedDate = computed(() => props.job.shipped_at?.slice(0, 10) ?? null);
                 <span class="shrink-0 tabular-nums text-muted-foreground">×{{ item.quantity }}</span>
             </li>
         </ul>
+        <p v-else class="text-sm text-muted-foreground">
+            The item list appears as soon as the production document has been generated.
+        </p>
 
         <p v-if="isShipped" class="text-sm text-muted-foreground">
             Shipped on {{ shippedDate }}<template v-if="carrierLabel"> via {{ carrierLabel }}</template

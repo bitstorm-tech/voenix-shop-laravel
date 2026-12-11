@@ -1,6 +1,6 @@
 import { ref, computed, markRaw, shallowRef, reactive } from 'vue';
 import { createGlobalState } from '@vueuse/core';
-import { xsrfToken } from '@/lib/xsrf';
+import { fetchWithXsrf } from '@/lib/xsrf';
 import type { ShopArticleType } from '@/types/shop';
 
 /** Validation messages of a refused generation, keyed by the form field. */
@@ -124,10 +124,10 @@ export const useImageGenerationStore = createGlobalState(() => {
             formData.append('article_id', String(articleId));
 
             // A plain fetch, because Inertia's HTTP client reads every answer as text and would break the bytes.
-            const response = await fetch('/generated-images', {
+            const response = await fetchWithXsrf('/generated-images', {
                 method: 'POST',
                 body: formData,
-                headers: { Accept: 'application/json', 'X-XSRF-TOKEN': xsrfToken() },
+                headers: { Accept: 'application/json' },
                 signal: controller.signal,
             });
             if (!response.ok) {

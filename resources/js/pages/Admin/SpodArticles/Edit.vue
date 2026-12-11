@@ -142,7 +142,7 @@ const defaultVariantSelectValue = computed({
     },
 });
 
-const pageTitle = computed(() => `Edit SPOD Article (${props.article.name})`);
+const pageTitle = computed(() => `Edit SPOD article (${props.article.name})`);
 
 const summaryFacts = computed<EditorSummaryFact[]>(() => {
     const category = props.categories.find((entry) => entry.id === shop.article_category_id);
@@ -289,7 +289,7 @@ function deleteCurrentArticle() {
                 <Button as-child variant="outline" size="sm" class="self-start">
                     <Link :href="listUrl">
                         <ArrowLeft class="size-4" />
-                        All SPOD Articles
+                        Back to Articles
                     </Link>
                 </Button>
             </template>

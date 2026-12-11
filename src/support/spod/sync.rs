@@ -13,7 +13,7 @@ use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::jobs::SyncSpodCatalog;
-use crate::models::{PrintFrame, ProductionChannel, ProductionDestination, SpodArticle, SpodImage};
+use crate::models::{PrintFrame, ProductionChannel, ProductionDestination, SpodArticle, SpodEnvironment, SpodImage};
 use crate::support::example_images;
 use crate::support::images::{self, Visibility};
 use crate::support::logging::error_details;
@@ -67,6 +67,10 @@ pub enum SyncPhase {
 /// A running run as far as it got. `Articles` works through the listing one article at a time.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SyncProgress {
+    /// The installation the run reads, which the destination may have switched since. Missing in
+    /// a state saved before it was recorded.
+    #[serde(default)]
+    pub environment: Option<SpodEnvironment>,
     pub phase: SyncPhase,
     pub started_at: Timestamp,
     pub fetched_articles: usize,
@@ -89,6 +93,8 @@ pub enum SyncStatus {
 /// means the listing could not be read to the end; nothing was written then.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SyncReport {
+    #[serde(default)]
+    pub environment: Option<SpodEnvironment>,
     pub status: SyncStatus,
     pub failure: Option<SpodError>,
     pub started_at: Timestamp,
@@ -180,6 +186,7 @@ pub async fn state(destination_id: i64) -> laravel::Result<SyncState> {
     let mut state: SyncState = cache::get(&state_key(destination_id)).await?.unwrap_or_default();
     if !running && let Some(progress) = state.progress.take() {
         state.report = Some(SyncReport {
+            environment: progress.environment,
             status: SyncStatus::Stopped,
             failure: None,
             started_at: progress.started_at,
@@ -204,6 +211,7 @@ pub async fn start(destination: &ProductionDestination) -> laravel::Result<Resul
     }
     let state = SyncState {
         progress: Some(SyncProgress {
+            environment: destination.environment,
             phase: SyncPhase::Listing,
             started_at: laravel::now().into(),
             fetched_articles: 0,
@@ -362,6 +370,7 @@ impl<'a> Run<'a> {
 
     fn report(self, failure: Option<SpodError>) -> SyncReport {
         SyncReport {
+            environment: Some(self.source.environment),
             status: if failure.is_none() {
                 SyncStatus::Completed
             } else {
@@ -378,6 +387,7 @@ impl<'a> Run<'a> {
     /// Shows the progress to the admin.
     async fn publish(&self) -> laravel::Result<()> {
         let progress = SyncProgress {
+            environment: Some(self.source.environment),
             phase: self.phase,
             started_at: self.started_at,
             fetched_articles: self.fetched_articles,

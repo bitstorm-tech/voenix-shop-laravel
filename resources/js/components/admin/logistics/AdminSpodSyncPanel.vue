@@ -83,7 +83,7 @@ function progressPercent(running: SpodSyncProgress): number {
         </Alert>
 
         <p v-else-if="report" class="text-muted-foreground">
-            Read {{ report.fetched_articles }} articles from {{ environment }}.
+            Read {{ report.fetched_articles }} articles from {{ report.environment ?? environment }}.
         </p>
 
         <Alert

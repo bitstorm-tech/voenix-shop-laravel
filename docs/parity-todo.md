@@ -27,7 +27,7 @@ Größen: S = Stunden, M = etwa ein Tag.
 | ✅ | 3 | Konto und Zugriff | 12, 13, 14, 15 | — |
 | ✅ | 4 | Bestellung, Mail, Produktion | 18, 19, 20, 21, 22 | 22: Joe zählt vorher (E5) |
 | ✅ | 5 | Bilder, MCP, Eingaben | 23, 24, 25, 26 | — |
-| ⬜ | 6 | UI-Kleinkram | 27, 28, 29, 30 | — |
+| ✅ | 6 | UI-Kleinkram | 27, 28, 29, 30 | — |
 
 Ohne Paket: 31 wartet auf Merges in der Quelle.
 
@@ -233,15 +233,17 @@ Paket 1 muss vor dem Umschalten fertig sein. Die übrigen Pakete ändern Randfä
 
 ## Paket 6 · UI-Kleinkram
 
-- [ ] **27 · Rechtsleiste lädt die Seite neu (S) — Erst nachweisen**
+- [x] **27 · Rechtsleiste lädt die Seite neu (S) — Erst nachweisen**
   - **Problem:** `resources/js/layouts/ShopLayout.vue:76` nutzt `<a :href>`. Wer aus dem Editor zu Impressum, Datenschutz oder AGB geht und zurückkommt, verliert den Entwurf. In der Quelle bleibt er im SPA erhalten.
   - **Soll:** `Link` statt `<a>`. Im Browser prüfen, ob der Entwurf danach überlebt.
+  - **Erledigt:** Nachgewiesen aus dem Code, nicht im Browser: Die Entwürfe liegen nur im Speicher (`createGlobalState` in `resources/js/stores/shop/editor.ts`), ein `<a>` lädt die Seite neu. Die Rechtsleiste nutzt jetzt `Link`. Kein Test, das Frontend hat keinen Testlauf. Der Footer nutzt weiter `<a>`; auf seinen Seiten gibt es keinen Entwurf.
 
-- [ ] **28 · Lokalisierte Seitentitel (S) — Erst nachweisen**
+- [x] **28 · Lokalisierte Seitentitel (S) — Erst nachweisen**
   - **Problem:** `serverHead: true` (`resources/js/app.ts:6`) ersetzt möglicherweise den Titel aus `PAGE_TITLE_KEYS` (`resources/js/layouts/ShopLayout.vue:15-53`) durch den Titel des Servers. Dann wirkt der dritte Teil von alt 52 nicht.
   - **Soll:** Im Browser prüfen: Sprache Englisch, `/checkout`, Titel des Tabs.
+  - **Erledigt:** Nachgewiesen aus dem Inertia-Quellcode, nicht im Browser: Bei jedem Seitenwechsel ruft der Head-Manager `updateServerHead` und ersetzt 1 ms später den `<title>` durch den des Servers, also nach dem `document.title` des Layouts. Das Layout setzt den Titel jetzt über `<Head :title>`; der Titel eines Providers steht in Inertias Liste nach dem des Servers und gewinnt. Kein Test, das Frontend hat keinen Testlauf. Ein kurzer Blick im Browser lohnt sich trotzdem: Sprache Englisch, `/checkout`, dann zu `/cart` und zurück.
 
-- [ ] **29 · Kleinigkeiten im Shop (je S)**
+- [x] **29 · Kleinigkeiten im Shop (je S)**
   - Profil: Der Haken „abweichende Rechnungsadresse" wird nicht gespeichert, sondern aus der vorhandenen Rechnungsadresse abgeleitet.
   - Die Produktübersicht räumt ungültige URL-Parameter nicht auf.
   - Ein roher `fetch` wiederholt bei 419 nicht mit frischem CSRF-Token; der Nutzer sieht einen allgemeinen Fehler.
@@ -249,14 +251,24 @@ Paket 1 muss vor dem Umschalten fertig sein. Die übrigen Pakete ändern Randfä
   - Die Einladungsseite nutzt den Titel-Schlüssel `reset-password` statt `set-password` (`resources/js/pages/Auth/NewPassword.vue`).
   - Die Fehlerseite setzt keinen Titel und zeigt außer bei 404 die englische Meldung des Servers (`resources/js/pages/Error.vue`).
   - Ein Gast bekommt sein Cookie erst nach einer erfolgreichen Generierung. Scheitert die erste, bleibt eine verwaiste Guthaben-Zeile zurück.
+  - **Erledigt:**
+    - Rechnungsadresse: neue Spalte `users.has_separate_billing_address`, aus vorhandenen Adressen vorbelegt und beim Import übernommen. Das Profil speichert den Haken, eine gemerkte Rechnungsadresse im Checkout setzt ihn wie die Quelle. Tests `the_separate_billing_checkbox_stays_ticked_without_an_address` (`tests/profile.rs`), `a_customer_keeps_the_address_in_the_profile` (`tests/checkouts.rs`).
+    - Produktübersicht: Ungültige `type`, `category` und `subcategory` verschwinden per `router.replace` aus der Adresse, andere Parameter bleiben.
+    - 419: `fetchWithXsrf` (`resources/js/lib/xsrf.ts`) holt bei 419 per `HEAD /` ein frisches Token und sendet einmal neu; die 419-Antwort des Frameworks setzt selbst kein Cookie. Genutzt von Generierung, Freistellen und Magic-Coin-Anfrage.
+    - Kontextleiste: 200 px.
+    - Einladung: Titel `set-password`, wenn die Seite `invited` ist.
+    - Fehlerseite: Titel über `<Head>`; außer bei 404 eine eigene Überschrift „Etwas ist schiefgelaufen" statt der englischen Meldung.
+    - Gast-Cookie: auch die 502 einer gescheiterten Generierung setzt es. Test `a_guest_keeps_the_cookie_of_a_failed_first_generation` (`tests/generated_images.rs`).
+    - Ohne Test, weil ohne Frontend-Testlauf: Produktübersicht, 419, Kontextleiste, Einladung, Fehlerseite.
 
-- [ ] **30 · Kleinigkeiten im Admin (je S)**
+- [x] **30 · Kleinigkeiten im Admin (je S)**
   - Texte: „Article" → „Mug", „Synced" → „Sync", Schreibweise von „SPOD articles".
   - Der Lieferanten-Karte fehlt der Hinweis bei leerer Positionsliste.
   - In der SPOD-Simulation ist die Bestellnummer kein Link.
   - Der Dialog für Produktionsziele lehnt einen leeren Port und einen leeren Pfad ab; die Quelle belegt 22 und `/` vor.
   - Der Sync-Bericht zeigt die aktuelle Umgebung des Ziels statt der des Laufs.
   - Die Zeile eines Lieferanten ist nicht klickbar.
+  - **Erledigt:** Die Pfeile lesen sich „Quelle → Ziel"; angeglichen wurde an die Quelle. Tassen-Editor: „New/Edit Article", „Delete article?", „An active article requires …", Löschtext wie die Quelle; „Back to Articles" auf beiden Editoren; „SPOD articles" in Navigation, Liste und Server-Titel, „Edit SPOD article"; Spalte „Synced". Die Lieferanten-Karte zeigt den Hinweis bei leerer Liste. Die Bestellnummer der SPOD-Simulation verlinkt auf die Bestellung. Der Dialog sendet bei leerem Port 22 und bei leerem Pfad `/`. Bericht und Fortschritt des Syncs speichern die Umgebung des Laufs, die Anzeige fällt bei älteren Berichten auf die aktuelle zurück (Test in `tests/spod_catalog_sync.rs`). Die Lieferantenzeile öffnet den Dialog per Klick, Enter und Leertaste; die Knöpfe darin öffnen nur ihren eigenen.
 
 ---
 

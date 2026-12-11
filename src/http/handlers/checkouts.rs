@@ -73,13 +73,15 @@ async fn remember_addresses(mut user: User, input: &CheckoutInput) -> laravel::R
         true => Some(DbJson(postal(&input.shipping_address))),
         false => user.shipping_address.clone(),
     };
+    let has_separate_billing_address = billing.is_some() || user.has_separate_billing_address;
     let billing_address = match billing {
         Some(address) => Some(DbJson(postal(address))),
         None => user.billing_address.clone(),
     };
     update!(user {
         shipping_address,
-        billing_address
+        billing_address,
+        has_separate_billing_address
     })
     .await?;
 

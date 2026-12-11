@@ -34,7 +34,15 @@ function contactPerson(supplier: Supplier) {
                     </TableRow>
                 </TableHeader>
                 <TableBody>
-                    <TableRow v-for="supplier in suppliers" :key="supplier.id">
+                    <TableRow
+                        v-for="supplier in suppliers"
+                        :key="supplier.id"
+                        class="cursor-pointer"
+                        tabindex="0"
+                        @click="emit('edit', supplier)"
+                        @keydown.enter.self="emit('edit', supplier)"
+                        @keydown.space.self.prevent="emit('edit', supplier)"
+                    >
                         <TableCell class="min-w-40 text-foreground">{{ supplier.name }}</TableCell>
                         <TableCell class="whitespace-nowrap text-muted-foreground">
                             {{ contactPerson(supplier) || '—' }}
@@ -54,7 +62,7 @@ function contactPerson(supplier: Supplier) {
                                 size="icon-sm"
                                 :aria-label="`Manage logins of ${supplier.name}`"
                                 :title="`Manage logins of ${supplier.name}`"
-                                @click="emit('manage-logins', supplier)"
+                                @click.stop="emit('manage-logins', supplier)"
                             >
                                 <KeyRound class="size-4" />
                                 <span class="sr-only">Logins</span>
@@ -64,7 +72,7 @@ function contactPerson(supplier: Supplier) {
                                 size="icon-sm"
                                 :aria-label="`Edit supplier ${supplier.name}`"
                                 :title="`Edit supplier ${supplier.name}`"
-                                @click="emit('edit', supplier)"
+                                @click.stop="emit('edit', supplier)"
                             >
                                 <Pencil class="size-4" />
                                 <span class="sr-only">Edit</span>

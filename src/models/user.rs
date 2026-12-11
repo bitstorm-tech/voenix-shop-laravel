@@ -23,6 +23,8 @@ pub struct User {
     pub supplier_id: Option<i64>,
     pub shipping_address: Option<Json<PostalAddress>>,
     pub billing_address: Option<Json<PostalAddress>>,
+    #[default]
+    pub has_separate_billing_address: bool,
     #[serde(skip)]
     pub password: PasswordHash,
     #[serde(skip)]

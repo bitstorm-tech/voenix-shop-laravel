@@ -89,6 +89,7 @@ async fn the_import_maps_what_the_two_schemas_store_differently(app: Application
     let customer = User::find_or_fail(2).await?;
     assert_eq!(customer.email, "kundin@example.com");
     assert!(customer.billing_address.is_none());
+    assert!(!customer.has_separate_billing_address);
 
     let guest_item = CartItem::find_or_fail(2).await?;
     assert_eq!(

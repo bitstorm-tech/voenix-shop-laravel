@@ -69,7 +69,7 @@ const {
                     <TableHead>Supplier</TableHead>
                     <TableHead>Variants</TableHead>
                     <TableHead>Price</TableHead>
-                    <TableHead>Sync</TableHead>
+                    <TableHead>Synced</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead class="text-right">Actions</TableHead>
                 </TableRow>

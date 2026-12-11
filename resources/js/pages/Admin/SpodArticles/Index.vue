@@ -59,7 +59,7 @@ function reorderArticles(sourceId: number, targetId: number) {
 
 <template>
     <section class="space-y-4">
-        <AdminPageHeader title="SPOD Articles" breakpoint="lg">
+        <AdminPageHeader title="SPOD articles" breakpoint="lg">
             <template #actions>
                 <div class="flex flex-wrap items-center gap-2">
                     <AdminArticlesFilterBar

@@ -155,10 +155,10 @@ function payload(data: DestinationForm) {
         notification_email: sftp ? data.notification_email : null,
         notification_name: sftp ? data.notification_name : null,
         host: sftp ? data.host : null,
-        port: sftp ? toNumber(data.port) : null,
+        port: sftp ? toNumber(data.port.trim() || DEFAULT_SFTP_PORT) : null,
         username: sftp ? data.username : null,
         host_key_fingerprint: sftp ? data.host_key_fingerprint : null,
-        remote_path: sftp ? data.remote_path : null,
+        remote_path: sftp ? data.remote_path.trim() || DEFAULT_REMOTE_PATH : null,
         environment: sftp ? null : data.environment,
         timeout_seconds: toNumber(data.timeout_seconds),
     };

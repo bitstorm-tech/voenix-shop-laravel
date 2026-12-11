@@ -66,18 +66,20 @@ pub async fn store(auth: Auth<User>, input: ValidRequest<Generation>) -> laravel
     if !MagicCoinBalance::spend(&owner).await? {
         return Err(GenerationRefused::InsufficientCoins.into());
     }
-    let Some(generated) = fal::generate(&image, &prompt, aspect_ratio).await else {
-        if let Err(error) = MagicCoinBalance::refund(&owner).await {
-            tracing::error!(
-                error = error_details(&error),
-                "a Magic Coin could not be refunded after a failed generation"
-            );
+    let response = match fal::generate(&image, &prompt, aspect_ratio).await {
+        Some(generated) => Response::new(generated.bytes)
+            .with_headers([("content-type", generated.content_type), ("cache-control", "no-store")]),
+        None => {
+            if let Err(error) = MagicCoinBalance::refund(&owner).await {
+                tracing::error!(
+                    error = error_details(&error),
+                    "a Magic Coin could not be refunded after a failed generation"
+                );
+            }
+            // The spend opened a balance row for this guest, so a failure hands out the cookie too.
+            laravel::abort_with(502, "The image could not be generated.").into_response()
         }
-        return Err(laravel::abort_with(502, "The image could not be generated."));
     };
-
-    let response = Response::new(generated.bytes)
-        .with_headers([("content-type", generated.content_type), ("cache-control", "no-store")]);
 
     Ok(match owner {
         MagicCoinOwner::Guest(_) => guest.remember(response),

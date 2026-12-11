@@ -108,7 +108,7 @@ pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
         .get()
         .await?;
 
-    head::merge(Head::new().title("SPOD Articles"));
+    head::merge(Head::new().title("SPOD articles"));
 
     Ok(inertia::render(
         "Admin/SpodArticles/Index",
@@ -162,7 +162,7 @@ pub async fn edit(user: Authenticated<User>, mut article: SpodArticle) -> larave
         article,
     };
 
-    head::merge(Head::new().title("Edit SPOD Article"));
+    head::merge(Head::new().title("Edit SPOD article"));
 
     Ok(inertia::render(
         "Admin/SpodArticles/Edit",

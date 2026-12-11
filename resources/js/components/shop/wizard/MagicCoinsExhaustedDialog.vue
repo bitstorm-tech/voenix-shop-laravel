@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/dialog';
 import type { CustomerMagicCoinRequestStatus } from '@/lib/magicCoins';
 import { withRedirect } from '@/lib/redirect';
-import { xsrfToken } from '@/lib/xsrf';
+import { fetchWithXsrf } from '@/lib/xsrf';
 import type { SharedProps } from '@/types/shop';
 
 const props = defineProps<{
@@ -37,10 +37,10 @@ const isSubmitting = shallowRef(false);
 const errorMessage = shallowRef<string | null>(null);
 
 function sendRequest(method: 'GET' | 'POST'): Promise<Response> {
-    return fetch('/magic-coin-request', {
+    return fetchWithXsrf('/magic-coin-request', {
         method,
         cache: 'no-store',
-        headers: { Accept: 'application/json', 'X-XSRF-TOKEN': xsrfToken() },
+        headers: { Accept: 'application/json' },
     });
 }
 

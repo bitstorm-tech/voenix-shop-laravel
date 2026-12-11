@@ -234,7 +234,7 @@ FROM voenix.promotions;
 -- Its supplier portal needs the role and the link, this one only the link...
 INSERT INTO users (
     id, email, email_verified_at, password, created_at, updated_at, is_admin, is_customer, supplier_id,
-    shipping_address, billing_address
+    shipping_address, billing_address, has_separate_billing_address
 )
 SELECT
     u.id,
@@ -262,7 +262,8 @@ SELECT
         'first_name', u.billing_first_name, 'last_name', u.billing_last_name, 'street', u.billing_street,
         'house_number', u.billing_house_number, 'postal_code', u.billing_postal_code, 'city', u.billing_city,
         'country', u.billing_country, 'phone', u.billing_phone
-    ) END
+    ) END,
+    u.has_separate_billing_address
 FROM voenix.users u;
 
 INSERT INTO magic_coin_balances (id, user_id, guest_token, balance, created_at, updated_at)

@@ -1,4 +1,4 @@
-import { xsrfToken } from '@/lib/xsrf';
+import { fetchWithXsrf } from '@/lib/xsrf';
 
 /**
  * Sends `image` to the admin's background removal and answers the cut-out; nothing is stored.
@@ -9,10 +9,10 @@ export async function removeImageBackground(image: Blob): Promise<Blob> {
     const extension = { 'image/png': 'png', 'image/webp': 'webp' }[image.type] ?? 'jpg';
     form.append('file', image, `image.${extension}`);
 
-    const response = await fetch('/admin/background-removals', {
+    const response = await fetchWithXsrf('/admin/background-removals', {
         method: 'POST',
         body: form,
-        headers: { Accept: 'application/json', 'X-XSRF-TOKEN': xsrfToken() },
+        headers: { Accept: 'application/json' },
     });
     if (!response.ok) {
         const answer = (await response.json().catch(() => ({}))) as {

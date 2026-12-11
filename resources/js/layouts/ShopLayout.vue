@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { usePage } from '@inertiajs/vue3';
+import { Head, Link, usePage } from '@inertiajs/vue3';
 import { computed, watchEffect } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ShopFooter from '@/components/shop/Footer.vue';
@@ -49,14 +49,21 @@ const mainClass = computed(() =>
 );
 const legalBarRoutes = ['imprint', 'privacy', 'terms'] as const;
 
+// Through Inertia's head manager, because it would put the server's German title back after every visit.
+const title = computed(() => {
+    const name =
+        page.component === 'Auth/NewPassword' && page.props.invited ? 'set-password' : PAGE_TITLE_KEYS[page.component];
+    const key = `pageTitles.${name ?? ''}`;
+    return te(key) ? `${t(key)} | Voenix` : 'Voenix';
+});
+
 watchEffect(() => {
-    const key = `pageTitles.${PAGE_TITLE_KEYS[page.component] ?? ''}`;
-    document.title = te(key) ? `${t(key)} | Voenix` : 'Voenix';
     document.documentElement.lang = locale.value;
 });
 </script>
 
 <template>
+    <Head :title="title" />
     <div class="flex min-h-dvh flex-col overflow-x-clip">
         <ShopHeader />
 
@@ -73,9 +80,9 @@ watchEffect(() => {
         >
             <template v-for="(name, index) in legalBarRoutes" :key="name">
                 <span v-if="index > 0" aria-hidden="true">·</span>
-                <a :href="`/${name}`" class="hover:text-foreground hover:underline">
+                <Link :href="`/${name}`" class="hover:text-foreground hover:underline">
                     {{ t(`pageTitles.${name}`) }}
-                </a>
+                </Link>
             </template>
         </nav>
 

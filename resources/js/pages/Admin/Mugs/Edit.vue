@@ -204,11 +204,11 @@ const supplierSelectValue = computed({
 
 const pageTitle = computed(() => {
     if (!isEditMode) {
-        return 'New Mug';
+        return 'New Article';
     }
 
     const name = general.name.trim();
-    return name === '' ? 'Edit Mug' : `Edit Mug (${name})`;
+    return name === '' ? 'Edit Article' : `Edit Article (${name})`;
 });
 
 /** What a reader wants to know before scrolling: where the mug is sorted, what it costs, who supplies it. */
@@ -321,7 +321,7 @@ function validate(): boolean {
     // The database refuses an active mug without a category, so the form does not let a user get
     // there. An inactive mug may stay unsorted.
     if (general.active && general.article_category_id === null) {
-        fieldErrors.article_category_id = 'An active mug requires a category.';
+        fieldErrors.article_category_id = 'An active article requires a category.';
     }
 
     if (hasMugDetailsInput.value || general.active) {
@@ -340,7 +340,7 @@ function validate(): boolean {
     }
 
     if (general.active && !variants.value.some((variant) => variant.active)) {
-        fieldErrors.mug_variants = 'An active mug requires at least one active variant.';
+        fieldErrors.mug_variants = 'An active article requires at least one active variant.';
     } else if (variants.value.filter((variant) => variant.is_default).length > 1) {
         // A partial unique index in the database allows one default per mug. The dialog keeps the flag
         // exclusive while editing; this is the guard for the state that reaches the save.
@@ -404,7 +404,7 @@ async function saveArticle() {
 
     // An active mug needs a price row. An untouched price form sends nothing, so the rule is checked here.
     if (payload.active && payload.price === undefined && !articlePrice.hasExistingPrice.value) {
-        fieldErrors.price = 'An active mug requires a price.';
+        fieldErrors.price = 'An active article requires a price.';
         await revealFirstFormError();
         return;
     }
@@ -505,7 +505,7 @@ function removeVariant(variant: EditorVariant) {
                 <Button as-child variant="outline" size="sm" class="self-start">
                     <Link :href="listUrl">
                         <ArrowLeft class="size-4" />
-                        All Mugs
+                        Back to Articles
                     </Link>
                 </Button>
             </template>
@@ -973,8 +973,8 @@ function removeVariant(variant: EditorVariant) {
                         </Button>
                         <ConfirmDeleteDialog
                             v-model:open="isDeleteDialogOpen"
-                            title="Delete mug?"
-                            :description="`This permanently deletes ${general.name || 'this mug'} including its details, variants and price. This action cannot be undone.`"
+                            title="Delete article?"
+                            :description="`This permanently deletes ${general.name || 'this article'} including its mug details and variants. This action cannot be undone.`"
                             confirm-label="Delete"
                             :deleting="deletion.processing"
                             confirm-test-id="confirm-delete-mug"

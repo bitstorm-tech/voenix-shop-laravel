@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
+import { Head, Link } from '@inertiajs/vue3';
 import { useI18n } from 'vue-i18n';
 import { Button } from '@/components/ui/button';
 
@@ -12,6 +12,8 @@ const props = defineProps<{
 
 const { t } = useI18n();
 const isNotFound = props.error.status === 404;
+// The server's reason phrase is English, so only the status code comes from it.
+const heading = isNotFound ? t('notFound.title') : t('errorPage.title');
 
 function goBack() {
     window.history.back();
@@ -19,10 +21,11 @@ function goBack() {
 </script>
 
 <template>
+    <Head :title="`${heading} | Voenix`" />
     <div class="flex min-h-screen items-center justify-center bg-gradient-to-br from-background to-muted p-8">
         <div class="max-w-lg text-center">
             <h1 class="m-0 text-[6rem] leading-none font-bold text-foreground">{{ error.status }}</h1>
-            <h2 class="my-4 text-3xl text-foreground">{{ isNotFound ? t('notFound.title') : error.message }}</h2>
+            <h2 class="my-4 text-3xl text-foreground">{{ heading }}</h2>
             <p v-if="isNotFound" class="mb-8 text-lg text-muted-foreground">{{ t('notFound.text') }}</p>
 
             <div class="flex justify-center gap-4">

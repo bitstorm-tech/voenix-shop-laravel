@@ -150,7 +150,7 @@ export function toEditorMugVariant(variant: MugVariant): EditorMugVariant {
         insideColorCode: variant.inside_color_code,
         isDefault: variant.is_default,
         exampleImageUrl: variant.example_image_filename
-            ? mugVariantExampleImageUrl(variant.example_image_filename, 400)
+            ? mugVariantExampleImageUrl(variant.example_image_filename, 200)
             : null,
     };
 }
@@ -168,7 +168,7 @@ export function toEditorSpodVariant(article: ShopSpodArticle, variant: SpodVaria
         size: variant.size,
         isDefault: variant.is_default,
         exampleImageUrl: appearance.listing_image_filenames[0]
-            ? spodListingImageUrl(appearance.listing_image_filenames[0], 400)
+            ? spodListingImageUrl(appearance.listing_image_filenames[0], 200)
             : null,
         mockupImageUrl: appearance.mockup_image_filename
             ? spodMockupImageUrl(appearance.mockup_image_filename, 1000)

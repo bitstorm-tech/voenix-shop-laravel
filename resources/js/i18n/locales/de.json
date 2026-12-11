@@ -1188,6 +1188,9 @@
         "confirm-change-email": "E-Mail-Änderung bestätigen",
         "not-found": "Seite nicht gefunden"
     },
+    "errorPage": {
+        "title": "Etwas ist schiefgelaufen"
+    },
     "notFound": {
         "title": "Seite nicht gefunden",
         "text": "Diese Seite gibt es nicht oder sie ist umgezogen.",

@@ -74,6 +74,27 @@ async fn a_customer_saves_the_addresses(app: Application) -> laravel::Result<()>
 }
 
 #[laravel::test]
+async fn the_separate_billing_checkbox_stays_ticked_without_an_address(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+
+    app.put("/profile")
+        .acting_as(&user)
+        .from("/profile")
+        .json(json!({ "has_separate_billing_address": true, "billing_address": { "city": "" } }))
+        .await
+        .assert_redirect_back_without_errors();
+
+    app.get("/profile")
+        .acting_as(&User::find_or_fail(user.id).await?)
+        .await
+        .assert_inertia()
+        .equals("profile.has_separate_billing_address", true)
+        .equals("profile.billing_address", json!(null));
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn an_address_must_have_a_two_letter_country_and_a_phone_number(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let mut shipping = address("München");

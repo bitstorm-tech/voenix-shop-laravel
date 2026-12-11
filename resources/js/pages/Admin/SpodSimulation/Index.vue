@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { shallowRef } from 'vue';
-import { router } from '@inertiajs/vue3';
+import { Link, router } from '@inertiajs/vue3';
 import { RefreshCw } from 'lucide-vue-next';
 import AdminPageHeader from '@/components/admin/shared/AdminPageHeader.vue';
 import { Badge } from '@/components/ui/badge';
@@ -87,7 +87,9 @@ function state(order: StagingSpodOrder): string {
                     <TableBody>
                         <TableRow v-for="order in orders" :key="order.job_id">
                             <TableCell>
-                                <span class="font-medium">{{ orderNumber(order.order_id) }}</span>
+                                <Link :href="`/admin/orders/${order.order_id}`" class="font-medium hover:underline">
+                                    {{ orderNumber(order.order_id) }}
+                                </Link>
                                 <span class="ml-1 text-muted-foreground">job {{ order.job_id }}</span>
                             </TableCell>
                             <TableCell class="font-mono">{{ order.spod_order_id }}</TableCell>

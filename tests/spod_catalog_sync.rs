@@ -1,6 +1,6 @@
 use app::models::{
-    Price, ProductionDestination, SpodAppearance, SpodArticle, SpodImage, SpodImageRole, SpodSizeMeasurement,
-    SpodVariant, Supplier, User, Vat, sha256_hex,
+    Price, ProductionDestination, SpodAppearance, SpodArticle, SpodEnvironment, SpodImage, SpodImageRole,
+    SpodSizeMeasurement, SpodVariant, Supplier, User, Vat, sha256_hex,
 };
 use app::support::spod::client::SpodApi;
 use app::support::spod::sync::{self, SyncLists, SyncPhase, SyncProgress, SyncState, SyncStatus};
@@ -156,6 +156,7 @@ async fn a_sync_creates_the_listed_articles_with_their_measured_print_frame(app:
         serde_json::Value::Null,
     )
     .equals(&format!("spod_syncs.{}.report.status", destination.id), "COMPLETED")
+    .equals(&format!("spod_syncs.{}.report.environment", destination.id), "STAGING")
     .has_count(&format!("spod_syncs.{}.report.created", destination.id), 1);
 
     http.assert_sent(|request| {
@@ -379,6 +380,7 @@ async fn a_call_waits_for_the_slot_another_process_took_on_the_same_account(_app
 fn started() -> SyncState {
     SyncState {
         progress: Some(SyncProgress {
+            environment: Some(SpodEnvironment::Production),
             phase: SyncPhase::Articles,
             started_at: laravel::now().into(),
             fetched_articles: 3,
@@ -414,6 +416,10 @@ async fn progress_without_a_held_lock_shows_as_a_stopped_run(app: Application) -
             serde_json::Value::Null,
         )
         .equals(&format!("spod_syncs.{}.report.status", destination.id), "STOPPED")
+        .equals(
+            &format!("spod_syncs.{}.report.environment", destination.id),
+            "PRODUCTION",
+        )
         .equals(&format!("spod_syncs.{}.report.fetched_articles", destination.id), 3);
 
     Ok(())

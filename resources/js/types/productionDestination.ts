@@ -51,6 +51,8 @@ export interface SpodSyncLists {
 }
 
 export interface SpodSyncProgress extends SpodSyncLists {
+    /** The installation the run reads; `null` in a state saved before it was recorded. */
+    environment: SpodEnvironment | null;
     phase: 'LISTING' | 'ARTICLES' | 'SWEEPING';
     started_at: string;
     fetched_articles: number;
@@ -61,6 +63,7 @@ export interface SpodSyncProgress extends SpodSyncLists {
 export interface SpodSyncReport extends SpodSyncLists {
     /** `STOPPED`: the run broke or its worker died; the lists hold what it did until then. */
     status: 'COMPLETED' | 'FAILED' | 'STOPPED';
+    environment: SpodEnvironment | null;
     failure: string | null;
     started_at: string;
     finished_at: string;

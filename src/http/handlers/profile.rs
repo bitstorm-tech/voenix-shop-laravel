@@ -29,7 +29,8 @@ pub async fn edit(Authenticated(user): Authenticated<User>) -> laravel::Result<P
     Ok(inertia::render("Profile/Edit", props! { profile => user, countries }))
 }
 
-/// Replaces both addresses; without a separate billing address none is kept.
+/// Replaces both addresses; without a separate billing address none is kept. The checkbox is kept
+/// as ticked, even while its address is empty.
 pub async fn update(
     Authenticated(mut user): Authenticated<User>,
     Valid(form): Valid<Profile>,
@@ -39,6 +40,7 @@ pub async fn update(
     update!(user {
         shipping_address: stored(form.shipping_address),
         billing_address: stored(billing_address),
+        has_separate_billing_address: form.has_separate_billing_address,
     })
     .await?;
 

@@ -25,6 +25,7 @@ const props = defineProps<{
         created_at: string;
         shipping_address: StoredAddress;
         billing_address: StoredAddress;
+        has_separate_billing_address: boolean;
     };
     countries: ShippingCountry[];
     status: string | null;
@@ -34,7 +35,7 @@ const { t } = useI18n();
 
 const addresses = useForm({
     shipping_address: addressFrom(props.profile.shipping_address),
-    has_separate_billing_address: props.profile.billing_address !== null,
+    has_separate_billing_address: props.profile.has_separate_billing_address,
     billing_address: addressFrom(props.profile.billing_address),
 });
 
