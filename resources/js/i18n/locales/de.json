@@ -70,14 +70,8 @@
             "errors": {
                 "invalid": "Ungültige E-Mail oder Passwort",
                 "generic": "Bei der Anmeldung ist ein Fehler aufgetreten",
-                "emailNotConfirmed": "Deine E-Mail-Adresse wurde noch nicht bestätigt.",
                 "lockedOut": "Zu viele Fehlversuche. Bitte warte einen Moment und versuche es erneut."
             }
-        },
-        "resendConfirmation": {
-            "action": "Bestätigungs-E-Mail erneut senden",
-            "success": "Bestätigungs-E-Mail wurde gesendet. Bitte prüfe dein Postfach.",
-            "error": "Bestätigungs-E-Mail konnte nicht gesendet werden. Bitte versuche es erneut."
         },
         "forgotPassword": {
             "title": "Passwort zurücksetzen",
@@ -158,29 +152,21 @@
                 "generic": "Registrierung fehlgeschlagen. Bitte versuche es erneut.",
                 "emailTaken": "Mit dieser E-Mail-Adresse existiert bereits ein Konto.",
                 "mailDeliveryFailed": "Dein Konto wurde erstellt, aber die Bestätigungs-E-Mail konnte nicht gesendet werden."
-            },
-            "success": {
-                "title": "Prüfe dein Postfach",
-                "message": "Wir haben dir eine E-Mail mit einem Bestätigungslink gesendet. Bitte klicke auf den Link, um dein Konto zu aktivieren.",
-                "loginLink": "Zur Anmeldung"
             }
         },
         "confirmEmail": {
             "pending": {
-                "title": "E-Mail bestätigen",
-                "message": "Bestätige deine E-Mail-Adresse, um dein Konto zu aktivieren.",
-                "button": "E-Mail-Adresse bestätigen"
+                "title": "Prüfe dein Postfach",
+                "message": "Wir haben dir einen Bestätigungslink an {email} gesendet. Öffne ihn, während du angemeldet bist, um dein Konto zu aktivieren. Vorher kannst du mit deinem Konto nicht bestellen.",
+                "resend": "Bestätigungs-E-Mail erneut senden",
+                "logout": "Abmelden"
             },
+            "resent": "Wir haben dir eine neue Bestätigungs-E-Mail gesendet.",
+            "invalidLink": "Der Link ist abgelaufen oder ungültig. Fordere einen neuen an.",
             "success": {
                 "title": "E-Mail bestätigt!",
-                "message": "Dein Konto wurde erfolgreich aktiviert. Du kannst dich jetzt anmelden.",
-                "loginLink": "Jetzt anmelden"
-            },
-            "error": {
-                "title": "Bestätigung fehlgeschlagen",
-                "message": "Deine E-Mail-Adresse konnte nicht bestätigt werden. Bitte versuche es später erneut.",
-                "invalidLink": "Der Link ist abgelaufen oder ungültig — melde dich an, um eine neue Bestätigungs-E-Mail anzufordern.",
-                "loginLink": "Zur Anmeldung"
+                "message": "Dein Konto ist aktiviert.",
+                "shopLink": "Weiter einkaufen"
             }
         },
         "confirmChangeEmail": {

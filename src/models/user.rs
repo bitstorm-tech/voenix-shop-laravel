@@ -1,4 +1,4 @@
-use laravel::auth::{Authenticatable, RememberToken};
+use laravel::auth::{Authenticatable, MustVerifyEmail, RememberToken};
 use laravel::db::Json;
 use laravel::hash::PasswordHash;
 use laravel::mail::Address;
@@ -9,7 +9,7 @@ use serde::Serialize;
 /// Customers register themselves; supplier logins are created by an administrator and carry the
 /// supplier whose production jobs they see.
 #[model]
-#[derive(Authenticatable)]
+#[derive(Authenticatable, MustVerifyEmail)]
 pub struct User {
     pub id: i64,
     pub email: String,
@@ -84,10 +84,6 @@ impl PostalAddress {
 }
 
 impl User {
-    pub fn has_verified_email(&self) -> bool {
-        self.email_verified_at.is_some()
-    }
-
     /// Whether the account exists only to sign in to the supplier portal, so revoking that access
     /// deletes it instead of leaving a customer account behind.
     pub fn is_only_supplier_login(&self) -> bool {

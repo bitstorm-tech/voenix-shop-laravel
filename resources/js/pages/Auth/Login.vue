@@ -1,10 +1,8 @@
 <script setup lang="ts">
 import { Form, Link } from '@inertiajs/vue3';
-import { shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AuthCard from '@/components/auth/AuthCard.vue';
 import AuthHeader from '@/components/auth/AuthHeader.vue';
-import ResendConfirmationAlert from '@/components/auth/ResendConfirmationAlert.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -16,15 +14,10 @@ import ShopLayout from '@/layouts/ShopLayout.vue';
 defineOptions({ layout: ShopLayout });
 
 defineProps<{
-    status: string | null;
     redirect: string | null;
 }>();
 
-const EMAIL_NOT_CONFIRMED = 'auth.login.errors.emailNotConfirmed';
-
 const { t } = useI18n();
-
-const email = shallowRef('');
 </script>
 
 <template>
@@ -40,20 +33,12 @@ const email = shallowRef('');
         >
             <input v-if="redirect" type="hidden" name="redirect" :value="redirect" />
 
-            <ResendConfirmationAlert
-                v-if="errors.email === EMAIL_NOT_CONFIRMED || status === 'auth.resendConfirmation.success'"
-                :email="email"
-                :message="t(EMAIL_NOT_CONFIRMED)"
-                :sent="status === 'auth.resendConfirmation.success'"
-            />
-
             <div class="flex flex-col gap-2">
                 <Label for="email">
                     {{ t('auth.login.email') }}
                 </Label>
                 <Input
                     id="email"
-                    v-model="email"
                     name="email"
                     type="email"
                     :placeholder="t('auth.login.emailPlaceholder')"
@@ -61,7 +46,7 @@ const email = shallowRef('');
                     autocomplete="email"
                     :aria-invalid="errors.email ? true : undefined"
                 />
-                <p v-if="errors.email && errors.email !== EMAIL_NOT_CONFIRMED" class="text-sm text-destructive">
+                <p v-if="errors.email" class="text-sm text-destructive">
                     {{ translateMessage(errors.email) }}
                 </p>
             </div>

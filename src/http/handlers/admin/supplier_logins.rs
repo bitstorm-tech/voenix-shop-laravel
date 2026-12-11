@@ -1,4 +1,4 @@
-use laravel::auth::Passwords;
+use laravel::auth::{MustVerifyEmail, Passwords};
 use laravel::inertia;
 use laravel::mail;
 use laravel::model::{create, update};

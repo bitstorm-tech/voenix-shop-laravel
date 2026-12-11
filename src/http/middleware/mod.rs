@@ -1,13 +1,15 @@
 mod admin_dispatch;
 mod handle_inertia_requests;
 
-use laravel::auth::Authenticate;
+use laravel::auth::{Authenticate, MustVerifyEmail};
 use laravel::http::middleware::{PreventRequestForgery, Throttle};
 use laravel::http::{HeaderValue, Method, Next, header, middleware};
 use laravel::prelude::*;
 
 use crate::config::services::Generator;
 use crate::http::guards::{self, AccessTokens};
+use crate::http::handlers::email_confirmations;
+use crate::models::User;
 
 pub use admin_dispatch::{AdminDispatch, ProvideAdminDispatch};
 pub use handle_inertia_requests::HandleInertiaRequests;
@@ -48,6 +50,21 @@ pub async fn security_headers(request: Request, next: Next) -> Response {
     }
 
     response
+}
+
+/// Guests shop under their guest token, a signed-in customer only once the address is confirmed:
+/// an account a stranger registered for someone else's address can neither order nor spend coins.
+#[middleware]
+pub async fn require_verified_customer(request: Request, next: Next) -> laravel::Result<Response> {
+    let user: Option<User> = request.user().await?;
+    if !user.is_some_and(|user| !user.has_verified_email()) {
+        return Ok(next.run(request).await);
+    }
+
+    match request.expects_json() {
+        true => Err(laravel::abort_with(403, "Your email address is not verified.")),
+        false => Ok(redirect!(email_confirmations::show).into_response()),
+    }
 }
 
 /// Vite names every file under `/build/assets/` after its content, so a browser may keep it for good.

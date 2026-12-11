@@ -1,4 +1,4 @@
-use laravel::auth::{Authenticate, RedirectIfAuthenticated};
+use laravel::auth::{Authenticate, RedirectIfAuthenticated, RequireVerifiedEmail};
 use laravel::http::middleware::{CacheHeaders, Throttle, Timeout};
 use laravel::prelude::*;
 use laravel::routing::{Action, resource};
@@ -20,7 +20,7 @@ use crate::http::handlers::{
     order_payments, orders, password_reset_links, passwords, print_images, privacy, production_job_documents,
     production_job_shipments, production_jobs, products, profile, registration, session, shipping, wizard,
 };
-use crate::http::middleware::{authenticate_admin, no_referrer, throttle_all_generations};
+use crate::http::middleware::{authenticate_admin, no_referrer, require_verified_customer, throttle_all_generations};
 
 /// A generation waits up to 2 × 120 s for fal.ai, and a SPOD call up to its destination's timeout.
 /// Past the framework's 30 s the client got a 503 while the work, and the coin, went on.
@@ -42,32 +42,41 @@ pub fn routes(route: &mut Router) {
     route.inertia("/imprint", "Shop/Imprint");
     route.get("/shipping", shipping::show);
     route.get("/privacy", privacy::show);
-    route.delete("/cart", carts::destroy);
-    route.post("/cart/items", cart_items::store);
-    route.patch("/cart/items/{cart_item}", cart_items::update);
-    route.delete("/cart/items/{cart_item}", cart_items::destroy);
-    route
-        .post("/cart/promotion", cart_promotions::store)
-        .middleware(Throttle::per(20, 15.minutes()).bucket("cart-promotion"));
-    route.delete("/cart/promotion", cart_promotions::destroy);
-    route.post("/cart/order-items/{id}", cart_order_items::store);
-    route.get("/print-images/{size}/{id}", print_images::show);
-    route
-        .post("/checkout", checkouts::store)
-        .middleware(Throttle::per(20, 15.minutes()).bucket("checkout"));
-    route
-        .post("/orders/{id}/payment", order_payments::store)
-        .middleware(Throttle::per(20, 15.minutes()).bucket("order-payment"));
     route.get("/order/{token}", order_links::show).middleware(no_referrer);
 
-    // A cart, a checkout and an order name what a customer buys and, from the checkout on, where
-    // they live; no cache may keep them.
-    route.middleware(CacheHeaders::new().no_store()).group(|route| {
-        route.get("/cart", carts::show);
-        route.get("/checkout", checkouts::create);
-        route.get("/order-confirmation", order_confirmations::show);
-        route.get("/orders", orders::index);
-        route.get("/orders/{id}/invoice", order_invoices::show);
+    route.middleware(require_verified_customer).group(|route| {
+        route.delete("/cart", carts::destroy);
+        route.post("/cart/items", cart_items::store);
+        route.patch("/cart/items/{cart_item}", cart_items::update);
+        route.delete("/cart/items/{cart_item}", cart_items::destroy);
+        route
+            .post("/cart/promotion", cart_promotions::store)
+            .middleware(Throttle::per(20, 15.minutes()).bucket("cart-promotion"));
+        route.delete("/cart/promotion", cart_promotions::destroy);
+        route.post("/cart/order-items/{id}", cart_order_items::store);
+        route.get("/print-images/{size}/{id}", print_images::show);
+        route
+            .post("/checkout", checkouts::store)
+            .middleware(Throttle::per(20, 15.minutes()).bucket("checkout"));
+        route
+            .post("/orders/{id}/payment", order_payments::store)
+            .middleware(Throttle::per(20, 15.minutes()).bucket("order-payment"));
+
+        // A cart, a checkout and an order name what a customer buys and, from the checkout on, where
+        // they live; no cache may keep them.
+        route.middleware(CacheHeaders::new().no_store()).group(|route| {
+            route.get("/cart", carts::show);
+            route.get("/checkout", checkouts::create);
+            route.get("/order-confirmation", order_confirmations::show);
+            route.get("/orders", orders::index);
+            route.get("/orders/{id}/invoice", order_invoices::show);
+        });
+
+        route
+            .post("/generated-images", generated_images::store)
+            .middleware(Throttle::per_hour(20).bucket("generated-images"))
+            .middleware(throttle_all_generations)
+            .middleware(slow());
     });
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
@@ -79,9 +88,6 @@ pub fn routes(route: &mut Router) {
         route
             .post("/register", registration::store)
             .middleware(Throttle::per_hour(5).bucket("register"));
-        route
-            .post("/email-confirmations", email_confirmations::store)
-            .middleware(Throttle::per_hour(5).bucket("email-confirmations"));
         route.get("/forgot-password", password_reset_links::create);
         route
             .post("/forgot-password", password_reset_links::store)
@@ -93,31 +99,34 @@ pub fn routes(route: &mut Router) {
     });
 
     route
-        .post("/generated-images", generated_images::store)
-        .middleware(Throttle::per_hour(20).bucket("generated-images"))
-        .middleware(throttle_all_generations)
-        .middleware(slow());
-
-    route
-        .get("/confirm-email/{user}", email_confirmations::show)
-        .middleware(no_referrer);
-    route.put("/confirm-email/{user}", email_confirmations::update);
-    route
         .get("/confirm-change-email/{user}", email_changes::show)
         .middleware(no_referrer);
     route.put("/confirm-change-email/{user}", email_changes::update);
 
     route.middleware(Authenticate).group(|route| {
         route.post("/logout", session::destroy);
-        route.get("/profile", profile::edit);
-        route.put("/profile", profile::update);
-        route.post("/profile/email", email_changes::store);
-        route.put("/profile/password", passwords::update);
-        route.get("/magic-coin-request", magic_coin_request::show);
+        route.get("/verify-email", email_confirmations::show);
         route
-            .post("/magic-coin-request", magic_coin_request::store)
-            .middleware(Throttle::per_hour(10).bucket("magic-coin-request"));
+            .post("/verify-email", email_confirmations::store)
+            .middleware(Throttle::per_minute(6).bucket("verification-resend"));
+        route
+            .get("/verify-email/{id}/{hash}", email_confirmations::update)
+            .middleware(Throttle::per_minute(6).bucket("verification-verify"));
     });
+
+    route
+        .middleware(Authenticate)
+        .middleware(RequireVerifiedEmail)
+        .group(|route| {
+            route.get("/profile", profile::edit);
+            route.put("/profile", profile::update);
+            route.post("/profile/email", email_changes::store);
+            route.put("/profile/password", passwords::update);
+            route.get("/magic-coin-request", magic_coin_request::show);
+            route
+                .post("/magic-coin-request", magic_coin_request::store)
+                .middleware(Throttle::per_hour(10).bucket("magic-coin-request"));
+        });
 
     // A job names a customer and an address; no cache may keep it.
     route

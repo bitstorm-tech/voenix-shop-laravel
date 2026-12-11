@@ -1,4 +1,4 @@
-use laravel::auth::Auth;
+use laravel::auth::{Auth, MustVerifyEmail};
 use laravel::hash::Password;
 use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
@@ -8,8 +8,8 @@ use laravel::rate_limit::{self, Limit};
 use laravel::validation::{Field, RuleError, ValidationRule, invalid};
 
 use crate::http::handlers::admin::countries;
-use crate::http::handlers::home;
 use crate::http::handlers::production_jobs;
+use crate::http::handlers::{email_confirmations, home};
 use crate::models::User;
 
 #[laravel::input]
@@ -77,14 +77,12 @@ pub async fn store(auth: Auth<User>, Valid(credentials): Valid<Credentials>) -> 
         invalid!(email => "auth.login.errors.invalid");
     };
 
-    if !user.has_verified_email() {
-        invalid!(email => "auth.login.errors.emailNotConfirmed");
-    }
-
     rate_limit::clear(&key).await?;
     auth.login(&user).await?;
 
-    Ok(if let Some(path) = credentials.redirect {
+    Ok(if !user.has_verified_email() {
+        Redirect::intended(email_confirmations::show, ())
+    } else if let Some(path) = credentials.redirect {
         Redirect::to(path)
     } else if user.is_admin {
         Redirect::intended(countries::index, ())

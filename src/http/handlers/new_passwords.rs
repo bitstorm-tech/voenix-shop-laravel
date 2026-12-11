@@ -1,4 +1,4 @@
-use laravel::auth::Passwords;
+use laravel::auth::{MustVerifyEmail, Passwords};
 use laravel::hash::Password;
 use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};

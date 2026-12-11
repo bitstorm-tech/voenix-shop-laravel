@@ -50,7 +50,7 @@ Gearbeitet wird in den Paketen 1 bis 14 dieser Tabelle, nicht Punkt für Punkt. 
 
 Keinem Paket zugeordnet, weil entfallen: 11, 15, 21, 23.
 
-Noch keinem Paket zugeordnet: 59 (nachgetragen beim Review von Paket 6).
+Ohne Paket erledigt: 59 (nachgetragen beim Review von Paket 6).
 
 ---
 
@@ -240,7 +240,7 @@ Noch keinem Paket zugeordnet: 59 (nachgetragen beim Review von Paket 6).
   - **Ziel:** `src/http/handlers/email_changes.rs:38-42,59-74`, `src/http/handlers/email_confirmations.rs:48`.
   - **Vorschlag:** Die gewünschte neue Adresse am Nutzer speichern und den Link dagegen prüfen; GET zeigt eine Bestätigungsseite, erst POST ändert.
   - **Fertig wenn:** Tests: Ein älterer Link wirkt nach einem neueren nicht mehr; ein eingelöster Link wirkt kein zweites Mal; GET ändert nichts.
-  - **Umgesetzt:** Spalte `users.pending_email`; GET zeigt einen Bestätigen-Button, PUT auf dieselbe signierte URL ändert. „Ersetzbar" gilt nur für die E-Mail-Änderung. Ältere Links zur Kontobestätigung bleiben gültig, bis das Konto bestätigt ist; sie bestätigen dieselbe Adresse, das ist harmlos.
+  - **Umgesetzt:** Spalte `users.pending_email`; GET zeigt einen Bestätigen-Button, PUT auf dieselbe signierte URL ändert. „Ersetzbar" gilt nur für die E-Mail-Änderung. Die Kontobestätigung folgt seit Punkt 59 dem Laravel-Standard.
 
 - [x] **23 · Client-IP für Rate-Limits — kein Handlungsbedarf**
   - Entschieden (E4): Der Sliplane-Proxy setzt nur die echte IP des Aufrufers; das hat ein früherer Test bestätigt. `trust_proxies(["*"])` in `src/app.rs:44` ist damit richtig.
@@ -250,12 +250,13 @@ Noch keinem Paket zugeordnet: 59 (nachgetragen beim Review von Paket 6).
   - **Quelle:** `Q:backend/src/platform/auth/cookies.ts:7`.
   - **Soll:** `SESSION_LIFETIME=1440` in `.env.example` und im Env-Block von `docs/deployment.md`.
 
-- [ ] **59 · Fremde Neuregistrierung einer unbestätigten Adresse (S–M)**
+- [x] **59 · Fremde Neuregistrierung einer unbestätigten Adresse (S–M)**
   - **Problem:** Wer eine noch unbestätigte Adresse erneut registriert, ersetzt deren Passwort (`src/http/handlers/registration.rs:31-38`). Ältere Bestätigungslinks bleiben gültig. Klickt der echte Inhaber danach irgendeinen Bestätigungslink, ist das Konto mit dem fremden Passwort aktiv, und der Fremde kann sich anmelden.
   - **Quelle:** `Q:backend/src/modules/account/repository.ts:104-131` ersetzt das Passwort ebenfalls, löscht dabei aber alle offenen Tokens. Ältere Links wirken dort also nicht mehr; der neue Link führt aber zum selben Ergebnis.
   - **Ziel:** `src/http/handlers/registration.rs`, `src/http/handlers/email_confirmations.rs`.
   - **Mindestens:** wie die Quelle, also eine Neuregistrierung macht ältere Bestätigungslinks ungültig. Besser: Das Bestätigen verlangt das Passwort des Kontos. Der echte Inhaber kennt das fremde Passwort nicht und aktiviert das Konto so nicht dafür.
   - **Fertig wenn:** Tests: Nach einer Neuregistrierung wirkt ein älterer Bestätigungslink nicht mehr; der gewählte Schutz gegen das fremde Passwort ist abgedeckt.
+  - **Umgesetzt:** Laravel-Standard statt Quelle (E12). Eine vorhandene Adresse lässt sich nicht erneut registrieren, auch keine unbestätigte (`unique`). Nach der Registrierung ist man angemeldet und landet auf `/verify-email`; der Link (`EmailVerification`, 60 min, an die Adresse gebunden) wirkt nur in der Sitzung genau dieses Kontos. Der Inhaber holt sich eine fremd registrierte Adresse über „Passwort vergessen" zurück; das setzt sein Passwort und bestätigt die Adresse. Unbestätigte Konten können sich anmelden, aber nicht mit dem Konto einkaufen: `require_verified_customer` schickt sie auf Warenkorb-, Checkout-, Bestell- und Generierungsrouten zur Hinweisseite (Gäste bleiben durchgelassen), `RequireVerifiedEmail` sperrt Profil und Magic-Coin-Anfrage. `/email-confirmations` und `/confirm-email/{user}` entfallen.
 
 ### SPOD und Produktion
 
@@ -520,3 +521,4 @@ Entschieden (E5): wie die Quelle, alle drei Punkte. Die Kommentare im Ziel („t
 | E9 | Liegt der `APP_KEY` der Produktion an einem zweiten sicheren Ort? Ohne ihn sind die SFTP-Passwörter und SPOD-Tokens der Produktionsziele nicht mehr lesbar. | **Ja**, Joe legt ihn an einem zweiten sicheren Ort ab. Kein Code; die Doku-Zeile kommt mit Punkt 44. |
 | E10 | Alte Passwörter (PBKDF2) beim Login weiter akzeptieren und auf bcrypt umstellen, oder setzen alle übernommenen Kunden ihr Passwort neu? | **Weiter akzeptieren.** Punkt 58. |
 | E11 | Versteckt ein nie gelesener SPOD-Bestand (`NULL`) die Variante? Die Quelle zeigt sie. | **Ja, verstecken**, abweichend von der Quelle: Was nicht nachweislich vorrätig ist, wird weder gezeigt noch verkauft. Folge: neu synchronisierte Varianten erscheinen erst nach dem nächsten Bestandsabgleich (bis 5 min), Varianten ohne SKU nie. Der Abgleich läuft deshalb alle 5 statt 15 Minuten. |
+| E12 | Kontobestätigung wie die Quelle oder nach Laravel-Standard? | **Laravel-Standard** (2026-12-11), abweichend von der Quelle: Anmeldung direkt nach der Registrierung, Bestätigungslink nur in der eigenen Sitzung. Punkt 59. |

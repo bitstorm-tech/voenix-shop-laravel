@@ -39,7 +39,6 @@ async fn over_https_the_browser_must_stay_on_https(app: Application) {
 async fn a_page_whose_url_carries_a_token_sends_no_referrer(app: Application) {
     for path in [
         "/reset-password/some-token",
-        "/confirm-email/1",
         "/confirm-change-email/1",
         "/order/some-token",
     ] {

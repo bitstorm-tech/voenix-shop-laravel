@@ -1,51 +1,64 @@
 <script setup lang="ts">
-import { usePage } from '@inertiajs/vue3';
-import { Check, MailCheck, X } from 'lucide-vue-next';
+import { Form, Link } from '@inertiajs/vue3';
+import { Check, MailCheck } from 'lucide-vue-next';
 import { useI18n } from 'vue-i18n';
 import AuthCard from '@/components/auth/AuthCard.vue';
 import AuthStatus from '@/components/auth/AuthStatus.vue';
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import ShopLayout from '@/layouts/ShopLayout.vue';
 
 defineOptions({ layout: ShopLayout });
 
 defineProps<{
-    outcome: 'pending' | 'confirmed' | 'invalidLink';
+    email: string;
+    confirmed: boolean;
+    status: string | null;
 }>();
 
 const { t } = useI18n();
-const page = usePage();
 </script>
 
 <template>
     <AuthCard>
         <AuthStatus
-            v-if="outcome === 'pending'"
-            :icon="MailCheck"
-            :title="t('auth.confirmEmail.pending.title')"
-            :message="t('auth.confirmEmail.pending.message')"
-            :action-label="t('auth.confirmEmail.pending.button')"
-            :action-to="page.url"
-            action-method="put"
-        />
-
-        <AuthStatus
-            v-else-if="outcome === 'confirmed'"
+            v-if="confirmed"
             :icon="Check"
             :title="t('auth.confirmEmail.success.title')"
             :message="t('auth.confirmEmail.success.message')"
-            :action-label="t('auth.confirmEmail.success.loginLink')"
-            action-to="/login"
+            :action-label="t('auth.confirmEmail.success.shopLink')"
+            action-to="/"
         />
 
-        <AuthStatus
-            v-else
-            :icon="X"
-            :title="t('auth.confirmEmail.error.title')"
-            :message="t('auth.confirmEmail.error.invalidLink')"
-            :action-label="t('auth.confirmEmail.error.loginLink')"
-            action-to="/login"
-            action-variant="outline"
-            variant="error"
-        />
+        <template v-else>
+            <AuthStatus
+                :icon="MailCheck"
+                :title="t('auth.confirmEmail.pending.title')"
+                :message="t('auth.confirmEmail.pending.message', { email })"
+            />
+
+            <Alert
+                v-if="status === 'auth.confirmEmail.resent'"
+                variant="info"
+                class="mt-6 border-success/20 bg-success-surface text-success"
+            >
+                {{ t('auth.confirmEmail.resent') }}
+            </Alert>
+            <Alert v-else-if="status === 'auth.confirmEmail.invalidLink'" variant="destructive" class="mt-6">
+                {{ t('auth.confirmEmail.invalidLink') }}
+            </Alert>
+
+            <Form v-slot="{ processing }" action="/verify-email" method="post" class="mt-6">
+                <Button type="submit" size="lg" class="w-full" :disabled="processing">
+                    {{ t('auth.confirmEmail.pending.resend') }}
+                </Button>
+            </Form>
+
+            <Button as-child variant="outline" size="lg" class="mt-3 w-full">
+                <Link href="/logout?redirect=/" method="post" as="button">
+                    {{ t('auth.confirmEmail.pending.logout') }}
+                </Link>
+            </Button>
+        </template>
     </AuthCard>
 </template>

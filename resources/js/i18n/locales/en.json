@@ -70,14 +70,8 @@
             "errors": {
                 "invalid": "Invalid email or password",
                 "generic": "An error occurred during login",
-                "emailNotConfirmed": "Your email address has not been confirmed yet.",
                 "lockedOut": "Too many failed attempts. Please wait a moment before trying again."
             }
-        },
-        "resendConfirmation": {
-            "action": "Resend confirmation email",
-            "success": "Confirmation email has been sent. Please check your inbox.",
-            "error": "Confirmation email could not be sent. Please try again."
         },
         "forgotPassword": {
             "title": "Reset Password",
@@ -158,29 +152,21 @@
                 "generic": "Registration failed. Please try again.",
                 "emailTaken": "An account with this email address already exists.",
                 "mailDeliveryFailed": "Your account was created, but the confirmation email could not be sent."
-            },
-            "success": {
-                "title": "Check your inbox",
-                "message": "We've sent you an email with a confirmation link. Please click the link to activate your account.",
-                "loginLink": "Go to login"
             }
         },
         "confirmEmail": {
             "pending": {
-                "title": "Confirm your email",
-                "message": "Confirm your email address to activate your account.",
-                "button": "Confirm email address"
+                "title": "Check your inbox",
+                "message": "We sent a confirmation link to {email}. Open it while signed in to activate your account. Until then you cannot order with your account.",
+                "resend": "Resend confirmation email",
+                "logout": "Sign out"
             },
+            "resent": "We sent you a new confirmation email.",
+            "invalidLink": "This link is invalid or has expired. Request a new one.",
             "success": {
                 "title": "Email confirmed!",
-                "message": "Your account has been activated. You can now sign in.",
-                "loginLink": "Sign in now"
-            },
-            "error": {
-                "title": "Confirmation failed",
-                "message": "Your email address could not be confirmed. Please try again later.",
-                "invalidLink": "This link is invalid or has expired — sign in to request a new confirmation email.",
-                "loginLink": "Go to login"
+                "message": "Your account is activated.",
+                "shopLink": "Continue shopping"
             }
         },
         "confirmChangeEmail": {
