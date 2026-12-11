@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Form, Link } from '@inertiajs/vue3';
+import { useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AuthCard from '@/components/auth/AuthCard.vue';
 import AuthHeader from '@/components/auth/AuthHeader.vue';
@@ -20,6 +21,13 @@ const props = defineProps<{
 const loginUrl = withRedirect('/login', props.redirect);
 
 const { t } = useI18n();
+const form = useTemplateRef<{ setError(field: string, message: string): void }>('form');
+
+/** A throttled or failed request stays on the form as its message; Inertia would show the error page instead. */
+function failed() {
+    form.value?.setError('email', 'auth.register.errors.generic');
+    return false;
+}
 </script>
 
 <template>
@@ -27,9 +35,11 @@ const { t } = useI18n();
         <AuthHeader :title="t('auth.register.title')" :subtitle="t('auth.register.subtitle')" />
 
         <Form
+            ref="form"
             v-slot="{ errors, processing }"
             action="/register"
             method="post"
+            :on-http-exception="failed"
             :reset-on-error="['password', 'password_confirmation']"
             class="space-y-6"
         >

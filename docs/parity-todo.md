@@ -24,7 +24,7 @@ Größen: S = Stunden, M = etwa ein Tag.
 |:-:|---|---|---|---|
 | ✅ | 1 | Vor dem Umschalten | 1, 2, 3, 4, 5 | — |
 | ✅ | 2 | Betrieb | 6, 7, 8, 9, 10, 11 | — |
-| ⬜ | 3 | Konto und Zugriff | 12, 13, 14, 15 | — |
+| ✅ | 3 | Konto und Zugriff | 12, 13, 14, 15 | — |
 | ⬜ | 4 | Bestellung, Mail, Produktion | 18, 19, 20, 21, 22 | 22: Joe zählt vorher (E5) |
 | ⬜ | 5 | Bilder, MCP, Eingaben | 23, 24, 25, 26 | — |
 | ⬜ | 6 | UI-Kleinkram | 27, 28, 29, 30 | — |
@@ -126,26 +126,30 @@ Paket 1 muss vor dem Umschalten fertig sein. Die übrigen Pakete ändern Randfä
 
 ## Paket 3 · Konto und Zugriff
 
-- [ ] **12 · 429 in den Konto-Formularen (S) — Erst nachweisen**
+- [x] **12 · 429 in den Konto-Formularen (S) — Erst nachweisen**
   - **Problem:** Login, Registrierung, „Passwort vergessen", erneutes Senden der Bestätigung und die Magic-Coin-Anfrage sind gedrosselt (`src/routes/web.rs:86,90,94,111,128`). Nur das Coupon-Formular fängt die Antwort ab (alt 52). Die anderen zeigen vermutlich die englische Fehlerseite statt einer Meldung im Formular.
   - **Soll:** wie im Coupon-Formular mit `onHttpException` abfangen.
   - **Fertig wenn:** Im Browser nachgewiesen; es gibt kein Frontend-Test-Setup.
+  - **Erledigt:** Bestätigt per Test `a_throttled_account_form_answers_with_the_error_page`: Login, Registrierung und „Passwort vergessen“ bekommen gedrosselt die Inertia-Fehlerseite mit 429. Die drei Formulare und das erneute Senden der Bestätigung fangen sie jetzt mit `onHttpException` ab (Login: `lockedOut` bei 429, sonst `generic`). Die Magic-Coin-Anfrage zeigte 429 schon an (`MagicCoinsExhaustedDialog.vue`). Ein Browser stand nicht bereit; **Joe:** einmal durchklicken.
 
-- [ ] **13 · Weiterleitungen nach Login und bei falscher Rolle (S)**
+- [x] **13 · Weiterleitungen nach Login und bei falscher Rolle (S)**
   - Ein Admin landet nach dem Login auf `/admin/countries` (`src/http/handlers/session.rs:83-93`). Quelle: `/`, nur reine Lieferanten auf ihre Jobs (`Q:frontend/src/router/authRedirect.ts:14-22`).
   - Eine falsche Rolle auf einer Admin- oder Lieferantenseite bekommt die 403-Seite. Quelle: Umleitung auf `/` (`Q:frontend/src/router/guards.ts`).
   - **Fertig wenn:** Tests für beide Fälle.
+  - **Erledigt:** Nach dem Login geht nur ein Lieferant ohne Admin-Rolle auf seine Jobs, alle anderen auf `/`. `authenticate_admin`, `admin_session` und `supplier_pages` leiten einen GET-Seitenaufruf ohne Rolle auf `/` um; Formulare, JSON und Bearer-Anfragen bekommen weiter die 403 der Policy. Tests in `tests/session.rs`.
 
-- [ ] **14 · Reste der Kontobestätigung nach alt E12 (S)**
+- [x] **14 · Reste der Kontobestätigung nach alt E12 (S)**
   - `GET /verify-email/{id}/{hash}` trägt kein `no_referrer` (`src/routes/web.rs:113-114`), anders als die übrigen Token-Seiten aus alt 38.
   - **Erst nachweisen:** Ein Gast legt einen Artikel in den Warenkorb, registriert sich und bestätigt. Liegt der Artikel danach im Warenkorb des Kontos? Zwischen Registrierung und Bestätigung sieht er ihn nicht, weil `require_verified_customer` ihn fernhält.
   - **Fertig wenn:** Tests für beides.
+  - **Erledigt:** `no_referrer` ergänzt. Der Artikel bleibt im Gast-Warenkorb, das Konto startet leer; nach dem Abmelden ist er wieder da. Die Quelle verschiebt beim Login ebenso keinen Warenkorb (`Q:backend/src/modules/cart/repository.ts:14`), also kein Handlungsbedarf. Test `a_guest_cart_stays_with_the_guest_after_registering`.
 
-- [ ] **15 · Sitzung endet mit dem Browser (S)**
+- [x] **15 · Sitzung endet mit dem Browser (S)**
   - **Entschieden (E2):** wie die Quelle.
   - **Quelle:** Sitzungs-Cookie ohne `Max-Age`, die Sitzung gilt höchstens 24 h (`Q:backend/src/platform/auth/auth.ts:95-101`). **Ziel:** Das Cookie bleibt für `SESSION_LIFETIME` (1440 min) gültig, auch nach dem Schließen des Browsers.
   - **Soll:** `SESSION_EXPIRE_ON_CLOSE=true` in `.env.example` und im Env-Block von `docs/deployment.md`. **Joe:** die Variable auf Sliplane setzen.
   - **Fertig wenn:** Ein Test zeigt, dass das Sitzungs-Cookie nach dem Login kein Ablaufdatum trägt.
+  - **Erledigt:** In `.env.example` und `docs/deployment.md` (auch in der Cookie-Tabelle). Test `a_login_lasts_until_the_browser_closes`. **Joe:** `SESSION_EXPIRE_ON_CLOSE=true` auf Sliplane setzen.
 
 - [x] **16 · Rate-Limits und Login-Sperre — entfällt (E3)**
   - Die Zählweise des Frameworks bleibt. Die Einzelheiten stehen unter „Geprüft und belassen".

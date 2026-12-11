@@ -20,7 +20,7 @@ async fn only_administrators_manage_suppliers(app: Application) -> laravel::Resu
     app.get("/admin/suppliers")
         .acting_as(&customer)
         .await
-        .assert_forbidden();
+        .assert_redirect_to("/");
     app.post("/admin/suppliers")
         .acting_as(&customer)
         .json(acme())

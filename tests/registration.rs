@@ -1,7 +1,10 @@
 use app::mail::AccountConfirmation;
-use app::models::User;
+use app::models::{Mug, MugVariant, Price, User};
 use laravel::auth::MustVerifyEmail;
+use laravel::http::client::Attachment;
 use laravel::mail;
+use laravel::model::create;
+use laravel::storage;
 use laravel::testing::prelude::*;
 
 fn taylor() -> serde_json::Value {
@@ -45,7 +48,8 @@ async fn a_visitor_registers_signed_in_and_confirms_the_address(app: Application
     app.get(&link)
         .acting_as(&user)
         .await
-        .assert_redirect_to("/verify-email");
+        .assert_redirect_to("/verify-email")
+        .assert_header("referrer-policy", "no-referrer");
     assert!(taylor_in_database().await?.has_verified_email());
 
     app.get("/verify-email")
@@ -209,6 +213,61 @@ async fn an_unconfirmed_customer_shops_with_the_account_only_once_confirmed(app:
     app.get("/cart").await.assert_ok();
     app.get("/cart").acting_as(&confirmed).await.assert_ok();
     app.get("/").acting_as(&unconfirmed).await.assert_ok();
+
+    Ok(())
+}
+
+/// As in the TypeScript shop, signing in moves no cart: the guest's cart waits in the browser.
+#[laravel::test]
+async fn a_guest_cart_stays_with_the_guest_after_registering(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let _disk = storage::fake("local")?;
+    let price = create!(Price::factory() { sales_total_input_cents: 1990 }).await?;
+    let mug = create!(Mug::factory().complete() { active: true, price_id: price.id }).await?;
+    let variant = create!(MugVariant::factory() { mug: &mug }).await?;
+
+    let added = app
+        .post("/cart/items")
+        .attach("image", Attachment::fake_image("design.png", 10, 10))
+        .form([
+            ("article_type", "MUG".to_owned()),
+            ("article_id", mug.id.to_string()),
+            ("variant_id", variant.id.to_string()),
+            ("quantity", "1".to_owned()),
+        ])
+        .await;
+    let guest = added.cookie("voenix_guest").expect("the guest got a cookie");
+    let registered = app
+        .post("/register")
+        .cookie("voenix_guest", &guest)
+        .form(taylor())
+        .await;
+    let link = mail.queued::<AccountConfirmation>()[0].mailable().url.clone();
+    let confirmed = app
+        .get(&link)
+        .cookie("voenix_guest", &guest)
+        .with_cookies_from(&registered)
+        .await;
+    confirmed.assert_redirect_to("/verify-email");
+
+    app.get("/cart")
+        .cookie("voenix_guest", &guest)
+        .with_cookies_from(&confirmed)
+        .await
+        .assert_inertia()
+        .has_count("cart.items", 0);
+    let signed_out = app
+        .post("/logout")
+        .cookie("voenix_guest", &guest)
+        .with_cookies_from(&confirmed)
+        .await;
+    signed_out.assert_guest();
+    app.get("/cart")
+        .cookie("voenix_guest", &guest)
+        .with_cookies_from(&signed_out)
+        .await
+        .assert_inertia()
+        .has_count("cart.items", 1);
 
     Ok(())
 }

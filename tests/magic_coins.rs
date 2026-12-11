@@ -126,7 +126,7 @@ async fn only_administrators_review_magic_coins(app: Application) -> laravel::Re
     app.get("/admin/magic-coin-requests")
         .acting_as(&customer)
         .await
-        .assert_forbidden();
+        .assert_redirect_to("/");
     app.post(format!("/admin/magic-coin-requests/{}/approval", request.id))
         .acting_as(&customer)
         .json(json!({ "amount": 10 }))

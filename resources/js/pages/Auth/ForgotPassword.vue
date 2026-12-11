@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Form, Link } from '@inertiajs/vue3';
 import { MailCheck } from 'lucide-vue-next';
+import { useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AuthCard from '@/components/auth/AuthCard.vue';
 import AuthHeader from '@/components/auth/AuthHeader.vue';
@@ -18,6 +19,13 @@ defineProps<{
 }>();
 
 const { t } = useI18n();
+const form = useTemplateRef<{ setError(field: string, message: string): void }>('form');
+
+/** A throttled or failed request stays on the form as its message; Inertia would show the error page instead. */
+function failed() {
+    form.value?.setError('email', 'auth.forgotPassword.errors.generic');
+    return false;
+}
 </script>
 
 <template>
@@ -35,7 +43,14 @@ const { t } = useI18n();
         <template v-else>
             <AuthHeader :title="t('auth.forgotPassword.title')" :subtitle="t('auth.forgotPassword.subtitle')" />
 
-            <Form v-slot="{ errors, processing }" action="/forgot-password" method="post" class="space-y-6">
+            <Form
+                ref="form"
+                v-slot="{ errors, processing }"
+                action="/forgot-password"
+                method="post"
+                class="space-y-6"
+                :on-http-exception="failed"
+            >
                 <div class="flex flex-col gap-2">
                     <Label for="email">
                         {{ t('auth.forgotPassword.email') }}

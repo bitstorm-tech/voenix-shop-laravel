@@ -37,7 +37,7 @@ async fn only_an_admin_reads_orders_and_findings(app: Application) -> laravel::R
         format!("/admin/orders/{}", order.id),
         "/admin/operations".to_owned(),
     ] {
-        app.get(url).acting_as(&customer).await.assert_forbidden();
+        app.get(url).acting_as(&customer).await.assert_redirect_to("/");
     }
     app.post(format!("/admin/orders/{}/payment-recheck", order.id))
         .acting_as(&customer)

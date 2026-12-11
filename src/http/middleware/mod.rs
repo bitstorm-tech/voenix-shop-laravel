@@ -8,7 +8,7 @@ use laravel::prelude::*;
 
 use crate::config::services::Generator;
 use crate::http::guards::{self, AccessTokens};
-use crate::http::handlers::email_confirmations;
+use crate::http::handlers::{email_confirmations, home};
 use crate::models::User;
 
 pub use admin_dispatch::{AdminDispatch, ProvideAdminDispatch};
@@ -172,10 +172,45 @@ pub async fn prevent_request_forgery(request: Request, next: Next) -> laravel::R
 /// other by the session. The handlers' policies still require an admin either way.
 #[middleware]
 pub async fn authenticate_admin(request: Request, next: Next) -> laravel::Result<Response> {
-    match guards::presents_bearer(&request) {
-        true => Authenticate::via::<AccessTokens>().handle(request, next).await,
-        false => Authenticate.handle(request, next).await,
+    if guards::presents_bearer(&request) {
+        return Authenticate::via::<AccessTokens>().handle(request, next).await;
     }
+    if is_page_of_another_role(&request, |user| user.is_admin).await? {
+        return Ok(redirect!(home::show).into_response());
+    }
+
+    Authenticate.handle(request, next).await
+}
+
+/// The admin routes for a session only. One layer with the authentication, because a sync run in a
+/// test request already comes close to the stack's end.
+#[middleware]
+pub async fn admin_session(request: Request, next: Next) -> laravel::Result<Response> {
+    if is_page_of_another_role(&request, |user| user.is_admin).await? {
+        return Ok(redirect!(home::show).into_response());
+    }
+
+    Authenticate.handle(request, next).await
+}
+
+#[middleware]
+pub async fn supplier_pages(request: Request, next: Next) -> laravel::Result<Response> {
+    if is_page_of_another_role(&request, |user| user.supplier_id.is_some()).await? {
+        return Ok(redirect!(home::show).into_response());
+    }
+
+    Ok(next.run(request).await)
+}
+
+/// A signed-in visitor who opens a page of a role they lack goes back to the shop, as in the
+/// TypeScript shop; a form, a download or JSON still meets the handler's policy and its 403.
+async fn is_page_of_another_role(request: &Request, has_role: fn(&User) -> bool) -> laravel::Result<bool> {
+    if *request.method() != Method::GET || request.expects_json() {
+        return Ok(false);
+    }
+    let user: Option<User> = request.user().await?;
+
+    Ok(user.is_some_and(|user| !has_role(&user)))
 }
 
 /// The MCP transport's guard against DNS rebinding: a browser page of another origin may not talk

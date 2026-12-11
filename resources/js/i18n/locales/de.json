@@ -162,6 +162,7 @@
                 "logout": "Abmelden"
             },
             "resent": "Wir haben dir eine neue Bestätigungs-E-Mail gesendet.",
+            "resendFailed": "Der Link konnte gerade nicht gesendet werden. Bitte versuche es in einer Minute erneut.",
             "invalidLink": "Der Link ist abgelaufen oder ungültig. Fordere einen neuen an.",
             "success": {
                 "title": "E-Mail bestätigt!",

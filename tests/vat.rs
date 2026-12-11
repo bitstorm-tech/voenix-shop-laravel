@@ -17,7 +17,7 @@ async fn only_administrators_manage_vat(app: Application) -> laravel::Result<()>
         .assert_unauthorized();
     app.post("/admin/vat").json(reduced()).await.assert_unauthorized();
 
-    app.get("/admin/vat").acting_as(&customer).await.assert_forbidden();
+    app.get("/admin/vat").acting_as(&customer).await.assert_redirect_to("/");
     app.post("/admin/vat")
         .acting_as(&customer)
         .json(reduced())

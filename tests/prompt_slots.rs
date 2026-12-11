@@ -15,7 +15,7 @@ async fn only_administrators_manage_prompt_slots(app: Application) -> laravel::R
     app.get("/admin/prompt-slots")
         .acting_as(&customer)
         .await
-        .assert_forbidden();
+        .assert_redirect_to("/");
     app.post("/admin/prompt-slots")
         .acting_as(&customer)
         .json(json!({ "name": "Subject" }))

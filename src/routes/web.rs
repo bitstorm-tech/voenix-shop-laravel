@@ -21,7 +21,9 @@ use crate::http::handlers::{
     order_payments, orders, password_reset_links, passwords, print_images, privacy, production_job_documents,
     production_job_shipments, production_jobs, products, profile, registration, session, shipping, wizard,
 };
-use crate::http::middleware::{authenticate_admin, no_referrer, require_verified_customer, throttle_all_generations};
+use crate::http::middleware::{
+    admin_session, authenticate_admin, no_referrer, require_verified_customer, supplier_pages, throttle_all_generations,
+};
 
 /// A generation waits up to 2 × 120 s for fal.ai, and a SPOD call up to its destination's timeout.
 /// Past the framework's 30 s the client got a 503 while the work, and the coin, went on. Scanning
@@ -117,6 +119,7 @@ pub fn routes(route: &mut Router) {
             .middleware(Throttle::per_minute(6).bucket("verification-resend"));
         route
             .get("/verify-email/{id}/{hash}", email_confirmations::update)
+            .middleware(no_referrer)
             .middleware(Throttle::per_minute(6).bucket("verification-verify"));
     });
 
@@ -139,7 +142,9 @@ pub fn routes(route: &mut Router) {
         .middleware(Authenticate)
         .middleware(CacheHeaders::new().no_store())
         .group(|route| {
-            route.get("/supplier/production-jobs", production_jobs::index);
+            route
+                .get("/supplier/production-jobs", production_jobs::index)
+                .middleware(supplier_pages);
             route.get(
                 "/production-jobs/{production_job}/document",
                 production_job_documents::show,
@@ -153,7 +158,7 @@ pub fn routes(route: &mut Router) {
     route.redirect("/admin", "/admin/orders");
     route.redirect("/supplier", "/supplier/production-jobs");
 
-    route.prefix("/admin").middleware(Authenticate).group(|route| {
+    route.prefix("/admin").middleware(admin_session).group(|route| {
         // Orders, production, logins and credentials: a session only...
         route.post("/suppliers/{supplier}/logins", supplier_logins::store);
         route.delete("/supplier-logins/{user}", supplier_logins::destroy);

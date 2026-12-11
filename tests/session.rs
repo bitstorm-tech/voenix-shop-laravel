@@ -17,13 +17,11 @@ async fn guests_are_sent_to_the_login_page(app: Application) {
 }
 
 #[laravel::test]
-async fn an_administrator_logs_in_to_the_admin_and_out_again(app: Application) -> laravel::Result<()> {
+async fn an_administrator_logs_in_to_the_shop_and_out_again(app: Application) -> laravel::Result<()> {
     let admin = User::factory().admin().create().await?;
 
     let response = app.post("/login").form(credentials(&admin, "password")).await;
-    response
-        .assert_redirect_to("/admin/countries")
-        .assert_authenticated_as(&admin);
+    response.assert_redirect_to("/").assert_authenticated_as(&admin);
 
     app.get("/login")
         .with_cookies_from(&response)
@@ -35,6 +33,75 @@ async fn an_administrator_logs_in_to_the_admin_and_out_again(app: Application) -
         .await
         .assert_redirect_to("/login")
         .assert_guest();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_a_pure_supplier_login_lands_on_its_jobs(app: Application) -> laravel::Result<()> {
+    let supplier = Supplier::factory().create().await?;
+    let supplier_login = User::factory().supplier_login(supplier.id).create().await?;
+    let admin_supplier = create!(User::factory().admin() { supplier_id: supplier.id }).await?;
+
+    app.post("/login")
+        .form(credentials(&supplier_login, "password"))
+        .await
+        .assert_redirect_to("/supplier/production-jobs");
+    app.post("/login")
+        .form(credentials(&admin_supplier, "password"))
+        .await
+        .assert_redirect_to("/");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_page_of_another_role_sends_back_to_the_shop(app: Application) -> laravel::Result<()> {
+    let customer = User::factory().create().await?;
+    let admin = User::factory().admin().create().await?;
+
+    for path in ["/admin/countries", "/admin/orders", "/supplier/production-jobs"] {
+        app.get(path).acting_as(&customer).await.assert_redirect_to("/");
+    }
+    app.get("/supplier/production-jobs")
+        .acting_as(&admin)
+        .await
+        .assert_redirect_to("/");
+    app.get("/admin/countries")
+        .acting_as(&customer)
+        .header("accept", "application/json")
+        .await
+        .assert_forbidden();
+    app.delete("/admin/countries/1")
+        .acting_as(&customer)
+        .await
+        .assert_forbidden();
+
+    Ok(())
+}
+
+fn app_with_browser_sessions() -> Application {
+    app::testing::configure()
+        .with_env("SESSION_EXPIRE_ON_CLOSE", "true")
+        .create()
+}
+
+#[laravel::test(app = app_with_browser_sessions)]
+async fn a_login_lasts_until_the_browser_closes(app: Application) -> laravel::Result<()> {
+    let customer = User::factory().create().await?;
+
+    let response = app.post("/login").form(credentials(&customer, "password")).await;
+
+    let session_cookie = response
+        .headers()
+        .get_all("set-cookie")
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .find(|cookie| cookie.contains("_session="))
+        .expect("the login sets the session cookie")
+        .to_lowercase();
+    assert!(!session_cookie.contains("max-age") && !session_cookie.contains("expires"));
+    assert!(include_str!("../.env.example").contains("SESSION_EXPIRE_ON_CLOSE=true"));
 
     Ok(())
 }
@@ -272,4 +339,24 @@ async fn a_mangled_old_hash_never_matches(app: Application) -> laravel::Result<(
     }
 
     Ok(())
+}
+
+// The forms catch this error page with `onHttpException`, or it would replace the form...
+#[laravel::test]
+async fn a_throttled_account_form_answers_with_the_error_page(app: Application) {
+    for (path, allowed) in [("/login", 20), ("/register", 5), ("/forgot-password", 5)] {
+        for _ in 0..allowed {
+            app.post(path)
+                .form(json!({ "email": "nobody" }))
+                .await
+                .assert_invalid(&["email"]);
+        }
+
+        app.post(path)
+            .form(json!({ "email": "nobody" }))
+            .await
+            .assert_status(429)
+            .assert_inertia()
+            .component("Error");
+    }
 }

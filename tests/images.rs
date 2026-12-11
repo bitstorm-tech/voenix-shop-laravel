@@ -231,7 +231,7 @@ async fn print_images_are_shown_to_their_owner_and_admins_only(app: Application)
     app.get(format!("/admin/print-images/400/{}", image.filename))
         .acting_as(&owner)
         .await
-        .assert_forbidden();
+        .assert_redirect_to("/");
     app.get(format!("/admin/print-images/400/{}", image.filename))
         .acting_as(&admin)
         .await

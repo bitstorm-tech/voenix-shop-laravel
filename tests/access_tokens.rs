@@ -95,7 +95,7 @@ async fn only_administrators_manage_tokens(app: Application) -> laravel::Result<
     app.get("/admin/access-tokens")
         .acting_as(&customer)
         .await
-        .assert_forbidden();
+        .assert_redirect_to("/");
     app.post("/admin/access-tokens")
         .acting_as(&customer)
         .json(json!({ "name": NAME }))

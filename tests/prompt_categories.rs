@@ -39,7 +39,7 @@ async fn only_administrators_manage_prompt_categories(app: Application) -> larav
     app.get("/admin/prompt-categories")
         .acting_as(&customer)
         .await
-        .assert_forbidden();
+        .assert_redirect_to("/");
     app.post("/admin/prompt-categories")
         .acting_as(&customer)
         .json(json!({ "name": "Animals", "active": true }))

@@ -29,7 +29,7 @@ async fn only_administrators_manage_promotions(app: Application) -> laravel::Res
     app.get("/admin/promotions")
         .acting_as(&customer)
         .await
-        .assert_forbidden();
+        .assert_redirect_to("/");
     app.post("/admin/promotions")
         .acting_as(&customer)
         .json(summer())

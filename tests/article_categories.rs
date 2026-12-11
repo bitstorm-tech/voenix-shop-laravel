@@ -62,7 +62,7 @@ async fn only_administrators_manage_article_categories(app: Application) -> lara
     app.get("/admin/article-categories")
         .acting_as(&customer)
         .await
-        .assert_forbidden();
+        .assert_redirect_to("/");
     app.post("/admin/article-categories")
         .acting_as(&customer)
         .json(json!({ "name": "Mugs", "active": true }))

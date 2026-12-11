@@ -92,15 +92,18 @@ async fn only_administrators_manage_mugs(app: Application) -> laravel::Result<()
         .header("accept", "application/json")
         .await
         .assert_unauthorized();
-    app.get("/admin/mugs").acting_as(&customer).await.assert_forbidden();
+    app.get("/admin/mugs")
+        .acting_as(&customer)
+        .await
+        .assert_redirect_to("/");
     app.get("/admin/mugs/create")
         .acting_as(&customer)
         .await
-        .assert_forbidden();
+        .assert_redirect_to("/");
     app.get(format!("/admin/mugs/{}/edit", existing.id))
         .acting_as(&customer)
         .await
-        .assert_forbidden();
+        .assert_redirect_to("/");
     app.post("/admin/mugs")
         .acting_as(&customer)
         .json(mug(&category, &vat))

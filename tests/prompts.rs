@@ -65,15 +65,18 @@ async fn only_administrators_manage_prompts(app: Application) -> laravel::Result
         .header("accept", "application/json")
         .await
         .assert_unauthorized();
-    app.get("/admin/prompts").acting_as(&customer).await.assert_forbidden();
+    app.get("/admin/prompts")
+        .acting_as(&customer)
+        .await
+        .assert_redirect_to("/");
     app.get("/admin/prompts/create")
         .acting_as(&customer)
         .await
-        .assert_forbidden();
+        .assert_redirect_to("/");
     app.get(format!("/admin/prompts/{}/edit", existing.id))
         .acting_as(&customer)
         .await
-        .assert_forbidden();
+        .assert_redirect_to("/");
     app.post("/admin/prompts")
         .acting_as(&customer)
         .json(prompt(&category, &vat))

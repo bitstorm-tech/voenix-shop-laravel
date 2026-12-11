@@ -7,7 +7,6 @@ use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
 use laravel::validation::{Field, RuleError, ValidationRule, invalid};
 
-use crate::http::handlers::admin::countries;
 use crate::http::handlers::production_jobs;
 use crate::http::handlers::{email_confirmations, home};
 use crate::models::User;
@@ -84,9 +83,7 @@ pub async fn store(auth: Auth<User>, Valid(credentials): Valid<Credentials>) -> 
         Redirect::intended(email_confirmations::show, ())
     } else if let Some(path) = credentials.redirect {
         Redirect::to(path)
-    } else if user.is_admin {
-        Redirect::intended(countries::index, ())
-    } else if user.supplier_id.is_some() {
+    } else if user.supplier_id.is_some() && !user.is_admin {
         Redirect::intended(production_jobs::index, ())
     } else {
         Redirect::intended(home::show, ())

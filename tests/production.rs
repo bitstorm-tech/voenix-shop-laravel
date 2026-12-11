@@ -577,7 +577,7 @@ async fn an_admin_renders_each_suppliers_pdf_from_the_order_as_it_is_now(app: Ap
     app.get(&url)
         .acting_as(&User::factory().create().await?)
         .await
-        .assert_forbidden();
+        .assert_redirect_to("/");
 
     let line = OrderItem::query()
         .filter(OrderItem::order_id.eq(order.id))

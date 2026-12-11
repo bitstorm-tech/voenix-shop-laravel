@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Form, Link } from '@inertiajs/vue3';
 import { Check, MailCheck } from 'lucide-vue-next';
+import { shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import AuthCard from '@/components/auth/AuthCard.vue';
 import AuthStatus from '@/components/auth/AuthStatus.vue';
@@ -17,6 +18,13 @@ defineProps<{
 }>();
 
 const { t } = useI18n();
+const resendFailed = shallowRef(false);
+
+/** A throttled or failed resend stays on the page as a message; Inertia would show the error page instead. */
+function failed() {
+    resendFailed.value = true;
+    return false;
+}
 </script>
 
 <template>
@@ -47,8 +55,18 @@ const { t } = useI18n();
             <Alert v-else-if="status === 'auth.confirmEmail.invalidLink'" variant="destructive" class="mt-6">
                 {{ t('auth.confirmEmail.invalidLink') }}
             </Alert>
+            <Alert v-if="resendFailed" variant="destructive" class="mt-6">
+                {{ t('auth.confirmEmail.resendFailed') }}
+            </Alert>
 
-            <Form v-slot="{ processing }" action="/verify-email" method="post" class="mt-6">
+            <Form
+                v-slot="{ processing }"
+                action="/verify-email"
+                method="post"
+                class="mt-6"
+                :on-start="() => (resendFailed = false)"
+                :on-http-exception="failed"
+            >
                 <Button type="submit" size="lg" class="w-full" :disabled="processing">
                     {{ t('auth.confirmEmail.pending.resend') }}
                 </Button>

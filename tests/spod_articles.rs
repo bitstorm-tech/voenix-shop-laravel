@@ -51,11 +51,11 @@ async fn only_administrators_manage_spod_articles(app: Application) -> laravel::
     app.get("/admin/spod-articles")
         .acting_as(&customer)
         .await
-        .assert_forbidden();
+        .assert_redirect_to("/");
     app.get(format!("/admin/spod-articles/{}/edit", article.id))
         .acting_as(&customer)
         .await
-        .assert_forbidden();
+        .assert_redirect_to("/");
     app.put(format!("/admin/spod-articles/{}", article.id))
         .acting_as(&customer)
         .json(json!({ "active": false }))

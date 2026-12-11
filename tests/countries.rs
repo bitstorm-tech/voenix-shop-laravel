@@ -97,7 +97,7 @@ async fn only_administrators_manage_countries(app: Application) -> laravel::Resu
     app.get("/admin/countries")
         .acting_as(&customer)
         .await
-        .assert_forbidden();
+        .assert_redirect_to("/");
     app.post("/admin/countries")
         .acting_as(&customer)
         .json(denmark())

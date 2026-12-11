@@ -162,6 +162,7 @@
                 "logout": "Sign out"
             },
             "resent": "We sent you a new confirmation email.",
+            "resendFailed": "The link could not be sent just now. Please try again in a minute.",
             "invalidLink": "This link is invalid or has expired. Request a new one.",
             "success": {
                 "title": "Email confirmed!",

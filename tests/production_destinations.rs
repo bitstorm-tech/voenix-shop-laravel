@@ -58,7 +58,7 @@ async fn only_administrators_manage_production_destinations(app: Application) ->
     app.get("/admin/production-destinations")
         .acting_as(&customer)
         .await
-        .assert_forbidden();
+        .assert_redirect_to("/");
     app.post("/admin/production-destinations")
         .acting_as(&customer)
         .json(sftp(&supplier))

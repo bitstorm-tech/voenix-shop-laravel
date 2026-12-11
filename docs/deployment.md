@@ -233,6 +233,7 @@ DATABASE_URL=postgres://...
 
 SESSION_DRIVER=database
 SESSION_LIFETIME=1440
+SESSION_EXPIRE_ON_CLOSE=true
 CACHE_STORE=database
 QUEUE_CONNECTION=database
 FILESYSTEM_DISK=local
@@ -447,7 +448,7 @@ Die neue App setzt andere Cookies als die alte (`voenix.auth`, `XSRF-TOKEN`, `vo
 
 | Cookie | Zweck | Wer bekommt ihn | Laufzeit |
 | --- | --- | --- | --- |
-| `voenix_shop_session` | Sitzung: Anmeldung, Formularfehler, Hinweise. Enthält nur die Sitzungs-ID; die Daten liegen in der Datenbank. `HttpOnly`, `SameSite=Lax`, über HTTPS `Secure`. | jeder Besucher einer Seite | `SESSION_LIFETIME`, also 24 h seit dem letzten Aufruf |
+| `voenix_shop_session` | Sitzung: Anmeldung, Formularfehler, Hinweise. Enthält nur die Sitzungs-ID; die Daten liegen in der Datenbank. `HttpOnly`, `SameSite=Lax`, über HTTPS `Secure`. | jeder Besucher einer Seite | bis der Browser schließt (`SESSION_EXPIRE_ON_CLOSE`), höchstens `SESSION_LIFETIME`, also 24 h seit dem letzten Aufruf |
 | `XSRF-TOKEN` | Schutz vor gefälschten Anfragen (CSRF). Der Browser-Code liest ihn und schickt ihn bei jeder Änderung mit, deshalb ohne `HttpOnly`. | jeder Besucher einer Seite | wie die Sitzung |
 | `voenix_guest` | Ordnet Gästen ohne Konto Warenkorb, Magic Coins und Bestellungen zu. Verschlüsselt. | Gäste, erst beim ersten Bild oder Warenkorb-Eintrag | 30 Tage |
 
