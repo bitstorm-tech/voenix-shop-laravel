@@ -1,7 +1,7 @@
 use laravel::auth::Auth;
 use laravel::db::Json as DbJson;
 use laravel::head::{self, Head};
-use laravel::inertia::{self, props};
+use laravel::inertia::{self, Inertia, props};
 use laravel::model::update;
 use laravel::prelude::*;
 use laravel::validation::ValidRequest;
@@ -13,6 +13,7 @@ use crate::models::{Country, PostalAddress, User};
 use crate::support::cart;
 use crate::support::checkout::{self, CheckoutAddress, CheckoutInput, Outcome};
 use crate::support::guest::GuestToken;
+use crate::support::logging::error_details;
 
 /// The checkout form for the visitor's cart; a signed-in customer finds it filled from the profile.
 pub async fn create(auth: Auth<User>, request: Request) -> laravel::Result<Response> {
@@ -45,18 +46,28 @@ pub async fn create(auth: Auth<User>, request: Request) -> laravel::Result<Respo
 /// Places the order and sends the customer to Mollie, or straight to the confirmation when there is
 /// nothing to pay. The addresses the customer chose to remember go to the profile once the order
 /// stands.
-pub async fn store(auth: Auth<User>, input: ValidRequest<CheckoutInput>) -> laravel::Result<Response> {
+pub async fn store(
+    auth: Auth<User>,
+    inertia: Inertia,
+    input: ValidRequest<CheckoutInput>,
+) -> laravel::Result<Response> {
     let (input, request) = input.into_parts();
     let user: Option<User> = request.user().await?;
     let owner = GuestToken::of(&request).cart_owner(auth.id().await?);
 
     let outcome = checkout::checkout(&owner, &input).await?;
-    if let Some(user) = user {
-        remember_addresses(user, &input).await?;
+    if let Some(user) = user
+        && let Err(error) = remember_addresses(user, &input).await
+    {
+        tracing::warn!(
+            error = error_details(&error),
+            "Order placed but checkout addresses could not be saved to the profile"
+        );
+        inertia.flash("remember_address_failed", true);
     }
 
     Ok(match outcome {
-        Outcome::Pay(url) => inertia::location(&url)?.into_response(),
+        Outcome::Pay(url) => inertia.location(&url).into_response(),
         Outcome::Settled(order_id) => order_confirmations::redirect_to(order_id).into_response(),
     })
 }

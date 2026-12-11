@@ -5,6 +5,7 @@ use app::models::{
     SpodVariant, User,
 };
 use app::testing::{outbox, outbox_html};
+use laravel::db;
 use laravel::http::Method;
 use laravel::http::client::{self, Attachment};
 use laravel::mail;
@@ -402,13 +403,8 @@ async fn the_last_coupon_unit_is_held_by_the_first_checkout(app: Application) ->
     Ok(())
 }
 
-#[laravel::test(app = app_with_mollie)]
-async fn a_customer_keeps_the_address_in_the_profile(app: Application) -> laravel::Result<()> {
-    let _disk = storage::fake("local")?;
-    let _mail = mail::fake();
-    germany().await?;
+async fn customer_with_cart(app: &Application, variant: &MugVariant) -> laravel::Result<User> {
     let customer = User::factory().create().await?;
-    let variant = mug_on_sale(1990).await?;
     app.post("/cart/items")
         .acting_as(&customer)
         .attach("image", Attachment::fake_image("design.png", 10, 10))
@@ -418,7 +414,137 @@ async fn a_customer_keeps_the_address_in_the_profile(app: Application) -> larave
             ("variant_id", variant.id.to_string()),
             ("quantity", "1".to_owned()),
         ])
+        .await
+        .assert_redirect();
+
+    Ok(customer)
+}
+
+fn refuse_profile_address_update() -> laravel::Result<()> {
+    db::default_connection()?.before_executing(|query| {
+        if query.sql.to_ascii_lowercase().starts_with("update \"users\"") && query.sql.contains("shipping_address") {
+            return Err(laravel::Error::msg("Profile update refused"));
+        }
+        Ok(())
+    });
+    Ok(())
+}
+
+#[laravel::test(app = app_with_mollie)]
+async fn a_failed_profile_update_keeps_the_mollie_payment(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("local")?;
+    let _mail = mail::fake();
+    germany().await?;
+    let customer = customer_with_cart(&app, &mug_on_sale(1990).await?).await?;
+    let http = client::fake()
+        .prevent_stray_requests()
+        .with("api.mollie.com/v2/payments", mollie_payment("tr_kept", "open", "24.80"))
+        .with(
+            "api.mollie.com/v2/payments/tr_kept",
+            mollie_payment("tr_kept", "paid", "24.80"),
+        );
+    refuse_profile_address_update()?;
+
+    let placed = app
+        .post("/checkout")
+        .acting_as(&customer)
+        .header("x-inertia", "true")
+        .json(json!({ "shipping_address": address("DE"), "remember_shipping_address": true }))
         .await;
+
+    http.assert_sent_count(1);
+    app.assert_database_count("orders", 1).await;
+    app.assert_database_count("payments", 1).await;
+    let order = only_order().await?;
+    assert_eq!(order.status, OrderStatus::Pending);
+    assert_eq!(Cart::find_or_fail(order.cart_id).await?.status, CartStatus::CheckedOut);
+    assert!(User::find_or_fail(customer.id).await?.shipping_address.is_none());
+    placed
+        .assert_status(409)
+        .assert_header("x-inertia-location", "https://www.mollie.com/checkout/tr_kept");
+
+    let confirmation = app
+        .get(format!("/order-confirmation?orderId={}", order.id))
+        .acting_as(&customer)
+        .with_cookies_from(&placed)
+        .await;
+    confirmation
+        .assert_inertia()
+        .component("Shop/OrderConfirmation")
+        .equals("order.order_id", order.id)
+        .flash("remember_address_failed", true);
+    assert_eq!(Order::find_or_fail(order.id).await?.status, OrderStatus::Paid);
+    assert_eq!(
+        http.sent()
+            .iter()
+            .filter(|request| request.method() == Method::POST)
+            .count(),
+        1
+    );
+    app.get("/orders")
+        .acting_as(&customer)
+        .with_cookies_from(&confirmation)
+        .await
+        .assert_inertia()
+        .missing_flash("remember_address_failed");
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_mollie)]
+async fn a_failed_profile_update_keeps_the_free_order_confirmation(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("local")?;
+    let _mail = mail::fake();
+    let http = client::fake().prevent_stray_requests();
+    germany().await?;
+    let customer = customer_with_cart(&app, &mug_on_sale(1990).await?).await?;
+    create!(Promotion::factory() {
+        coupon_code: "GRATIS",
+        discount_type: DiscountType::Percentage,
+        discount_value: Decimal::from(100),
+    })
+    .await?;
+    app.post("/cart/promotion")
+        .acting_as(&customer)
+        .form([("promotion_code", "GRATIS")])
+        .await
+        .assert_redirect();
+    refuse_profile_address_update()?;
+
+    let placed = app
+        .post("/checkout")
+        .acting_as(&customer)
+        .header("x-inertia", "true")
+        .json(json!({ "shipping_address": address("DE"), "remember_shipping_address": true }))
+        .await;
+
+    app.assert_database_count("orders", 1).await;
+    app.assert_database_count("payments", 0).await;
+    let order = only_order().await?;
+    assert_eq!((order.status, order.total_cents), (OrderStatus::Paid, 0));
+    assert_eq!(Cart::find_or_fail(order.cart_id).await?.status, CartStatus::CheckedOut);
+    assert!(User::find_or_fail(customer.id).await?.shipping_address.is_none());
+    let url = format!("/order-confirmation?orderId={}", order.id);
+    placed.assert_redirect_to(&url);
+    app.get(&url)
+        .acting_as(&customer)
+        .with_cookies_from(&placed)
+        .await
+        .assert_inertia()
+        .component("Shop/OrderConfirmation")
+        .equals("order.order_id", order.id)
+        .flash("remember_address_failed", true);
+    http.assert_nothing_sent();
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_mollie)]
+async fn a_customer_keeps_the_address_in_the_profile(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("local")?;
+    let _mail = mail::fake();
+    germany().await?;
+    let customer = customer_with_cart(&app, &mug_on_sale(1990).await?).await?;
     let _http = client::fake()
         .prevent_stray_requests()
         .with("api.mollie.com/v2/payments", mollie_payment("tr_kept", "open", "24.80"));
@@ -442,6 +568,62 @@ async fn a_customer_keeps_the_address_in_the_profile(app: Application) -> larave
     assert!(customer.billing_address.is_some());
     assert!(customer.has_separate_billing_address);
     assert_eq!(OrderItem::query().count().await?, 1);
+
+    Ok(())
+}
+
+#[laravel::test(app = app_with_mollie)]
+async fn only_selected_addresses_replace_the_customers_saved_addresses(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("local")?;
+    let _mail = mail::fake();
+    germany().await?;
+    let variant = mug_on_sale(1990).await?;
+    let mut billing = address("DE");
+    billing["city"] = json!("Hamburg");
+
+    for (shipping_checked, billing_checked, expected_shipping, expected_billing) in [
+        (false, false, "Berlin", "Bonn"),
+        (true, false, "München", "Bonn"),
+        (false, true, "Berlin", "Hamburg"),
+    ] {
+        let customer = customer_with_cart(&app, &variant).await?;
+        app.put("/profile")
+            .acting_as(&customer)
+            .json(json!({
+                "shipping_address": { "city": "Berlin" },
+                "has_separate_billing_address": true,
+                "billing_address": { "city": "Bonn" },
+            }))
+            .await
+            .assert_redirect();
+        let customer = User::find_or_fail(customer.id).await?;
+        let payment_id = format!("tr_{}", customer.id);
+        let _http = client::fake().prevent_stray_requests().with(
+            "api.mollie.com/v2/payments",
+            mollie_payment(&payment_id, "open", "24.80"),
+        );
+
+        let placed = app
+            .post("/checkout")
+            .acting_as(&customer)
+            .json(json!({
+                "shipping_address": address("DE"),
+                "billing_address": billing,
+                "remember_shipping_address": shipping_checked,
+                "remember_billing_address": billing_checked,
+            }))
+            .await;
+        placed.assert_redirect_to(format!("https://www.mollie.com/checkout/{payment_id}"));
+        app.get("/profile")
+            .acting_as(&User::find_or_fail(customer.id).await?)
+            .with_cookies_from(&placed)
+            .await
+            .assert_inertia()
+            .equals("profile.shipping_address.city", expected_shipping)
+            .equals("profile.billing_address.city", expected_billing)
+            .equals("profile.has_separate_billing_address", true)
+            .missing_flash("remember_address_failed");
+    }
 
     Ok(())
 }

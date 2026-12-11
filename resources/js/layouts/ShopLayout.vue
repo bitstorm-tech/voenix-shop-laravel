@@ -4,6 +4,7 @@ import { computed, watchEffect } from 'vue';
 import { useI18n } from 'vue-i18n';
 import ShopFooter from '@/components/shop/Footer.vue';
 import ShopHeader from '@/components/shop/Header.vue';
+import { Alert } from '@/components/ui/alert';
 import { Toaster } from '@/components/ui/toast';
 import { useLocaleSync } from '@/stores/shared/locale';
 
@@ -68,6 +69,9 @@ watchEffect(() => {
         <ShopHeader />
 
         <main :class="mainClass">
+            <Alert v-if="page.flash.remember_address_failed === true" variant="warning" class="mb-4">
+                {{ t('checkout.errors.rememberAddressFailed') }}
+            </Alert>
             <slot />
         </main>
 
