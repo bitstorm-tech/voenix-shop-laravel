@@ -178,6 +178,29 @@ async fn a_new_category_goes_last(app: Application) -> laravel::Result<()> {
 }
 
 #[laravel::test]
+async fn an_omitted_active_flag_makes_categories_active(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+
+    app.post("/admin/article-categories")
+        .acting_as(&admin)
+        .json(json!({ "name": "Mugs" }))
+        .await
+        .assert_redirect();
+    let category = ArticleCategory::query().first().await?.unwrap();
+    assert!(category.active);
+
+    app.post("/admin/article-subcategories")
+        .acting_as(&admin)
+        .json(json!({ "article_category_id": category.id, "name": "Espresso" }))
+        .await
+        .assert_redirect();
+    app.assert_database_has("article_subcategories", json!({ "name": "Espresso", "active": true }))
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn an_administrator_edits_a_category(app: Application) -> laravel::Result<()> {
     let admin = User::factory().admin().create().await?;
     let [_, shirts] = <[_; 2]>::try_from(categories(&["Mugs", "Shirts"]).await?).unwrap();

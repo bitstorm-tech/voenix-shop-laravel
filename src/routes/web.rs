@@ -1,6 +1,6 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated, RequireVerifiedEmail};
 use laravel::http::File;
-use laravel::http::middleware::{CacheHeaders, Throttle, Timeout};
+use laravel::http::middleware::{CacheHeaders, LimitUploads, Throttle, Timeout};
 use laravel::prelude::*;
 use laravel::routing::{Action, resource};
 
@@ -32,6 +32,11 @@ pub(crate) fn slow() -> Timeout {
     Timeout::after(255.seconds())
 }
 
+/// The source's limit: an image over 10 MiB but within it is a field error, not a `413`.
+fn image_upload() -> LimitUploads {
+    LimitUploads::bytes(30_000_000)
+}
+
 pub fn routes(route: &mut Router) {
     route.get("/", home::show);
     route.get("/products", products::index);
@@ -54,7 +59,7 @@ pub fn routes(route: &mut Router) {
 
     route.middleware(require_verified_customer).group(|route| {
         route.delete("/cart", carts::destroy);
-        route.post("/cart/items", cart_items::store);
+        route.post("/cart/items", cart_items::store).middleware(image_upload());
         route.patch("/cart/items/{cart_item}", cart_items::update);
         route.delete("/cart/items/{cart_item}", cart_items::destroy);
         route
@@ -82,6 +87,7 @@ pub fn routes(route: &mut Router) {
 
         route
             .post("/generated-images", generated_images::store)
+            .middleware(image_upload())
             .middleware(Throttle::per_hour(20).bucket("generated-images"))
             .middleware(throttle_all_generations)
             .middleware(slow());
@@ -204,6 +210,7 @@ pub fn routes(route: &mut Router) {
         });
         route
             .post("/background-removals", background_removals::store)
+            .middleware(image_upload())
             .middleware(slow());
         // An order names a customer, an address and their payments; no cache may keep it.
         route.middleware(CacheHeaders::new().no_store()).group(|route| {
@@ -244,7 +251,9 @@ pub fn routes(route: &mut Router) {
         resource!(prompt_slot_variants);
         resource!(prompts);
         route.put("/prompts/{prompt}/position", prompt_positions::update);
-        route.post("/prompt-example-images", prompt_example_images::store);
+        route
+            .post("/prompt-example-images", prompt_example_images::store)
+            .middleware(image_upload());
         resource!(article_categories);
         route.put(
             "/article-categories/{article_category}/position",
@@ -255,13 +264,17 @@ pub fn routes(route: &mut Router) {
             "/article-subcategories/{article_subcategory}/position",
             article_subcategory_positions::update,
         );
-        route.post(
-            "/article-subcategory-example-images",
-            article_subcategory_example_images::store,
-        );
+        route
+            .post(
+                "/article-subcategory-example-images",
+                article_subcategory_example_images::store,
+            )
+            .middleware(image_upload());
         resource!(mugs);
         route.put("/mugs/{mug}/position", mug_positions::update);
-        route.post("/mug-variant-example-images", mug_variant_example_images::store);
+        route
+            .post("/mug-variant-example-images", mug_variant_example_images::store)
+            .middleware(image_upload());
         resource!(spod_articles);
         route.put("/spod-articles/{spod_article}/position", spod_article_positions::update);
         // Findings and orphaned images can name orders and print images.

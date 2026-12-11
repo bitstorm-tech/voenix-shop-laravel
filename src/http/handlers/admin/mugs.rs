@@ -24,6 +24,7 @@ pub struct MugInput {
     pub description_short: String,
     #[validate(required, max_length(5000), label = "long description")]
     pub description_long: String,
+    #[serde(default)]
     pub active: bool,
     #[validate(
         required_if_accepted(active).message("An active mug requires a category."),
@@ -65,6 +66,23 @@ pub struct MugInput {
     pub price: Option<PriceInput>,
 }
 
+impl MugInput {
+    /// The source defaults the flag inside its details object, so only beside another detail.
+    fn default_dishwasher_safe(&mut self) {
+        let has_details = self.height_mm.is_some()
+            || self.diameter_mm.is_some()
+            || self.print_template_width_mm.is_some()
+            || self.print_template_height_mm.is_some()
+            || self.filling_quantity.is_some()
+            || self.document_format_width_mm.is_some()
+            || self.document_format_height_mm.is_some()
+            || self.document_format_margin_bottom_mm.is_some();
+        if has_details {
+            self.dishwasher_safe.get_or_insert(false);
+        }
+    }
+}
+
 /// The variant list is the complete intended state: an id updates that variant, no id adds one,
 /// and a stored variant the list leaves out is deleted.
 #[laravel::input(fills = MugVariant)]
@@ -77,7 +95,9 @@ pub struct MugVariantInput {
     pub inside_color_code: String,
     #[validate(required, max_length(255), label = "outside color")]
     pub outside_color_code: String,
+    #[serde(default)]
     pub is_default: bool,
+    #[serde(default)]
     pub active: bool,
     #[validate(max_length(255), label = "example image")]
     pub example_image_filename: Option<String>,
@@ -161,7 +181,8 @@ pub async fn edit(user: Authenticated<User>, mut mug: Mug) -> laravel::Result<Pa
 }
 
 pub async fn store(input: ValidRequest<MugInput>) -> laravel::Result<Redirect> {
-    let (input, request) = input.into_parts();
+    let (mut input, request) = input.into_parts();
+    input.default_dishwasher_safe();
     ensure_complete(&input, None).await?;
     let price = prepare_price(&input).await?;
 
@@ -196,7 +217,8 @@ pub async fn store(input: ValidRequest<MugInput>) -> laravel::Result<Redirect> {
 
 /// Keeps the position and the id of the price row; a mug that has no price yet gets one.
 pub async fn update(mut mug: Mug, input: ValidRequest<MugInput>) -> laravel::Result<Redirect> {
-    let (input, request) = input.into_parts();
+    let (mut input, request) = input.into_parts();
+    input.default_dishwasher_safe();
     ensure_complete(&input, mug.price_id).await?;
     let price = prepare_price(&input).await?;
 

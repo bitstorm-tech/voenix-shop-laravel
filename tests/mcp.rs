@@ -124,6 +124,28 @@ async fn a_client_initializes_and_lists_three_tools(app: Application) -> laravel
     Ok(())
 }
 
+/// A 2026-07-28 client probes with `server/discover` and falls back to `initialize` on any JSON-RPC
+/// error; there it accepts the newest 2025 revision.
+#[laravel::test]
+async fn a_2026_client_falls_back_to_the_2025_handshake(app: Application) -> laravel::Result<()> {
+    let token = admin_token().await?;
+
+    rpc(&app, &token, "server/discover", json!({}))
+        .await
+        .assert_ok()
+        .assert_json(json!({ "error": { "code": -32601 } }));
+    rpc(
+        &app,
+        &token,
+        "initialize",
+        json!({ "protocolVersion": "2026-07-28", "capabilities": {} }),
+    )
+    .await
+    .assert_json(json!({ "result": { "protocolVersion": "2025-11-25" } }));
+
+    Ok(())
+}
+
 #[laravel::test]
 async fn the_endpoint_list_is_exactly_the_routes_a_token_opens(app: Application) -> laravel::Result<()> {
     let token = admin_token().await?;

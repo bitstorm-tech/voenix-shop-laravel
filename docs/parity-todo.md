@@ -26,7 +26,7 @@ Größen: S = Stunden, M = etwa ein Tag.
 | ✅ | 2 | Betrieb | 6, 7, 8, 9, 10, 11 | — |
 | ✅ | 3 | Konto und Zugriff | 12, 13, 14, 15 | — |
 | ✅ | 4 | Bestellung, Mail, Produktion | 18, 19, 20, 21, 22 | 22: Joe zählt vorher (E5) |
-| ⬜ | 5 | Bilder, MCP, Eingaben | 23, 24, 25, 26 | — |
+| ✅ | 5 | Bilder, MCP, Eingaben | 23, 24, 25, 26 | — |
 | ⬜ | 6 | UI-Kleinkram | 27, 28, 29, 30 | — |
 
 Ohne Paket: 31 wartet auf Merges in der Quelle.
@@ -209,21 +209,25 @@ Paket 1 muss vor dem Umschalten fertig sein. Die übrigen Pakete ändern Randfä
 
 ## Paket 5 · Bilder, MCP, Eingaben
 
-- [ ] **23 · Bildrouten (S)**
+- [x] **23 · Bildrouten (S)**
   - Eine unbekannte Breite liefert das 400-px-Bild (`src/support/images/mod.rs:88-94`, `tests/images.rs:150`). Quelle: HTTP 400 (`Q:backend/src/modules/image/service.ts:83`).
   - **Erst nachweisen:** Ein Original über 10 MiB lässt das Derivat scheitern (`get_with_limit`, `src/support/images/mod.rs:175`). Nach dem Probelauf des Imports die Dateien über 10 MiB zählen.
+  - **Erledigt:** Eine unbekannte Breite ist auf allen drei Bildrouten ein `400` (ohne Fehlertext; die Quelle schickt einen Feldfehler `size`). Das Derivat scheiterte nachweislich an einem Original über 10 MiB. Die Quelle begrenzt beim Verkleinern nur die Pixel (40 MP), nicht die Bytes; ein gespeichertes WebP kann größer sein als der 10-MiB-Upload, aus dem es entstand. Das Ziel liest Originale jetzt bis 64 MiB wie schon die Produktion (`print_image.rs`, `pdf.rs`); das Pixellimit bleibt. Zählen ist damit unnötig. Tests in `tests/images.rs`: `a_public_image_comes_in_the_requested_width`, `an_original_over_ten_mib_is_still_resized`. Wie bisher antwortet ein ungültiger Dateiname oder eine fremde Endung mit 404, die Quelle mit 400.
 
-- [ ] **24 · Weggelassene Wahrheitswerte in Admin-Eingaben (S)**
+- [x] **24 · Weggelassene Wahrheitswerte in Admin-Eingaben (S)**
   - **Problem:** Betrifft nur Token- und MCP-Clients; die Formulare senden alle Felder. Die Quelle belegt fehlende Wahrheitswerte vor, das Ziel lehnt die Anfrage ab: `src/http/handlers/admin/article_categories.rs:18`, `mugs.rs:27,54,80-81,296`, `spod_articles.rs:25`.
   - **Soll:** `#[serde(default)]` mit den Vorgabewerten der Quelle.
   - **Fertig wenn:** Je Handler ein Test ohne das Feld.
+  - **Erledigt:** Nachgewiesen: 422 „The active field is required". Vorgaben wie die Quelle: `active` bei Kategorien und Unterkategorien `true` (die Unterkategorie fehlte in der Liste), bei Tassen, Tassenvarianten und SPOD-Artikeln `false`, `is_default` der Variante `false`. `dishwasher_safe` belegt die Quelle nur innerhalb ihres Detail-Objekts vor; das Ziel setzt es deshalb auf `false`, sobald ein anderes Maß mitkommt, und meldet es sonst weiter als fehlend. Tests: `an_omitted_active_flag_makes_categories_active` (`tests/article_categories.rs`), `omitted_flags_take_the_defaults_of_the_source` (`tests/mugs.rs`), `an_omitted_active_flag_leaves_an_article_inactive` (`tests/spod_articles.rs`).
 
-- [ ] **25 · MCP-Protokollstände (S) — Erst nachweisen**
+- [x] **25 · MCP-Protokollstände (S) — Erst nachweisen**
   - `PROTOCOL_VERSIONS` endet bei `2025-11-25` (`src/support/mcp.rs:14`); das SDK der Quelle bedient auch `2026-07-28`. Mit dem eingesetzten Client prüfen, ob er sich verbindet. Nur handeln, wenn er abbricht.
+  - **Erledigt, kein Handlungsbedarf:** Geprüft am Client-SDK `@modelcontextprotocol/client` 2.4.0, das die Quelle einsetzt, nicht mit einem laufenden Client. Es verhandelt standardmäßig wie 2025 über `initialize` (`DEFAULT_VERSION_NEGOTIATION_MODE = "legacy"`). Im Modus `auto` fragt es zuerst `server/discover` und fällt bei jeder JSON-RPC-Fehlerantwort und jedem 4xx außer 401/403 auf `initialize` zurück; das Ziel antwortet `-32601`. Abbrechen würde nur ein Client, der fest auf `2026-07-28` steht (`pin`). Test `a_2026_client_falls_back_to_the_2025_handshake` in `tests/mcp.rs`.
 
-- [ ] **26 · Größenlimit für Uploads (S) — Erst nachweisen**
+- [x] **26 · Größenlimit für Uploads (S) — Erst nachweisen**
   - **Quelle:** nimmt 30 MB an und meldet größere Dateien als Feldfehler. **Ziel:** 16 MB Multipart-Limit des Frameworks; zwischen 16 und 30 MB kommt 413 statt eines Feldfehlers.
   - **Soll:** Limit auf den Upload-Routen anheben; den Weg in der Framework-Doku suchen.
+  - **Erledigt:** Nachgewiesen. Die sechs Upload-Routen bekommen `LimitUploads::bytes(30_000_000)`, die Zahl der Quelle (`src/routes/web.rs`, `image_upload`). Test `an_upload_up_to_thirty_megabytes_is_a_field_error` in `tests/images.rs` (29 MB → Feldfehler, über 30 MB → 413). **Nebenbefund:** Als globale Middleware in `src/app.rs` ließ dieselbe Zeile `a_sync_creates_the_listed_articles_with_their_measured_print_frame` (`tests/spod_catalog_sync.rs`) jedes Mal mit Stack-Overflow abbrechen. Der Test liegt also knapp an der Stackgrenze des Debug-Builds; eine weitere globale Schicht kippt ihn.
 
 ---
 

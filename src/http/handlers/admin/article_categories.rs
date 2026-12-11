@@ -15,7 +15,13 @@ pub struct ArticleCategoryInput {
     pub name: String,
     #[validate(max_length(1000))]
     pub description: Option<String>,
+    #[serde(default = "active_by_default")]
     pub active: bool,
+}
+
+/// A client that leaves the flag out gets a visible category, as in the source.
+pub(super) const fn active_by_default() -> bool {
+    true
 }
 
 pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {

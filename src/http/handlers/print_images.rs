@@ -17,5 +17,5 @@ pub async fn show(
         .await?
         .ok_or_else(|| laravel::abort(404))?;
 
-    images::response(Visibility::Private, images::width(&size), &image.path(), &request).await
+    images::response(Visibility::Private, images::width(&size)?, &image.path(), &request).await
 }

@@ -20,6 +20,7 @@ pub struct ArticleSubcategoryInput {
     pub description: Option<String>,
     #[validate(max_length(255), label = "example image")]
     pub example_image_filename: Option<String>,
+    #[serde(default = "super::article_categories::active_by_default")]
     pub active: bool,
 }
 

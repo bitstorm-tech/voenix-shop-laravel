@@ -206,6 +206,26 @@ async fn an_admin_activates_an_article_with_category_default_and_price(app: Appl
 }
 
 #[laravel::test]
+async fn an_omitted_active_flag_leaves_an_article_inactive(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    let (article, medium, _) = synced_article().await?;
+
+    app.put(format!("/admin/spod-articles/{}", article.id))
+        .acting_as(&admin)
+        .json(json!({
+            "article_category_id": null,
+            "article_subcategory_id": null,
+            "default_variant_id": medium.id,
+        }))
+        .await
+        .assert_redirect();
+
+    assert!(!SpodArticle::find_or_fail(article.id).await?.active);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn an_article_is_activated_only_when_it_can_be_sold(app: Application) -> laravel::Result<()> {
     let admin = User::factory().admin().create().await?;
     let vat = create!(Vat::factory() { percent: 19 }).await?;

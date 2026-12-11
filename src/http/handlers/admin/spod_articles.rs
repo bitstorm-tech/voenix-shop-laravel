@@ -22,6 +22,7 @@ use crate::support::spod::sync;
 #[laravel::input(fills = SpodArticle)]
 #[validate(authorize(SpodArticlePolicy::manage))]
 pub struct SpodArticleInput {
+    #[serde(default)]
     pub active: bool,
     #[validate(
         required_if_accepted(active).message("An active article requires a category."),

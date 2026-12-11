@@ -264,6 +264,45 @@ async fn a_new_mug_goes_last_with_its_details_variants_and_price(app: Applicatio
 }
 
 #[laravel::test]
+async fn omitted_flags_take_the_defaults_of_the_source(app: Application) -> laravel::Result<()> {
+    let admin = User::factory().admin().create().await?;
+    let vat = create!(Vat::factory() { percent: 19 }).await?;
+    let category = ArticleCategory::factory().create().await?;
+    let mut input = mug(&category, &vat);
+    let fields = input.as_object_mut().unwrap();
+    fields.remove("active");
+    fields.remove("dishwasher_safe");
+    let mut white = variant("White", true);
+    white.as_object_mut().unwrap().remove("active");
+    let mut black = variant("Black", false);
+    black.as_object_mut().unwrap().remove("is_default");
+    black.as_object_mut().unwrap().remove("active");
+    fields.insert("mug_variants".to_owned(), json!([white, black]));
+
+    app.post("/admin/mugs")
+        .acting_as(&admin)
+        .json(input)
+        .await
+        .assert_redirect();
+
+    let created = Mug::query().filter(Mug::name.eq("Classic")).first().await?.unwrap();
+    assert!(!created.active);
+    assert_eq!(created.dishwasher_safe, Some(false));
+    app.assert_database_has(
+        "mug_variants",
+        json!({ "mug_id": created.id, "name": "White", "is_default": true, "active": false }),
+    )
+    .await;
+    app.assert_database_has(
+        "mug_variants",
+        json!({ "mug_id": created.id, "name": "Black", "is_default": false, "active": false }),
+    )
+    .await;
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn an_inactive_mug_may_be_incomplete(app: Application) -> laravel::Result<()> {
     let admin = User::factory().admin().create().await?;
 

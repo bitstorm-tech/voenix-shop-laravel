@@ -51,7 +51,8 @@ pub const CACHE_DISK: &str = "image-cache";
 /// Every width is a cache directory and the public route is anonymous, so a free width would let
 /// anyone fill the disk...
 pub const WIDTHS: [u32; 5] = [80, 200, 400, 1000, 1600];
-const DEFAULT_WIDTH: u32 = 400;
+/// Stored originals passed the upload's 10 MiB, but their WebP may be larger; the pixel cap bounds the decode.
+const MAX_ORIGINAL_BYTES: u64 = 64 * 1024 * 1024;
 
 /// Stores an image upright as `<uuid>.webp` in `folder` and answers the new name.
 pub async fn store(
@@ -84,13 +85,13 @@ pub async fn delete(visibility: Visibility, path: &str) -> laravel::Result<()> {
     Ok(())
 }
 
-/// The width a request names, or 400 for any other.
-pub fn width(requested: &str) -> u32 {
+/// The width a request names; any other is a `400`.
+pub fn width(requested: &str) -> laravel::Result<u32> {
     requested
         .parse()
         .ok()
         .filter(|width| WIDTHS.contains(width))
-        .unwrap_or(DEFAULT_WIDTH)
+        .ok_or_else(|| laravel::abort(400))
 }
 
 /// The original at `path` scaled to `width`, with validators and conditional answers. The copy in
@@ -172,7 +173,7 @@ async fn derive(
         if let Some(cached) = fresh(cache, cached_path, original).await? {
             return Ok(cached);
         }
-        let bytes = visibility.disk()?.get_with_limit(path, MAX_BYTES as u64).await?;
+        let bytes = visibility.disk()?.get_with_limit(path, MAX_ORIGINAL_BYTES).await?;
         let resized = task::spawn_blocking(move || codec::resize(&bytes, width, format)).await??;
         cache.put(cached_path, resized).await?;
         cache.metadata(cached_path).await

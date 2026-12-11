@@ -44,6 +44,21 @@ fn huge_png() -> Vec<u8> {
     bytes
 }
 
+/// 2048 × 2048 pixels of noise: a PNG over 10 MiB that PNG cannot shrink.
+fn noisy_png() -> Vec<u8> {
+    let mut state = 0x2545_f491_u32;
+    let noise = image::RgbImage::from_fn(2048, 2048, |_, _| {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        let [r, g, b, _] = state.to_le_bytes();
+        image::Rgb([r, g, b])
+    });
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    noise.write_to(&mut bytes, image::ImageFormat::Png).unwrap();
+    bytes.into_inner()
+}
+
 fn decoded(bytes: &[u8]) -> image::DynamicImage {
     image::load_from_memory(bytes).unwrap()
 }
@@ -103,6 +118,20 @@ async fn broken_oversized_and_misdeclared_images_are_refused(app: Application) -
 }
 
 #[laravel::test]
+async fn an_upload_up_to_thirty_megabytes_is_a_field_error(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("local")?;
+
+    add_to_cart(&app, Attachment::from_data(vec![0; 29_000_000], "design.png"))
+        .await
+        .assert_invalid(&["image"]);
+    add_to_cart(&app, Attachment::from_data(vec![0; 30_000_001], "design.png"))
+        .await
+        .assert_status(413);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_refused_image_costs_no_coin(app: Application) -> laravel::Result<()> {
     let http = client::fake().prevent_stray_requests();
     let customer = User::factory().create().await?;
@@ -147,9 +176,24 @@ async fn a_public_image_comes_in_the_requested_width(app: Application) -> larave
     let resized = decoded(&cache.get("public/80/prompt-example-images/a.png").await?);
     assert_eq!((resized.width(), resized.height()), (80, 40));
 
-    app.get("/api/images/123/prompt-example-images/a.png").await.assert_ok();
-    let fallback = decoded(&cache.get("public/400/prompt-example-images/a.png").await?);
-    assert_eq!(fallback.width(), 400);
+    app.get("/api/images/123/prompt-example-images/a.png")
+        .await
+        .assert_status(400);
+    assert!(!cache.exists("public/400/prompt-example-images/a.png").await?);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_original_over_ten_mib_is_still_resized(app: Application) -> laravel::Result<()> {
+    let public = storage::fake("public")?;
+    let cache = storage::fake(CACHE_DISK)?;
+    let original = noisy_png();
+    assert!(original.len() > 10 * 1024 * 1024);
+    public.put("big.png", original).await?;
+
+    app.get("/api/images/200/big.png").await.assert_ok();
+    assert_eq!(decoded(&cache.get("public/200/big.png").await?).width(), 200);
 
     Ok(())
 }

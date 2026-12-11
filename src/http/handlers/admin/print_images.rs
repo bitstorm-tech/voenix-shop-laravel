@@ -12,5 +12,5 @@ pub async fn show(
     user.authorize(PrintImagePolicy::manage, ()).await?;
 
     let path = format!("{}/{filename}", PrintImage::FOLDER);
-    images::response(Visibility::Private, images::width(&size), &path, &request).await
+    images::response(Visibility::Private, images::width(&size)?, &path, &request).await
 }

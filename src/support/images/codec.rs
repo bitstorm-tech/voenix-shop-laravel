@@ -85,21 +85,21 @@ pub enum Rejection {
 /// The format of untrusted bytes after decoding every pixel. `declared` is the content type the
 /// sender named, if any; it must name the format the bytes really are.
 pub fn inspect(bytes: &[u8], declared: Option<&str>) -> Result<Format, Rejection> {
-    decode(bytes, declared).map(|(format, _)| format)
+    decode(bytes, declared, MAX_BYTES).map(|(format, _)| format)
 }
 
 /// The image as an upright lossy WebP: the encoders drop the EXIF orientation, so a photo would
 /// otherwise stay sideways.
 pub fn normalize(bytes: &[u8], declared: Option<&str>) -> Result<Vec<u8>, Rejection> {
-    let (_, image) = decode(bytes, declared)?;
+    let (_, image) = decode(bytes, declared, MAX_BYTES)?;
 
     webp(&image)
 }
 
-/// The original scaled to `width`, keeping its aspect ratio, in `format`. A smaller original is
-/// scaled up.
+/// The stored original scaled to `width`, keeping its aspect ratio, in `format`. A smaller original
+/// is scaled up. Its size is the caller's to limit.
 pub fn resize(bytes: &[u8], width: u32, format: Format) -> Result<Vec<u8>, Rejection> {
-    let (_, image) = decode(bytes, None)?;
+    let (_, image) = decode(bytes, None, usize::MAX)?;
     let height = (u64::from(image.height()) * u64::from(width)).div_ceil(u64::from(image.width()).max(1));
     let resized = image.resize_exact(
         width,
@@ -121,14 +121,14 @@ pub fn resize(bytes: &[u8], width: u32, format: Format) -> Result<Vec<u8>, Rejec
     Ok(encoded)
 }
 
-fn decode(bytes: &[u8], declared: Option<&str>) -> Result<(Format, DynamicImage), Rejection> {
+fn decode(bytes: &[u8], declared: Option<&str>, max_bytes: usize) -> Result<(Format, DynamicImage), Rejection> {
     let declared = declared
         .map(|value| Format::of_content_type(value).ok_or(Rejection::Unsupported))
         .transpose()?;
     if bytes.is_empty() {
         return Err(Rejection::Empty);
     }
-    if bytes.len() > MAX_BYTES {
+    if bytes.len() > max_bytes {
         return Err(Rejection::TooLarge);
     }
     let reader = ImageReader::new(Cursor::new(bytes))
