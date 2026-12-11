@@ -12,7 +12,7 @@ Es gelten die Regeln aus `docs/porting-todo.md`, Abschnitt „So wird die Liste 
 
 - **Auftrag an die Sitzung:** „Arbeite Paket N aus `docs/parity-todo.md` ab." Ein Paket ist eine frische Sitzung, die Pakete laufen nacheinander.
 - **Erst nachweisen:** zuerst einen Test schreiben oder im Browser zeigen, dass das Problem besteht. Besteht es nicht, den Punkt mit „kein Handlungsbedarf" abhaken.
-- **Entscheidung nötig:** Punkt überspringen, bis Joe entschieden hat. Die Fragen stehen am Ende, jeweils mit Empfehlung.
+- **Entscheidungen:** E1 bis E5 sind getroffen und stehen am Ende. Ein Punkt mit **Joe:** braucht vorher einen Handgriff von Joe.
 - **Fertig heißt:** Kriterien erfüllt, ein Test deckt das Verhalten ab, und `cargo test`, `cargo clippy --all-targets`, `npm run types:check`, `npm run check` laufen grün. Danach Checkbox abhaken und das Paket in der Tabelle auf ✅ setzen.
 - **Review:** Die Pakete 1, 3 und 4 betreffen Sicherheit, Kundendaten oder Geld und bekommen vor dem Push ein Code-Review.
 
@@ -23,13 +23,15 @@ Größen: S = Stunden, M = etwa ein Tag.
 | Fertig | Paket | Inhalt | Punkte | Voraussetzung |
 |:-:|---|---|---|---|
 | ⬜ | 1 | Vor dem Umschalten | 1, 2, 3, 4, 5 | — |
-| ⬜ | 2 | Betrieb | 6, 7, 8, 9, 10, 11 | 11 nach E1 |
-| ⬜ | 3 | Konto und Zugriff | 12, 13, 14, 15, 16, 17 | 15 nach E2, 16 nach E3, 17 nach E4 |
-| ⬜ | 4 | Bestellung, Mail, Produktion | 18, 19, 20, 21, 22 | 22 nach E5 |
+| ⬜ | 2 | Betrieb | 6, 7, 8, 9, 10, 11 | — |
+| ⬜ | 3 | Konto und Zugriff | 12, 13, 14, 15 | — |
+| ⬜ | 4 | Bestellung, Mail, Produktion | 18, 19, 20, 21, 22 | 22: Joe zählt vorher (E5) |
 | ⬜ | 5 | Bilder, MCP, Eingaben | 23, 24, 25, 26 | — |
 | ⬜ | 6 | UI-Kleinkram | 27, 28, 29, 30 | — |
 
 Ohne Paket: 31 wartet auf Merges in der Quelle.
+
+Entfallen: 16 (E3) und 17 (E4).
 
 Paket 1 muss vor dem Umschalten fertig sein. Die übrigen Pakete ändern Randfälle und können auch danach laufen.
 
@@ -96,9 +98,12 @@ Paket 1 muss vor dem Umschalten fertig sein. Die übrigen Pakete ändern Randfä
   - **Problem:** Das Ziel setzt andere Cookies als die Quelle: das Sitzungs-Cookie des Frameworks, `XSRF-TOKEN` für jeden Besucher und das Gast-Cookie `voenix_guest`. Die Cookie-Liste bei iubenda nennt noch die alten.
   - **Soll:** `docs/deployment.md` listet die Cookies des Ziels mit Zweck und Laufzeit. **Joe:** Liste bei iubenda anpassen. Die App hält die iubenda-Texte 30 Tage im Cache.
 
-- [ ] **11 · Log-Regeln der Quelle (M) — Entscheidung nötig (E1)**
-  - **Quelle:** `Q:docs/dev/backend/conventions/logging.md`: `errorDetails` statt Fehlertext, eine Zeile je Anfrage, Warnung bei abgelehnten Anfragen.
-  - **Ziel:** An etwa einem Dutzend Stellen steht der Fehlertext im Log (`grep -rn '%error' src`), und das Framework loggt ihn bei jedem 5xx. Bei `LOG_LEVEL=info` gibt es keine Zeile je Anfrage und keine Warnung bei Rate-Limit- oder CSRF-Ablehnung.
+- [ ] **11 · Keine Fehlertexte im Log (S–M)**
+  - **Entschieden (E1):** nur die Fehlertexte angleichen. Die Zeile je Anfrage und die Warnungen bei abgelehnten Anfragen bleiben weg.
+  - **Quelle:** `Q:docs/dev/backend/conventions/logging.md`: Ein gefangener Fehler wird als `errorDetails(error)` geloggt, also mit Klasse, Code und Stack, nie mit seinem Text. Der Text kann Daten zitieren: die Eingabe eines Parse-Fehlers, die Antwort eines Anbieters samt Kundenadresse, die Werte einer Datenbankzeile.
+  - **Ziel:** An 11 Stellen steht der Fehlertext im Log (`grep -rn '%error' src`), und das Framework loggt ihn bei jedem 5xx.
+  - **Soll:** Die 11 Stellen loggen den Fehlertyp und, wo vorhanden, den Code statt des Texts. Für die 5xx-Zeile in der Framework-Doku suchen, ob sie sich anpassen lässt; wenn nicht, im Punkt vermerken.
+  - **Fertig wenn:** `grep -rn '%error' src` findet nichts mehr, und die Fehlersuche bleibt möglich: Jede der Stellen nennt weiter, was scheiterte und an welchem Datensatz.
 
 ---
 
@@ -119,18 +124,17 @@ Paket 1 muss vor dem Umschalten fertig sein. Die übrigen Pakete ändern Randfä
   - **Erst nachweisen:** Ein Gast legt einen Artikel in den Warenkorb, registriert sich und bestätigt. Liegt der Artikel danach im Warenkorb des Kontos? Zwischen Registrierung und Bestätigung sieht er ihn nicht, weil `require_verified_customer` ihn fernhält.
   - **Fertig wenn:** Tests für beides.
 
-- [ ] **15 · Sitzung endet mit dem Browser (S) — Entscheidung nötig (E2)**
-  - **Quelle:** Sitzungs-Cookie ohne Ablaufdatum. **Ziel:** Das Cookie bleibt für `SESSION_LIFETIME` (1440 min) gültig, auch nach dem Schließen des Browsers.
-  - **Soll (wie Quelle):** `SESSION_EXPIRE_ON_CLOSE=true` in `.env.example` und `docs/deployment.md`.
+- [ ] **15 · Sitzung endet mit dem Browser (S)**
+  - **Entschieden (E2):** wie die Quelle.
+  - **Quelle:** Sitzungs-Cookie ohne `Max-Age`, die Sitzung gilt höchstens 24 h (`Q:backend/src/platform/auth/auth.ts:95-101`). **Ziel:** Das Cookie bleibt für `SESSION_LIFETIME` (1440 min) gültig, auch nach dem Schließen des Browsers.
+  - **Soll:** `SESSION_EXPIRE_ON_CLOSE=true` in `.env.example` und im Env-Block von `docs/deployment.md`. **Joe:** die Variable auf Sliplane setzen.
+  - **Fertig wenn:** Ein Test zeigt, dass das Sitzungs-Cookie nach dem Login kein Ablaufdatum trägt.
 
-- [ ] **16 · Rate-Limits und Login-Sperre (S–M) — Entscheidung nötig (E3)**
-  - Die Zahlen sind gleich, die Zählweise nicht: Das Framework rechnet mit Token-Buckets, die Quelle mit festen Fenstern. Angemeldete zählen je Nutzer statt je IP.
-  - Die Login-Sperre ist keine feste Sperre (`src/http/handlers/session.rs:64`): Nach 15 Fehlversuchen ist etwa alle 40 s wieder ein Versuch frei, und sie zählt auch für Adressen ohne Konto. Die Quelle sperrt das Konto 10 min in der Datenbank (`Q:backend/src/modules/account/service.ts:69-70,171-176`).
-  - Zusätzlich drosselt das Ziel Checkout und Zahlungs-Neustart auf 20 je 15 min (`src/routes/web.rs:60,63`); die Quelle nicht.
+- [x] **16 · Rate-Limits und Login-Sperre — entfällt (E3)**
+  - Die Zählweise des Frameworks bleibt. Die Einzelheiten stehen unter „Geprüft und belassen".
 
-- [ ] **17 · `/orders` nur für Angemeldete (S) — Entscheidung nötig (E4)**
-  - **Quelle:** `authGuard` leitet Gäste zum Login (`Q:frontend/src/router/shop.ts:180-183`). **Ziel:** Die Gruppe `require_verified_customer` lässt Gäste durch (`src/routes/web.rs:47`); die Seite zeigt die Bestellungen des Gast-Cookies.
-  - **Soll (wie Quelle):** `Authenticate` auf der Route, mit Test.
+- [x] **17 · `/orders` nur für Angemeldete — entfällt (E4)**
+  - Gäste sehen unter `/orders` weiter die Bestellungen ihres Gast-Cookies. Die Einzelheiten stehen unter „Geprüft und belassen".
 
 ---
 
@@ -155,10 +159,25 @@ Paket 1 muss vor dem Umschalten fertig sein. Die übrigen Pakete ändern Randfä
   - **Ziel:** antwortet 200, ohne Mollie zu fragen (`src/support/payments.rs`). **Quelle:** fragt Mollie und antwortet 502, wenn Mollie nichts Brauchbares sagt, damit Mollie den Aufruf wiederholt (`Q:backend/src/modules/order/payment/routes.ts:7-25`).
   - **Soll:** Klären, ob eine unbekannte ID eine echte Zahlung sein kann, zum Beispiel ein Webhook vor dem Commit der Zahlungszeile. Wenn ja, wie die Quelle antworten.
 
-- [ ] **22 · MwSt.-Aufteilung auf der Rechnung (S) — Entscheidung nötig (E5)**
-  - **Ziel:** `vat_breakdown` verteilt Versand minus Rabatt in einem Schritt auf die Sätze (`src/support/invoice.rs:40-88`). **Quelle:** verteilt Versand und Rabatt getrennt (`Q:backend/src/modules/order/invoice.ts:32-56`). Bei gemischten Sätzen weicht das je Satz um bis zu 1 Cent ab; die Summe ist gleich.
+- [ ] **22 · MwSt.-Aufteilung auf der Rechnung (S) — Erst nachweisen**
+  - **Entschieden (E5):** erst zählen. Ohne betroffene Bestellungen bleibt das Ziel, wie es ist; mit betroffenen rechnet es wie die Quelle.
+  - **Ziel:** `vat_breakdown` verteilt Versand minus Rabatt in einem Schritt auf die Sätze (`src/support/invoice.rs:40-88`), damit bei einer kostenlosen Bestellung mit zwei Sätzen keiner bei −1 Cent landet. **Quelle:** verteilt Versand und Rabatt getrennt (`Q:backend/src/modules/order/invoice.ts:32-56`). Bei gemischten Sätzen weicht das je Satz um bis zu 1 Cent ab; die Summe ist gleich.
   - **Risiko:** Rechnungen entstehen bei jedem Download neu. Eine übernommene Bestellung mit zwei Sätzen bekäme andere Beträge je Satz als das PDF, das der Kunde schon hat.
-  - **Soll (wie Quelle):** getrennt verteilen. Vorher in der Produktivkopie zählen, ob es bezahlte Bestellungen mit zwei Sätzen und Versand oder Rabatt gibt.
+  - **Joe:** in der Produktivdatenbank der Quelle zählen:
+
+    ```sql
+    SELECT count(*) FROM (
+      SELECT o.id
+      FROM voenix.orders o
+      JOIN voenix.order_items i ON i.order_id = o.id
+      WHERE o.status = 'PAID' AND (o.shipping_cost_cents > 0 OR o.discount_cents > 0)
+      GROUP BY o.id
+      HAVING count(DISTINCT i.vat_percent) > 1
+    ) betroffen;
+    ```
+
+  - **Soll:** Bei `0` den Punkt mit „kein Handlungsbedarf" abhaken. Sonst Versand und Rabatt getrennt verteilen wie die Quelle.
+  - **Fertig wenn:** Im zweiten Fall zeigt ein Test für eine Bestellung mit zwei Sätzen, Versand und Rabatt dieselben Beträge je Satz wie die Quelle.
 
 ---
 
@@ -225,6 +244,9 @@ Paket 1 muss vor dem Umschalten fertig sein. Die übrigen Pakete ändern Randfä
 
 Diese Unterschiede sind bekannt und brauchen keine Arbeit. Sie stehen hier, damit der nächste Vergleich sie nicht neu meldet.
 
+- **Rate-Limits (E3):** Die Zahlen sind gleich, die Zählweise nicht. Das Framework rechnet mit Token-Buckets, die Quelle mit festen Fenstern; Angemeldete zählen je Nutzer statt je IP. Die Login-Sperre ist keine feste Sperre (`src/http/handlers/session.rs:64`): Nach 15 Fehlversuchen ist etwa alle 40 s wieder ein Versuch frei, und sie zählt auch für Adressen ohne Konto. Die Quelle sperrt das Konto 10 min (`Q:backend/src/modules/account/service.ts:69-70,171-176`); über die Zeit ist die Rate gleich. Zusätzlich drosselt das Ziel Checkout und Zahlungs-Neustart auf 20 je 15 min (`src/routes/web.rs:60,63`).
+- **`/orders` für Gäste (E4):** Die Seite zeigt einem Gast die Bestellungen seines Gast-Cookies (`src/http/handlers/orders.rs`). In der Quelle leitet die Seite Gäste zum Login (`Q:frontend/src/router/shop.ts:180-183`), die API dahinter liefert Gast-Bestellungen aber ebenfalls aus (`Q:backend/src/modules/order/routes.ts:42-44`).
+- **Logs (E1):** Bei `LOG_LEVEL=info` gibt es keine Zeile je Anfrage und keine Warnung bei Rate-Limit- oder CSRF-Ablehnung.
 - Admin-Adressen folgen den Ressourcennamen, zum Beispiel `/admin/mugs` statt `/admin/articles/mugs` und `/supplier/production-jobs` statt `/supplier/jobs`. Die Weiterleitung `/admin/coupons` fehlt. Betroffen sind nur Lesezeichen.
 - Die Auth-Links haben eine andere Form (`/reset-password/{token}` statt `?token=`). Alte Links sind nach dem Umschalten ohnehin ungültig.
 - Die „Neu laden"-Knöpfe der Admin-Listen fehlen; ein Seitenaufruf lädt immer frisch.
@@ -242,10 +264,12 @@ Diese Unterschiede sind bekannt und brauchen keine Arbeit. Sie stehen hier, dami
 
 ## Entscheidungen
 
-| Nr. | Frage | Empfehlung | Stand |
-|---|---|---|---|
-| E1 | Log-Regeln der Quelle übernehmen? (Punkt 11) | Fehlertexte aus dem Log nehmen, weil sie Kundendaten enthalten können. Zeile je Anfrage und Warnungen belassen. | offen |
-| E2 | Endet die Sitzung mit dem Browser wie in der Quelle? (Punkt 15) | Wie die Quelle; es ist eine Env-Variable. | offen |
-| E3 | Rate-Limits und Login-Sperre genau wie die Quelle zählen? (Punkt 16) | Belassen. Zahlen und Rate über die Zeit sind gleich, und die zusätzlichen Drosseln im Checkout schaden nicht. | offen |
-| E4 | Bleibt `/orders` für Gäste offen? (Punkt 17) | Nein, wie die Quelle. An einem geteilten Gerät sähe sonst der nächste Nutzer die Bestellungen samt Adresse. Gäste haben den Link aus der Mail. | offen |
-| E5 | MwSt.-Aufteilung der Rechnung wie die Quelle? (Punkt 22) | Wie die Quelle, wenn es übernommene Bestellungen mit zwei Sätzen gibt. Sonst frei. | offen |
+Alle entschieden am 2026-12-11.
+
+| Nr. | Frage | Stand |
+|---|---|---|
+| E1 | Log-Regeln der Quelle übernehmen? | **Nur die Fehlertexte.** Sie können Kundendaten zitieren. Zeile je Anfrage und Warnungen bleiben weg. Punkt 11. |
+| E2 | Endet die Sitzung mit dem Browser wie in der Quelle? | **Ja, wie die Quelle.** Punkt 15. |
+| E3 | Rate-Limits und Login-Sperre genau wie die Quelle zählen? | **Nein, belassen.** Zahlen und Rate über die Zeit sind gleich; die zusätzlichen Drosseln im Checkout bleiben. Punkt 16 entfällt. |
+| E4 | Bleibt `/orders` für Gäste offen? | **Ja, belassen.** Die API der Quelle liefert Gast-Bestellungen ebenfalls aus. Punkt 17 entfällt. |
+| E5 | MwSt.-Aufteilung der Rechnung wie die Quelle? | **Erst zählen.** Ohne übernommene Bestellungen mit zwei Sätzen bleibt das Ziel; sonst wie die Quelle. Punkt 22. |
