@@ -1,0 +1,251 @@
+# Parity-Restliste nach dem Nachaudit
+
+Stand 2026-12-11. Verglichen wurden die Quelle bei `d1133b0f` (gleich `origin/main`) und dieses Repo bei `bcaffbc`.
+
+Die Liste folgt auf `docs/porting-todo.md`, deren Punkte und Pakete alle erledigt sind. Die Nummern beginnen hier neu bei 1. Ein Verweis mit „alt" meint die alte Liste: „alt 57" ist deren Punkt 57, „alt E12" deren Entscheidung E12.
+
+Es fehlt keine Seite und keine Geschäftsregel mehr. Offen sind Lücken für das Umschalten, Randfälle und Kleinigkeiten. Alle Befunde stammen aus Code-Lektüre; ausgeführt wurde nur `cargo test` (369 Tests grün). Im Browser wurde nichts geprüft.
+
+## So wird die Liste abgearbeitet
+
+Es gelten die Regeln aus `docs/porting-todo.md`, Abschnitt „So wird die Liste abgearbeitet": `Q:` ist `/home/joe/projects/voenix/voenix-shop-kotlin`, Framework-APIs werden nachgelesen statt geraten, Migrationen nur vorwärts, direkt auf `main`. Dazu:
+
+- **Auftrag an die Sitzung:** „Arbeite Paket N aus `docs/parity-todo.md` ab." Ein Paket ist eine frische Sitzung, die Pakete laufen nacheinander.
+- **Erst nachweisen:** zuerst einen Test schreiben oder im Browser zeigen, dass das Problem besteht. Besteht es nicht, den Punkt mit „kein Handlungsbedarf" abhaken.
+- **Entscheidung nötig:** Punkt überspringen, bis Joe entschieden hat. Die Fragen stehen am Ende, jeweils mit Empfehlung.
+- **Fertig heißt:** Kriterien erfüllt, ein Test deckt das Verhalten ab, und `cargo test`, `cargo clippy --all-targets`, `npm run types:check`, `npm run check` laufen grün. Danach Checkbox abhaken und das Paket in der Tabelle auf ✅ setzen.
+- **Review:** Die Pakete 1, 3 und 4 betreffen Sicherheit, Kundendaten oder Geld und bekommen vor dem Push ein Code-Review.
+
+Größen: S = Stunden, M = etwa ein Tag.
+
+## Pakete
+
+| Fertig | Paket | Inhalt | Punkte | Voraussetzung |
+|:-:|---|---|---|---|
+| ⬜ | 1 | Vor dem Umschalten | 1, 2, 3, 4, 5 | — |
+| ⬜ | 2 | Betrieb | 6, 7, 8, 9, 10, 11 | 11 nach E1 |
+| ⬜ | 3 | Konto und Zugriff | 12, 13, 14, 15, 16, 17 | 15 nach E2, 16 nach E3, 17 nach E4 |
+| ⬜ | 4 | Bestellung, Mail, Produktion | 18, 19, 20, 21, 22 | 22 nach E5 |
+| ⬜ | 5 | Bilder, MCP, Eingaben | 23, 24, 25, 26 | — |
+| ⬜ | 6 | UI-Kleinkram | 27, 28, 29, 30 | — |
+
+Ohne Paket: 31 wartet auf Merges in der Quelle.
+
+Paket 1 muss vor dem Umschalten fertig sein. Die übrigen Pakete ändern Randfälle und können auch danach laufen.
+
+---
+
+## Paket 1 · Vor dem Umschalten
+
+- [ ] **1 · Alten Service Worker abräumen (S)**
+  - **Problem:** Die Quelle registriert bei jedem Besucher einen Service Worker, der Seitenaufrufe aus seinem Cache mit dem alten `index.html` beantwortet (`Q:frontend/src/pwa.ts`, `Q:frontend/vite.config.ts:17-50`, `navigateFallback: '/index.html'`). Das Ziel liefert kein `/sw.js`. Wiederkehrende Besucher sehen nach dem Umschalten weiter den alten Shop, und dessen `/api/…`-Aufrufe laufen ins Leere. Dass ein 404 auf `/sw.js` den Worker nicht abmeldet, ist aus der Spezifikation hergeleitet und nicht im Browser geprüft.
+  - **Soll:** `public/sw.js`, das sich abmeldet und alle Caches löscht. Vorlage: `frontend/public/sw.js` im Quell-Branch `origin/feat/deploy-resilience`. Die Datei darf nicht lange gecacht werden (`Cache-Control: no-cache`).
+  - **Fertig wenn:** Ein Test bekommt `/sw.js` mit 200 und JavaScript-Typ. Die Checkliste in `docs/deployment.md` enthält den Schritt „mit einem Browser prüfen, der den alten Shop schon geladen hatte".
+
+- [ ] **2 · Secrets und Tokens aus den Logs halten (S–M)**
+  - **Problem:** Das Framework hängt den Pfad an jede Logzeile einer Anfrage (`request{… path=…}`, Framework-Doku `logging.md`, „Request context"). Bei `/api/payments/webhook/{secret}` und `/api/production/webhooks/spod/{secret}` steht damit das Secret im Log, sobald etwas loggt: `src/support/payments.rs:253`, `src/support/production/webhook.rs:112-136` und jede Fehlerzeile des Frameworks. Beim SPOD-Webhook ist das Secret die einzige Authentifizierung. Dasselbe gilt für `/order/{token}`, `/reset-password/{token}` und `/verify-email/{id}/{hash}`.
+  - **Quelle:** loggt das Routenmuster, nie den Pfad (`Q:backend/src/platform/http/app.ts:97-109`).
+  - **Soll:** Für diese Routen das Routenmuster statt des Pfads loggen. Den Weg dafür in der Framework-Doku suchen. Die URLs selbst müssen bleiben, weil Mollie und SPOD die bestehenden aufrufen (alt 57).
+  - **Fertig wenn:** Eine Logzeile aus jedem der beiden Webhooks enthält das Secret nicht mehr. Als Test, wenn das Framework Logs im Test abgreifen lässt; sonst lokal nachgewiesen und im Punkt vermerkt.
+
+- [ ] **3 · Zeitlimit für die Datenübernahme (S)**
+  - **Problem:** Alt 42 vermerkt, die Datenübernahme setze ihr Limit selbst. Sie tut es nicht: `statement_timeout = 30s` aus `src/config/database.rs:14-15` gilt auch für `legacy:import` (`src/console/legacy_import.rs`, `legacy_import.sql`) und für `migrate --force`. Ein `INSERT … SELECT` über eine große Tabelle bricht dann ab.
+  - **Soll:** Der Import hebt das Limit in seiner Transaktion auf (`SET LOCAL statement_timeout = 0`). `docs/deployment.md` nennt die 30 s für Migrationen.
+  - **Fertig wenn:** Der Import setzt das Limit selbst, und der Vermerk in alt 42 stimmt wieder.
+
+- [ ] **4 · Import: zwei strengere Regeln vorab melden (S) — Erst nachweisen**
+  - `promotion_redemptions.user_id` hat im Ziel einen Fremdschlüssel (`database/migrations/2026_12_03_170000_create_promotions_tables.rs:46`), in der Quelle keinen. Eine Einlösung, deren Nutzer gelöscht wurde, bricht den Import mit einem Datenbankfehler ab (`src/console/legacy_import.sql:344-346`).
+  - Die `email`-Regel des Frameworks ist strenger als die der Quelle. Ein übernommenes Konto, dessen Adresse sie nicht besteht, scheitert im Login schon an der Validierung.
+  - **Soll:** Beides in die Vorab-Prüfung von `legacy:import` aufnehmen. Ob danach etwas zu tun ist, zeigt der Probelauf gegen die Kopie der Produktivdaten (alt 57, macht Joe).
+  - **Fertig wenn:** Tests in `tests/legacy_import.rs` mit je einer solchen Zeile: Der Befehl nennt sie, statt abzubrechen.
+
+- [ ] **5 · Scheduler-Sperren nach hartem Stopp (S) — Erst nachweisen**
+  - **Problem:** Die vier Tasks halten ihre Überlappungssperre 30 min bis 2 h (`src/console/mod.rs:15,21,26,31`). Beendet ein Deploy den Scheduler mitten im Lauf, bleibt die Sperre vermutlich liegen. Produktion und Mail-Outbox stehen dann bis zum Ablauf. In der Quelle laufen die Worker im Prozess und starten mit ihm neu.
+  - **Soll:** Nachweisen: Task starten, Prozess mit `SIGKILL` beenden, neu starten. Wenn bestätigt, `schedule:clear-cache` beim Start des Scheduler-Containers ausführen und in `docs/deployment.md` beschreiben.
+  - **Achtung:** Der Befehl löst auch Sperren laufender Tasks (Framework-Doku `scheduling.md`). Das ist nur sicher, wenn Sliplane den alten Scheduler stoppt, bevor der neue startet.
+  - **Fertig wenn:** Nach einem harten Stopp nimmt der Scheduler innerhalb von zwei Minuten wieder Arbeit auf.
+
+---
+
+## Paket 2 · Betrieb
+
+- [ ] **6 · Fehlende Startprüfungen (S)**
+  - **Quelle:** `Q:backend/src/platform/settings.ts`, `Q:backend/src/composition.ts`.
+  - **Soll:** in der `booted`-Prüfung aus alt 39 (`src/app.rs:54`) ergänzen:
+    - Ein aktives SPOD-Ziel ohne `PRODUCTION_SPOD_WEBHOOK_SECRET` verweigert den Start.
+    - Fehlt der Speicherordner oder ist er nicht beschreibbar, verweigert die App den Start. Das fängt das vergessene `chown` aus alt 40 ab.
+    - Warnung, wenn die Datenbankverbindung ohne TLS läuft.
+  - Die Prüfsummen-Kontrolle der Migrationen entfällt; das Framework kennt sie nicht.
+  - **Fertig wenn:** Tests wie bei alt 39.
+
+- [ ] **7 · `/api/health` (S)**
+  - **Quelle:** `Q:backend/src/platform/http/health.ts`. Das Ziel hat nur `/up` und `/api/ready`.
+  - **Soll:** Route, die wie `/up` ohne Datenbank 200 antwortet. Ein Monitor, der den alten Pfad abfragt, schlägt sonst nach dem Umschalten Alarm.
+  - **Fertig wenn:** Ein Test bekommt 200.
+
+- [ ] **8 · Dateien beim Umschalten übertragen (S)**
+  - **Problem:** Schritt 5 der Umschalt-Anleitung kopiert die Dateien aus dem alten Container (`docs/deployment.md:352`). Das alte Image bringt dafür `wormhole-rs` mit (`Q:Dockerfile:30-65`). Das neue Image hat nur `ca-certificates` und `curl` (`Dockerfile:18-19`) und kann nichts empfangen.
+  - **Soll:** `wormhole-rs` wie in der Quelle ins Runtime-Image aufnehmen.
+  - **Fertig wenn:** Die Anleitung nennt für Schritt 5 die genauen Befehle auf beiden Seiten.
+
+- [ ] **9 · 30-Sekunden-Limit auf langen Admin-Routen (S) — Erst nachweisen**
+  - **Problem:** `slow()` (255 s, alt 2) tragen nur fünf Routen. Kandidaten ohne: `GET` und `DELETE /admin/orphan-images` (läuft über alle Dateien), `GET /admin/orders/{order}/production-pdfs/{supplier}` (erzeugt PDFs) und `POST /api/mcp` (reicht an diese Routen durch).
+  - **Soll:** Mit realistischer Datenmenge messen. Wo es knapp wird, `slow()` ergänzen.
+
+- [ ] **10 · Cookies und Datenschutztext (S)**
+  - **Problem:** Das Ziel setzt andere Cookies als die Quelle: das Sitzungs-Cookie des Frameworks, `XSRF-TOKEN` für jeden Besucher und das Gast-Cookie `voenix_guest`. Die Cookie-Liste bei iubenda nennt noch die alten.
+  - **Soll:** `docs/deployment.md` listet die Cookies des Ziels mit Zweck und Laufzeit. **Joe:** Liste bei iubenda anpassen. Die App hält die iubenda-Texte 30 Tage im Cache.
+
+- [ ] **11 · Log-Regeln der Quelle (M) — Entscheidung nötig (E1)**
+  - **Quelle:** `Q:docs/dev/backend/conventions/logging.md`: `errorDetails` statt Fehlertext, eine Zeile je Anfrage, Warnung bei abgelehnten Anfragen.
+  - **Ziel:** An etwa einem Dutzend Stellen steht der Fehlertext im Log (`grep -rn '%error' src`), und das Framework loggt ihn bei jedem 5xx. Bei `LOG_LEVEL=info` gibt es keine Zeile je Anfrage und keine Warnung bei Rate-Limit- oder CSRF-Ablehnung.
+
+---
+
+## Paket 3 · Konto und Zugriff
+
+- [ ] **12 · 429 in den Konto-Formularen (S) — Erst nachweisen**
+  - **Problem:** Login, Registrierung, „Passwort vergessen", erneutes Senden der Bestätigung und die Magic-Coin-Anfrage sind gedrosselt (`src/routes/web.rs:86,90,94,111,128`). Nur das Coupon-Formular fängt die Antwort ab (alt 52). Die anderen zeigen vermutlich die englische Fehlerseite statt einer Meldung im Formular.
+  - **Soll:** wie im Coupon-Formular mit `onHttpException` abfangen.
+  - **Fertig wenn:** Im Browser nachgewiesen; es gibt kein Frontend-Test-Setup.
+
+- [ ] **13 · Weiterleitungen nach Login und bei falscher Rolle (S)**
+  - Ein Admin landet nach dem Login auf `/admin/countries` (`src/http/handlers/session.rs:83-93`). Quelle: `/`, nur reine Lieferanten auf ihre Jobs (`Q:frontend/src/router/authRedirect.ts:14-22`).
+  - Eine falsche Rolle auf einer Admin- oder Lieferantenseite bekommt die 403-Seite. Quelle: Umleitung auf `/` (`Q:frontend/src/router/guards.ts`).
+  - **Fertig wenn:** Tests für beide Fälle.
+
+- [ ] **14 · Reste der Kontobestätigung nach alt E12 (S)**
+  - `GET /verify-email/{id}/{hash}` trägt kein `no_referrer` (`src/routes/web.rs:113-114`), anders als die übrigen Token-Seiten aus alt 38.
+  - **Erst nachweisen:** Ein Gast legt einen Artikel in den Warenkorb, registriert sich und bestätigt. Liegt der Artikel danach im Warenkorb des Kontos? Zwischen Registrierung und Bestätigung sieht er ihn nicht, weil `require_verified_customer` ihn fernhält.
+  - **Fertig wenn:** Tests für beides.
+
+- [ ] **15 · Sitzung endet mit dem Browser (S) — Entscheidung nötig (E2)**
+  - **Quelle:** Sitzungs-Cookie ohne Ablaufdatum. **Ziel:** Das Cookie bleibt für `SESSION_LIFETIME` (1440 min) gültig, auch nach dem Schließen des Browsers.
+  - **Soll (wie Quelle):** `SESSION_EXPIRE_ON_CLOSE=true` in `.env.example` und `docs/deployment.md`.
+
+- [ ] **16 · Rate-Limits und Login-Sperre (S–M) — Entscheidung nötig (E3)**
+  - Die Zahlen sind gleich, die Zählweise nicht: Das Framework rechnet mit Token-Buckets, die Quelle mit festen Fenstern. Angemeldete zählen je Nutzer statt je IP.
+  - Die Login-Sperre ist keine feste Sperre (`src/http/handlers/session.rs:64`): Nach 15 Fehlversuchen ist etwa alle 40 s wieder ein Versuch frei, und sie zählt auch für Adressen ohne Konto. Die Quelle sperrt das Konto 10 min in der Datenbank (`Q:backend/src/modules/account/service.ts:69-70,171-176`).
+  - Zusätzlich drosselt das Ziel Checkout und Zahlungs-Neustart auf 20 je 15 min (`src/routes/web.rs:60,63`); die Quelle nicht.
+
+- [ ] **17 · `/orders` nur für Angemeldete (S) — Entscheidung nötig (E4)**
+  - **Quelle:** `authGuard` leitet Gäste zum Login (`Q:frontend/src/router/shop.ts:180-183`). **Ziel:** Die Gruppe `require_verified_customer` lässt Gäste durch (`src/routes/web.rs:47`); die Seite zeigt die Bestellungen des Gast-Cookies.
+  - **Soll (wie Quelle):** `Authenticate` auf der Route, mit Test.
+
+---
+
+## Paket 4 · Bestellung, Mail, Produktion
+
+- [ ] **18 · Sweego-Client angleichen (S)**
+  - Der Client folgt Weiterleitungen (`src/support/sweego.rs`), und der `Api-Key` ginge mit. Mollie (`src/support/mollie.rs:21`) und fal.ai (`src/support/fal.rs:30`) schalten das mit `Policy::none()` ab. Quelle: `redirect: 'manual'` (`Q:backend/src/modules/email/delivery/sweego.ts:45`).
+  - Mails gehen ohne Anzeigenamen des Empfängers und ohne `campaign-id` raus (`Q:…/sweego.ts:43`).
+  - **Fertig wenn:** Ein Test prüft den gesendeten Request und dass eine 302-Antwort als Fehler zählt.
+
+- [ ] **19 · Alarm-Mails je Empfänger (S) — Erst nachweisen**
+  - **Quelle:** eine Outbox-Zeile je Adresse aus `OPERATIONS_ALERT_EMAIL` (`Q:backend/src/modules/operations/worker.ts:63`, `Q:backend/src/modules/production/spod/repository.ts:89`).
+  - **Ziel:** eine Zeile für alle (`src/support/operations.rs:59`, `src/support/spod.rs:657-677`). Lehnt Sweego eine Adresse ab, hängt die Mail vermutlich für alle.
+  - **Fertig wenn:** Ein Test mit zwei Adressen findet zwei Outbox-Zeilen.
+
+- [ ] **20 · Fehler einer SFTP-Zustellung isolieren (S)**
+  - **Problem:** `deliver(...).await?` reicht einen unerwarteten Fehler nach oben (`src/support/production/delivery.rs:26`), etwa ein Passwort, das sich nach einem `APP_KEY`-Wechsel nicht entschlüsseln lässt. Der ganze Produktionslauf bricht ab, jede Minute erneut, und alle späteren Zustellungen warten.
+  - **Quelle:** fängt den Fehler und vermerkt `DELIVERY_FAILED` (`Q:backend/src/modules/production/delivery/deliverer.ts:218-225`).
+  - **Fertig wenn:** Test: Eine Zustellung mit unlesbarem Geheimnis endet als `DELIVERY_FAILED`, die nächste wird trotzdem zugestellt.
+
+- [ ] **21 · Mollie-Webhook mit unbekannter Zahlungs-ID (S) — Erst nachweisen**
+  - **Ziel:** antwortet 200, ohne Mollie zu fragen (`src/support/payments.rs`). **Quelle:** fragt Mollie und antwortet 502, wenn Mollie nichts Brauchbares sagt, damit Mollie den Aufruf wiederholt (`Q:backend/src/modules/order/payment/routes.ts:7-25`).
+  - **Soll:** Klären, ob eine unbekannte ID eine echte Zahlung sein kann, zum Beispiel ein Webhook vor dem Commit der Zahlungszeile. Wenn ja, wie die Quelle antworten.
+
+- [ ] **22 · MwSt.-Aufteilung auf der Rechnung (S) — Entscheidung nötig (E5)**
+  - **Ziel:** `vat_breakdown` verteilt Versand minus Rabatt in einem Schritt auf die Sätze (`src/support/invoice.rs:40-88`). **Quelle:** verteilt Versand und Rabatt getrennt (`Q:backend/src/modules/order/invoice.ts:32-56`). Bei gemischten Sätzen weicht das je Satz um bis zu 1 Cent ab; die Summe ist gleich.
+  - **Risiko:** Rechnungen entstehen bei jedem Download neu. Eine übernommene Bestellung mit zwei Sätzen bekäme andere Beträge je Satz als das PDF, das der Kunde schon hat.
+  - **Soll (wie Quelle):** getrennt verteilen. Vorher in der Produktivkopie zählen, ob es bezahlte Bestellungen mit zwei Sätzen und Versand oder Rabatt gibt.
+
+---
+
+## Paket 5 · Bilder, MCP, Eingaben
+
+- [ ] **23 · Bildrouten (S)**
+  - Eine unbekannte Breite liefert das 400-px-Bild (`src/support/images/mod.rs:88-94`, `tests/images.rs:150`). Quelle: HTTP 400 (`Q:backend/src/modules/image/service.ts:83`).
+  - **Erst nachweisen:** Ein Original über 10 MiB lässt das Derivat scheitern (`get_with_limit`, `src/support/images/mod.rs:175`). Nach dem Probelauf des Imports die Dateien über 10 MiB zählen.
+
+- [ ] **24 · Weggelassene Wahrheitswerte in Admin-Eingaben (S)**
+  - **Problem:** Betrifft nur Token- und MCP-Clients; die Formulare senden alle Felder. Die Quelle belegt fehlende Wahrheitswerte vor, das Ziel lehnt die Anfrage ab: `src/http/handlers/admin/article_categories.rs:18`, `mugs.rs:27,54,80-81,296`, `spod_articles.rs:25`.
+  - **Soll:** `#[serde(default)]` mit den Vorgabewerten der Quelle.
+  - **Fertig wenn:** Je Handler ein Test ohne das Feld.
+
+- [ ] **25 · MCP-Protokollstände (S) — Erst nachweisen**
+  - `PROTOCOL_VERSIONS` endet bei `2025-11-25` (`src/support/mcp.rs:14`); das SDK der Quelle bedient auch `2026-07-28`. Mit dem eingesetzten Client prüfen, ob er sich verbindet. Nur handeln, wenn er abbricht.
+
+- [ ] **26 · Größenlimit für Uploads (S) — Erst nachweisen**
+  - **Quelle:** nimmt 30 MB an und meldet größere Dateien als Feldfehler. **Ziel:** 16 MB Multipart-Limit des Frameworks; zwischen 16 und 30 MB kommt 413 statt eines Feldfehlers.
+  - **Soll:** Limit auf den Upload-Routen anheben; den Weg in der Framework-Doku suchen.
+
+---
+
+## Paket 6 · UI-Kleinkram
+
+- [ ] **27 · Rechtsleiste lädt die Seite neu (S) — Erst nachweisen**
+  - **Problem:** `resources/js/layouts/ShopLayout.vue:76` nutzt `<a :href>`. Wer aus dem Editor zu Impressum, Datenschutz oder AGB geht und zurückkommt, verliert den Entwurf. In der Quelle bleibt er im SPA erhalten.
+  - **Soll:** `Link` statt `<a>`. Im Browser prüfen, ob der Entwurf danach überlebt.
+
+- [ ] **28 · Lokalisierte Seitentitel (S) — Erst nachweisen**
+  - **Problem:** `serverHead: true` (`resources/js/app.ts:6`) ersetzt möglicherweise den Titel aus `PAGE_TITLE_KEYS` (`resources/js/layouts/ShopLayout.vue:15-53`) durch den Titel des Servers. Dann wirkt der dritte Teil von alt 52 nicht.
+  - **Soll:** Im Browser prüfen: Sprache Englisch, `/checkout`, Titel des Tabs.
+
+- [ ] **29 · Kleinigkeiten im Shop (je S)**
+  - Profil: Der Haken „abweichende Rechnungsadresse" wird nicht gespeichert, sondern aus der vorhandenen Rechnungsadresse abgeleitet.
+  - Die Produktübersicht räumt ungültige URL-Parameter nicht auf.
+  - Ein roher `fetch` wiederholt bei 419 nicht mit frischem CSRF-Token; der Nutzer sieht einen allgemeinen Fehler.
+  - Die Kontextleiste des Editors lädt das Variantenbild mit 400 statt 200 px.
+  - Die Einladungsseite nutzt den Titel-Schlüssel `reset-password` statt `set-password` (`resources/js/pages/Auth/NewPassword.vue`).
+  - Die Fehlerseite setzt keinen Titel und zeigt außer bei 404 die englische Meldung des Servers (`resources/js/pages/Error.vue`).
+  - Ein Gast bekommt sein Cookie erst nach einer erfolgreichen Generierung. Scheitert die erste, bleibt eine verwaiste Guthaben-Zeile zurück.
+
+- [ ] **30 · Kleinigkeiten im Admin (je S)**
+  - Texte: „Article" → „Mug", „Synced" → „Sync", Schreibweise von „SPOD articles".
+  - Der Lieferanten-Karte fehlt der Hinweis bei leerer Positionsliste.
+  - In der SPOD-Simulation ist die Bestellnummer kein Link.
+  - Der Dialog für Produktionsziele lehnt einen leeren Port und einen leeren Pfad ab; die Quelle belegt 22 und `/` vor.
+  - Der Sync-Bericht zeigt die aktuelle Umgebung des Ziels statt der des Laufs.
+  - Die Zeile eines Lieferanten ist nicht klickbar.
+
+---
+
+## Ohne Paket
+
+- [ ] **31 · Ungemergte Branches der Quelle nachziehen (je M)**
+  - Jeder Unterpunkt wird fällig, sobald der Branch in `main` der Quelle liegt.
+  - `origin/feat/manual-order-status` (2026-12-11): Ein Admin ändert den Bestellstatus von Hand, mit Pflichtbegründung.
+  - `origin/feat/prompt-image-model` (2026-12-08): Jeder Prompt wählt sein fal.ai-Modell.
+  - `origin/feat/deploy-resilience` (2026-12-02): enthält das `sw.js` aus Punkt 1; den Rest sichten.
+
+---
+
+## Geprüft und belassen
+
+Diese Unterschiede sind bekannt und brauchen keine Arbeit. Sie stehen hier, damit der nächste Vergleich sie nicht neu meldet.
+
+- Admin-Adressen folgen den Ressourcennamen, zum Beispiel `/admin/mugs` statt `/admin/articles/mugs` und `/supplier/production-jobs` statt `/supplier/jobs`. Die Weiterleitung `/admin/coupons` fehlt. Betroffen sind nur Lesezeichen.
+- Die Auth-Links haben eine andere Form (`/reset-password/{token}` statt `?token=`). Alte Links sind nach dem Umschalten ohnehin ungültig.
+- Die „Neu laden"-Knöpfe der Admin-Listen fehlen; ein Seitenaufruf lädt immer frisch.
+- Mails nutzen das Layout des Frameworks, und der Textteil entsteht aus dem HTML. Betreff und Sätze sind gleich. Die Fehlercodes der Outbox heißen anders.
+- Der SPOD-Webhook antwortet `text/plain` und ohne Secret mit 403 statt 404.
+- Der Dateiname des Admin-Produktions-PDFs lautet `ORD-{order}-supplier-{supplier}.pdf`.
+- Originalbilder sind unter `/storage/…` abrufbar, `If-Range` wird nicht ausgewertet, und `image/jpg` wird als Typ angenommen.
+- Texte aus Formularen werden getrimmt, auch Prompt-Texte.
+- Ein SPOD-Alarm erscheint in der Mail-Zeitleiste der Bestellung.
+- Ein unvollständiger aktiver Artikel fehlt im Shop still, statt einen Fehler auszulösen.
+- JSON-Anfragen sind auf 2 MB begrenzt. `EMAIL_POLL_INTERVAL_MINUTES` entfällt.
+- Zusätze des Ziels: Status `STOPPED` und Dokument-Download je Produktionsjob.
+
+---
+
+## Entscheidungen
+
+| Nr. | Frage | Empfehlung | Stand |
+|---|---|---|---|
+| E1 | Log-Regeln der Quelle übernehmen? (Punkt 11) | Fehlertexte aus dem Log nehmen, weil sie Kundendaten enthalten können. Zeile je Anfrage und Warnungen belassen. | offen |
+| E2 | Endet die Sitzung mit dem Browser wie in der Quelle? (Punkt 15) | Wie die Quelle; es ist eine Env-Variable. | offen |
+| E3 | Rate-Limits und Login-Sperre genau wie die Quelle zählen? (Punkt 16) | Belassen. Zahlen und Rate über die Zeit sind gleich, und die zusätzlichen Drosseln im Checkout schaden nicht. | offen |
+| E4 | Bleibt `/orders` für Gäste offen? (Punkt 17) | Nein, wie die Quelle. An einem geteilten Gerät sähe sonst der nächste Nutzer die Bestellungen samt Adresse. Gäste haben den Link aus der Mail. | offen |
+| E5 | MwSt.-Aufteilung der Rechnung wie die Quelle? (Punkt 22) | Wie die Quelle, wenn es übernommene Bestellungen mit zwei Sätzen gibt. Sonst frei. | offen |
