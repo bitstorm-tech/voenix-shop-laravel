@@ -5,6 +5,7 @@ use laravel::storage;
 use super::split::supplier_article_number;
 use super::{ProductionItem, ProductionOrder, pdf};
 use crate::models::{ProductionChannel, ProductionJob, ProductionJobItem, sha256_hex};
+use crate::support::logging::error_details;
 
 /// Turns every open SFTP job into its immutable PDF exactly once: the live lines must still be
 /// the split's snapshot, then the PDF is stored and its digest, `generated_at`, and `prepared_at`
@@ -70,7 +71,7 @@ async fn generate(job: &ProductionJob) -> laravel::Result<Result<(), &'static st
         Err(error) => return Ok(Err(error.code())),
     };
     if let Err(error) = storage::put(&job.artifact_path(), bytes.as_slice()).await {
-        tracing::error!(job_id = job.id, %error, "Artifact write failed");
+        tracing::error!(job_id = job.id, error = error_details(&error), "Artifact write failed");
         return Ok(Err("ARTIFACT_WRITE_FAILED"));
     }
 

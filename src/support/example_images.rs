@@ -3,6 +3,7 @@ use laravel::storage;
 use laravel::validation::invalid;
 
 use crate::support::images::{self, Visibility};
+use crate::support::logging::error_details;
 
 /// Stores an upload on the public disk before the row that names it exists and answers that name.
 pub async fn store(folder: &str, file: &UploadedFile) -> laravel::Result<String> {
@@ -44,6 +45,11 @@ pub async fn delete_unused(
     }
     .await;
     if let Err(error) = result {
-        tracing::warn!(%error, folder, filename, "could not delete an unused example image");
+        tracing::warn!(
+            error = error_details(&error),
+            folder,
+            filename,
+            "could not delete an unused example image"
+        );
     }
 }

@@ -1,5 +1,8 @@
 # syntax=docker/dockerfile:1
 
+ARG WORMHOLE_RS_VERSION=0.8.1
+ARG WORMHOLE_RS_AMD64_SHA256=bc5f2491fa483237a7f2b194b1083a21c47b76513a72695dc8cefd55602db1a4
+
 FROM node:24-slim AS assets
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -14,12 +17,26 @@ ENV CARGO_BUILD_BUILD_DIR=/app/target
 COPY . .
 RUN cargo build --release --locked
 
+# Moves files between containers, as when switching over from the old shop; built from source off amd64...
+FROM rust:1-trixie AS wormhole
+ARG WORMHOLE_RS_VERSION
+ARG WORMHOLE_RS_AMD64_SHA256
+RUN if [ "$(dpkg --print-architecture)" = "amd64" ]; then \
+        curl -fsSL -o /tmp/wormhole-rs.tgz "https://github.com/magic-wormhole/magic-wormhole.rs/releases/download/${WORMHOLE_RS_VERSION}/magic-wormhole-cli-x86_64-unknown-linux-gnu.tgz" \
+        && echo "${WORMHOLE_RS_AMD64_SHA256}  /tmp/wormhole-rs.tgz" | sha256sum -c - \
+        && tar -xzf /tmp/wormhole-rs.tgz -C /usr/local/bin wormhole-rs; \
+    else \
+        cargo install --locked --version "${WORMHOLE_RS_VERSION}" --root /usr/local magic-wormhole-cli; \
+    fi
+
 FROM debian:trixie-slim
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --user-group --home-dir /app --shell /usr/sbin/nologin app
 WORKDIR /app
+COPY --from=wormhole /usr/local/bin/wormhole-rs /usr/local/bin/wormhole-rs
+RUN ln -s /usr/local/bin/wormhole-rs /usr/local/bin/wormhole
 COPY --from=app /app/target/release/voenix-shop ./voenix-shop
 COPY --from=assets /app/public ./public
 COPY resources/views ./resources/views

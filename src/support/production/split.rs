@@ -2,6 +2,7 @@ use laravel::db::{self, values};
 
 use super::{ProductionItem, ProductionOrder};
 use crate::models::{ProductionChannel, ProductionDestination, ProductionJob, ProductionRequest};
+use crate::support::logging::error_details;
 
 /// Splits every open request into one job per supplier, suppliers in first-appearance order. A
 /// line without a supplier keeps the whole request open: jobs for the rest could later have a
@@ -46,7 +47,11 @@ pub async fn run() -> laravel::Result<()> {
                 );
             }
             Err(error) => {
-                tracing::error!(request_id = request.id, %error, "Production request split failed");
+                tracing::error!(
+                    request_id = request.id,
+                    error = error_details(&error),
+                    "Production request split failed"
+                );
                 request.record_failure("SPLIT_FAILED").await?;
             }
         }

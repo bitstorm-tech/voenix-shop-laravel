@@ -14,6 +14,7 @@ use serde_json::Value;
 
 use crate::config::services::Spod as SpodConfig;
 use crate::models::{ProductionDestination, SpodEnvironment, sha256_hex};
+use crate::support::logging::error_details;
 
 /// The partner's own maximum page size.
 pub const PAGE_LIMIT: usize = 100;
@@ -260,7 +261,11 @@ impl SpodApi {
     /// One paced call. A refusal's body is never read, and nothing the partner wrote is logged.
     async fn send(&self, what: &str, request: PendingRequest) -> SpodResult<Response> {
         if let Err(error) = pace(&self.token).await {
-            tracing::error!(destination = self.destination_id, %error, "SPOD call could not be paced");
+            tracing::error!(
+                destination = self.destination_id,
+                error = error_details(&error),
+                "SPOD call could not be paced"
+            );
             return Err(SpodError::RateLimited);
         }
         let response = request

@@ -1,7 +1,11 @@
+use laravel::config::filesystems::DiskConfig;
 use laravel::config::logging::LogFormat;
 use laravel::config::mail::Mail;
 use laravel::config::{Config, Section};
 use laravel::validation::Validate;
+use laravel::{db, storage};
+
+use crate::models::{ProductionChannel, ProductionDestination};
 
 #[derive(Debug, Clone, Section)]
 pub struct Spod {
@@ -114,6 +118,10 @@ pub async fn startup_problems(config: &Config) -> Vec<String> {
             problem("OPERATIONS_ALERT_EMAIL is required when PRODUCTION_SPOD_WEBHOOK_SECRET is set");
         }
     }
+    // Its jobs would be submitted, but the partner's answers could never reach the shop...
+    if is_blank(&spod.webhook_secret) && has_spod_destination().await {
+        problem("PRODUCTION_SPOD_WEBHOOK_SECRET is required while a SPOD destination exists");
+    }
     for address in alert_emails {
         if (AlertEmail { address }).validate().await.is_err() {
             problem("OPERATIONS_ALERT_EMAIL must be a comma-separated list of email addresses");
@@ -123,7 +131,11 @@ pub async fn startup_problems(config: &Config) -> Vec<String> {
 
     // Only a JSON line names the route in place of a path that carries a webhook secret or link token...
     let logging = &config.logging;
-    if logging.channels.iter().any(|channel| channel.format.unwrap_or(logging.format) != LogFormat::Json) {
+    if logging
+        .channels
+        .iter()
+        .any(|channel| channel.format.unwrap_or(logging.format) != LogFormat::Json)
+    {
         problem("LOG_FORMAT must be json");
     }
 
@@ -132,12 +144,46 @@ pub async fn startup_problems(config: &Config) -> Vec<String> {
         problem("APP_URL must use HTTPS outside localhost");
     }
 
+    for (name, disk) in &config.filesystems.disks {
+        if let DiskConfig::Local(local) = disk
+            && !is_writable(name).await
+        {
+            problems.push(format!(
+                "the storage directory {} of disk {name} must be writable",
+                local.root.display()
+            ));
+        }
+    }
+
     problems
 }
 
-/// Logs the configuration without its secrets, and what is fine on a developer's machine but not
-/// in a shop served over HTTPS.
-pub fn log_startup(config: &Config) {
+/// What is fine on a developer's machine but not in a shop served over HTTPS.
+pub async fn startup_warnings(config: &Config) -> Vec<String> {
+    if !config.app.url.starts_with("https://") {
+        return Vec::new();
+    }
+
+    let mut warnings = Vec::new();
+    if config.mail.default == "log" {
+        warnings.push("MAIL_MAILER=log while APP_URL uses HTTPS; no mail reaches a customer".to_owned());
+    }
+    if config.section::<Generator>().dummy_mode {
+        warnings
+            .push("GENERATOR_DUMMY_MODE=true while APP_URL uses HTTPS; every image comes back unchanged".to_owned());
+    }
+    let ssl = db::query!("SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()")
+        .scalar::<bool>()
+        .await;
+    if matches!(ssl, Ok(Some(false))) {
+        warnings.push("the database connection is not encrypted; set sslmode=require in DATABASE_URL unless the database is only reachable on a private network".to_owned());
+    }
+
+    warnings
+}
+
+/// Logs the configuration without its secrets, and the [startup warnings](startup_warnings).
+pub async fn log_startup(config: &Config) {
     let generator = config.section::<Generator>();
     let mollie_mode = match config.section::<Mollie>().api_key.as_deref() {
         Some(key) if key.starts_with("live_") => "live",
@@ -155,14 +201,8 @@ pub fn log_startup(config: &Config) {
         "startup configuration"
     );
 
-    if !config.app.url.starts_with("https://") {
-        return;
-    }
-    if config.mail.default == "log" {
-        tracing::warn!("MAIL_MAILER=log while APP_URL uses HTTPS; no mail reaches a customer");
-    }
-    if generator.dummy_mode {
-        tracing::warn!("GENERATOR_DUMMY_MODE=true while APP_URL uses HTTPS; every image comes back unchanged");
+    for warning in startup_warnings(config).await {
+        tracing::warn!("{warning}");
     }
 }
 
@@ -170,6 +210,23 @@ pub fn log_startup(config: &Config) {
 struct AlertEmail {
     #[validate(email)]
     address: String,
+}
+
+// A missing table means the first `migrate` has yet to run, and so that no destination exists...
+async fn has_spod_destination() -> bool {
+    ProductionDestination::query()
+        .filter(ProductionDestination::channel.eq(ProductionChannel::Spod))
+        .exists()
+        .await
+        .unwrap_or(false)
+}
+
+async fn is_writable(disk: &str) -> bool {
+    let Ok(disk) = storage::disk(disk) else {
+        return false;
+    };
+
+    disk.put(".write-check", "").await.is_ok() && disk.delete(".write-check").await.is_ok()
 }
 
 fn is_blank(value: &Option<String>) -> bool {

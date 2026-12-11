@@ -2,6 +2,8 @@ use laravel::db;
 use laravel::prelude::*;
 use serde_json::json;
 
+use crate::support::logging::error_details;
+
 /// The container's health check: unlike `/up`, it fails while the database cannot answer.
 pub async fn show() -> Response {
     let answered = tokio::time::timeout(std::time::Duration::from_secs(2), db::query!("SELECT 1").statement()).await;
@@ -9,7 +11,7 @@ pub async fn show() -> Response {
     let (status, body) = match answered {
         Ok(Ok(_)) => (StatusCode::OK, json!({ "status": "ready" })),
         Ok(Err(error)) => {
-            tracing::warn!(%error, "readiness check failed");
+            tracing::warn!(error = error_details(&error), "readiness check failed");
             (StatusCode::SERVICE_UNAVAILABLE, json!({ "status": "unavailable" }))
         }
         Err(_) => {

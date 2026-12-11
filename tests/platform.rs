@@ -1,4 +1,6 @@
 use app::config::services;
+use app::models::ProductionDestination;
+use laravel::config::filesystems::LocalDisk;
 use laravel::db;
 use laravel::testing::prelude::*;
 
@@ -62,6 +64,15 @@ async fn the_readiness_check_asks_the_database(app: Application) {
         .assert_ok()
         .assert_header("cache-control", "no-store")
         .assert_json(json!({ "status": "ready" }));
+}
+
+#[laravel::test]
+async fn the_old_liveness_check_still_answers(app: Application) {
+    app.get("/api/health")
+        .await
+        .assert_ok()
+        .assert_header("cache-control", "no-store")
+        .assert_json(json!({ "status": "ok" }));
 }
 
 #[laravel::test]
@@ -147,5 +158,54 @@ async fn spod_needs_someone_to_alert() {
 
     assert!(
         problems.contains(&"OPERATIONS_ALERT_EMAIL is required when PRODUCTION_SPOD_WEBHOOK_SECRET is set".to_owned())
+    );
+}
+
+fn spod_without_its_webhook_secret() -> Application {
+    app::testing::configure()
+        .with_env("PRODUCTION_SPOD_WEBHOOK_SECRET", "")
+        .create()
+}
+
+#[laravel::test(app = spod_without_its_webhook_secret)]
+async fn a_spod_destination_needs_the_webhook_secret() -> laravel::Result<()> {
+    let problem = "PRODUCTION_SPOD_WEBHOOK_SECRET is required while a SPOD destination exists".to_owned();
+    assert!(!services::startup_problems(&laravel::config()).await.contains(&problem));
+
+    ProductionDestination::factory().spod().create().await?;
+
+    assert!(services::startup_problems(&laravel::config()).await.contains(&problem));
+
+    Ok(())
+}
+
+fn storage_beneath_a_file() -> Application {
+    app::testing::configure()
+        .with_config(|config, _| {
+            config
+                .filesystems
+                .add_disk("image-cache", LocalDisk::new("/dev/null/cache"));
+        })
+        .create()
+}
+
+#[laravel::test(app = storage_beneath_a_file)]
+async fn a_storage_directory_must_be_writable() {
+    let problems = services::startup_problems(&laravel::config()).await;
+
+    assert!(
+        problems.contains(&"the storage directory /dev/null/cache of disk image-cache must be writable".to_owned())
+    );
+    assert!(!problems.iter().any(|problem| problem.contains("disk public")));
+}
+
+#[laravel::test(app = shop_ready_for_customers)]
+async fn an_unencrypted_database_connection_is_a_warning() {
+    let warnings = services::startup_warnings(&laravel::config()).await;
+
+    assert!(
+        warnings
+            .iter()
+            .any(|warning| warning.starts_with("the database connection is not encrypted"))
     );
 }

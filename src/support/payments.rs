@@ -11,6 +11,7 @@ use crate::models::{
     Finding, FindingKind, Order, OrderEvent, OrderEventKind, OrderStatus, PaidBy, PaidOutcome, Payment,
     PaymentAdjustments, PaymentCause, PaymentStatus, Promotion, PromotionRejection, PromotionReservation, SubjectType,
 };
+use crate::support::logging::error_details;
 use crate::support::mollie::{self, MolliePayment};
 
 /// A payment under way this long without news is asked about by the reconciliation.
@@ -185,7 +186,11 @@ pub async fn reconcile() -> laravel::Result<()> {
         .await?;
     for order_id in stale {
         if let Err(error) = refreshed(order_id, PaymentCause::Reconciliation).await {
-            tracing::error!(order_id, %error, "The reconciliation could not refresh a payment");
+            tracing::error!(
+                order_id,
+                error = error_details(&error),
+                "The reconciliation could not refresh a payment"
+            );
         }
     }
 

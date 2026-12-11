@@ -23,6 +23,7 @@ use std::collections::HashMap;
 
 use crate::models::{Order, OrderItem};
 use crate::support::catalog::{self, SpodProduct, VariantRef};
+use crate::support::logging::error_details;
 
 /// One scan of the whole pipeline.
 pub async fn run() -> laravel::Result<()> {
@@ -75,7 +76,11 @@ impl ProductionOrder {
             Ok(Some(order)) => Ok(order),
             Ok(None) => Err(SourceError::NotFound),
             Err(error) => {
-                tracing::error!(order_id, %error, "Production could not read the order");
+                tracing::error!(
+                    order_id,
+                    error = error_details(&error),
+                    "Production could not read the order"
+                );
                 Err(SourceError::Unavailable)
             }
         }

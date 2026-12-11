@@ -9,6 +9,7 @@ use super::{Format, Visibility, is_safe_path};
 use crate::models::{
     ArticleSubcategory, CartItem, MugVariant, OrderItem, PrintImage, Prompt, SpodArticle, SpodImage, SpodImageRole,
 };
+use crate::support::logging::error_details;
 
 /// Keeps a pre-upload whose form is still open, a print image whose editor is still open, and a
 /// running SPOD sync out of the list.
@@ -104,7 +105,11 @@ async fn release(location: &Location) -> bool {
     {
         Ok(_) => true,
         Err(error) => {
-            tracing::warn!(%error, filename, "a print image is in use again and was kept");
+            tracing::warn!(
+                error = error_details(&error),
+                filename,
+                "a print image is in use again and was kept"
+            );
             false
         }
     }

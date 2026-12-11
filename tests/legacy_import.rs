@@ -204,9 +204,11 @@ async fn the_import_names_a_redemption_whose_customer_was_deleted(app: Applicati
 #[laravel::test]
 async fn the_import_names_an_account_whose_address_the_login_would_refuse(app: Application) -> laravel::Result<()> {
     restore_old_shop().await?;
-    db::query!("UPDATE voenix.users SET email = CASE id WHEN 2 THEN 'kundin@example..com' ELSE '' END WHERE id IN (2, 3)")
-        .statement()
-        .await?;
+    db::query!(
+        "UPDATE voenix.users SET email = CASE id WHEN 2 THEN 'kundin@example..com' ELSE '' END WHERE id IN (2, 3)"
+    )
+    .statement()
+    .await?;
 
     app.command("legacy:import --force")
         .await

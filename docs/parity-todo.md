@@ -23,7 +23,7 @@ Größen: S = Stunden, M = etwa ein Tag.
 | Fertig | Paket | Inhalt | Punkte | Voraussetzung |
 |:-:|---|---|---|---|
 | ✅ | 1 | Vor dem Umschalten | 1, 2, 3, 4, 5 | — |
-| ⬜ | 2 | Betrieb | 6, 7, 8, 9, 10, 11 | — |
+| ✅ | 2 | Betrieb | 6, 7, 8, 9, 10, 11 | — |
 | ⬜ | 3 | Konto und Zugriff | 12, 13, 14, 15 | — |
 | ⬜ | 4 | Bestellung, Mail, Produktion | 18, 19, 20, 21, 22 | 22: Joe zählt vorher (E5) |
 | ⬜ | 5 | Bilder, MCP, Eingaben | 23, 24, 25, 26 | — |
@@ -80,7 +80,7 @@ Paket 1 muss vor dem Umschalten fertig sein. Die übrigen Pakete ändern Randfä
 
 ## Paket 2 · Betrieb
 
-- [ ] **6 · Fehlende Startprüfungen (S)**
+- [x] **6 · Fehlende Startprüfungen (S)**
   - **Quelle:** `Q:backend/src/platform/settings.ts`, `Q:backend/src/composition.ts`.
   - **Soll:** in der `booted`-Prüfung aus alt 39 (`src/app.rs:54`) ergänzen:
     - Ein aktives SPOD-Ziel ohne `PRODUCTION_SPOD_WEBHOOK_SECRET` verweigert den Start.
@@ -88,31 +88,39 @@ Paket 1 muss vor dem Umschalten fertig sein. Die übrigen Pakete ändern Randfä
     - Warnung, wenn die Datenbankverbindung ohne TLS läuft.
   - Die Prüfsummen-Kontrolle der Migrationen entfällt; das Framework kennt sie nicht.
   - **Fertig wenn:** Tests wie bei alt 39.
+  - **Erledigt** in `src/config/services.rs`, Tests in `tests/platform.rs`. Wie die Quelle zählt jedes SPOD-Ziel, nicht nur ein aktives: Die Artikel eines abgeschalteten Ziels können weiter verkauft werden. Fehlt die Tabelle noch (erstes `migrate`), gilt das als „kein Ziel", sonst könnte die Prüfung die Migration selbst blockieren. Der Speicher wird mit einer Probedatei auf jeder lokalen Disk geprüft (`local`, `public`, `image-cache`); ein fehlender Ordner wird dabei angelegt, wie in der Quelle. Die TLS-Warnung fragt `pg_stat_ssl` und erscheint wie die übrigen Warnungen nur bei `APP_URL` mit HTTPS; beim Postgres-Container im privaten Netz ist sie erwartet. Die Warnungen stehen jetzt in `startup_warnings`, damit ein Test sie sieht.
 
-- [ ] **7 · `/api/health` (S)**
+- [x] **7 · `/api/health` (S)**
   - **Quelle:** `Q:backend/src/platform/http/health.ts`. Das Ziel hat nur `/up` und `/api/ready`.
   - **Soll:** Route, die wie `/up` ohne Datenbank 200 antwortet. Ein Monitor, der den alten Pfad abfragt, schlägt sonst nach dem Umschalten Alarm.
   - **Fertig wenn:** Ein Test bekommt 200.
+  - **Erledigt:** `src/http/handlers/health.rs`, Antwort wie die Quelle `{"status":"ok"}` mit `no-store`. Test in `tests/platform.rs`. Anders als `/up` gilt die Host-Prüfung von `APP_URL`, wie bei allen Routen der App.
 
-- [ ] **8 · Dateien beim Umschalten übertragen (S)**
+- [x] **8 · Dateien beim Umschalten übertragen (S)**
   - **Problem:** Schritt 5 der Umschalt-Anleitung kopiert die Dateien aus dem alten Container (`docs/deployment.md:352`). Das alte Image bringt dafür `wormhole-rs` mit (`Q:Dockerfile:30-65`). Das neue Image hat nur `ca-certificates` und `curl` (`Dockerfile:18-19`) und kann nichts empfangen.
   - **Soll:** `wormhole-rs` wie in der Quelle ins Runtime-Image aufnehmen.
   - **Fertig wenn:** Die Anleitung nennt für Schritt 5 die genauen Befehle auf beiden Seiten.
+  - **Erledigt:** Eigene Stufe `wormhole` im `Dockerfile`, gleiche Version und Prüfsumme wie die Quelle (0.8.1), dazu der Link `wormhole`. `docs/deployment.md`, Schritt 5: alte Seite packt und sendet, neue empfängt ins Volume, verteilt nach der Tabelle und vergleicht die Dateizahlen. Geprüft: Die Stufe baut, das Binary läuft auf `debian:trixie-slim`, die Verteil-Schleife lokal an einem nachgebauten Ordnerbaum. Eine echte Übertragung zwischen den Containern ist nicht geprüft.
 
-- [ ] **9 · 30-Sekunden-Limit auf langen Admin-Routen (S) — Erst nachweisen**
+- [x] **9 · 30-Sekunden-Limit auf langen Admin-Routen (S) — Erst nachweisen**
   - **Problem:** `slow()` (255 s, alt 2) tragen nur fünf Routen. Kandidaten ohne: `GET` und `DELETE /admin/orphan-images` (läuft über alle Dateien), `GET /admin/orders/{order}/production-pdfs/{supplier}` (erzeugt PDFs) und `POST /api/mcp` (reicht an diese Routen durch).
   - **Soll:** Mit realistischer Datenmenge messen. Wo es knapp wird, `slow()` ergänzen.
+  - **Gemessen** (Release-Build, lokale SSD, Wegwerf-Test): `GET /admin/orphan-images` über 40 000 verwaiste Dateien 7–8 s; `DELETE` von 5 000 davon 14 s (prüft erst die ganze Liste neu, dann eine Abfrage je Druckbild); Produktions-PDF mit 5 Druckbildern zu 4000 × 4000 px, so groß wie der Editor sie liefert, 29 s. Wie viele Dateien die Produktion hat, ist nicht bekannt.
+  - **Erledigt:** `slow()` auf allen vier Routen (`src/routes/web.rs`, `src/routes/api.rs`). Ohne Test: Die Zeitgrenze kommt vom Framework, und ein Test über 30 s wäre zu langsam. Nebenbei: Eine Löschliste über 2 MB, etwa 25 000 Einträge, lehnt die JSON-Grenze mit 413 ab.
 
-- [ ] **10 · Cookies und Datenschutztext (S)**
+- [x] **10 · Cookies und Datenschutztext (S)**
   - **Problem:** Das Ziel setzt andere Cookies als die Quelle: das Sitzungs-Cookie des Frameworks, `XSRF-TOKEN` für jeden Besucher und das Gast-Cookie `voenix_guest`. Die Cookie-Liste bei iubenda nennt noch die alten.
   - **Soll:** `docs/deployment.md` listet die Cookies des Ziels mit Zweck und Laufzeit. **Joe:** Liste bei iubenda anpassen. Die App hält die iubenda-Texte 30 Tage im Cache.
+  - **Erledigt:** `docs/deployment.md`, Abschnitt „Cookies und Datenschutztext" unter dem Umstieg. Name, Laufzeit und Flags aus dem Framework-Code (`session_cookie`, `XSRF-TOKEN`) und `src/support/guest.rs`. Der Cache ist kürzer als gedacht: `cache::flexible` hält den Text eine Stunde frisch und nur bei Ausfall von iubenda bis zu 30 Tage. Punkt 15 ändert die Laufzeit von Sitzung und `XSRF-TOKEN`; dann die Tabelle anpassen. **Joe:** Liste bei iubenda anpassen.
 
-- [ ] **11 · Keine Fehlertexte im Log (S–M)**
+- [x] **11 · Keine Fehlertexte im Log (S–M)**
   - **Entschieden (E1):** nur die Fehlertexte angleichen. Die Zeile je Anfrage und die Warnungen bei abgelehnten Anfragen bleiben weg.
   - **Quelle:** `Q:docs/dev/backend/conventions/logging.md`: Ein gefangener Fehler wird als `errorDetails(error)` geloggt, also mit Klasse, Code und Stack, nie mit seinem Text. Der Text kann Daten zitieren: die Eingabe eines Parse-Fehlers, die Antwort eines Anbieters samt Kundenadresse, die Werte einer Datenbankzeile.
   - **Ziel:** An 11 Stellen steht der Fehlertext im Log (`grep -rn '%error' src`), und das Framework loggt ihn bei jedem 5xx.
   - **Soll:** Die 11 Stellen loggen den Fehlertyp und, wo vorhanden, den Code statt des Texts. Für die 5xx-Zeile in der Framework-Doku suchen, ob sie sich anpassen lässt; wenn nicht, im Punkt vermerken.
   - **Fertig wenn:** `grep -rn '%error' src` findet nichts mehr, und die Fehlersuche bleibt möglich: Jede der Stellen nennt weiter, was scheiterte und an welchem Datensatz.
+  - **Erledigt:** `error_details` in `src/support/logging.rs` gibt Typ, SQLSTATE (bei I/O-Fehlern die Art) und Ort des Fehlers zurück, nie den Text. Die 11 Stellen und die iubenda-Warnung in `src/http/handlers/privacy.rs` loggen damit; ihre IDs und Ordner bleiben. Ohne Test: Logs lassen sich im Test nicht abgreifen (Punkt 2). Belassen: die Render-Fehler von krilla in `src/support/production/pdf.rs` und `src/support/invoice.rs`, weil sie nur Schrift-, Bild- und Grenzfehler nennen; die Prüfung, die Text zitieren könnte, ist aus.
+  - **5xx-Zeile:** lässt sich nicht anpassen. Das Framework loggt jede 5xx mit dem Text des Fehlers (Framework-Doku `logging.md`, „Errors and panics"); `with_errors` kann einen Typ nur ganz aus dem Log nehmen (`dont_report`), nicht seinen Text. Das wäre schlechter als der Text, deshalb bleibt sie. Bei einer Datenbankabfrage nennt der Text das SQL mit Platzhaltern; die Meldung von PostgreSQL selbst kann aber einen Wert zitieren (etwa `invalid input syntax`).
 
 ---
 

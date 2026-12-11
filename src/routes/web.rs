@@ -24,8 +24,9 @@ use crate::http::handlers::{
 use crate::http::middleware::{authenticate_admin, no_referrer, require_verified_customer, throttle_all_generations};
 
 /// A generation waits up to 2 × 120 s for fal.ai, and a SPOD call up to its destination's timeout.
-/// Past the framework's 30 s the client got a 503 while the work, and the coin, went on.
-fn slow() -> Timeout {
+/// Past the framework's 30 s the client got a 503 while the work, and the coin, went on. Scanning
+/// tens of thousands of images or laying out a PDF of large print images comes close to 30 s too.
+pub(crate) fn slow() -> Timeout {
     Timeout::after(255.seconds())
 }
 
@@ -204,10 +205,12 @@ pub fn routes(route: &mut Router) {
             route.get("/orders", crate::http::handlers::admin::orders::index);
             route.get("/orders/{order}", crate::http::handlers::admin::orders::show);
             route.post("/orders/{order}/payment-recheck", order_payment_rechecks::store);
-            route.get(
-                "/orders/{order}/production-pdfs/{supplier}",
-                order_production_pdfs::show,
-            );
+            route
+                .get(
+                    "/orders/{order}/production-pdfs/{supplier}",
+                    order_production_pdfs::show,
+                )
+                .middleware(slow());
             resource!(access_tokens);
         });
         route.get("/print-images/{size}/{filename}", admin_print_images::show);
@@ -259,8 +262,10 @@ pub fn routes(route: &mut Router) {
         // Findings and orphaned images can name orders and print images.
         route.middleware(CacheHeaders::new().no_store()).group(|route| {
             route.get("/operations", operations::index);
-            route.get("/orphan-images", orphan_images::index);
-            route.delete("/orphan-images", orphan_images::destroy);
+            route.get("/orphan-images", orphan_images::index).middleware(slow());
+            route
+                .delete("/orphan-images", orphan_images::destroy)
+                .middleware(slow());
         });
     });
 

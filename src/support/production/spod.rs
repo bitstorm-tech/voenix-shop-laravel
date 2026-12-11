@@ -17,6 +17,7 @@ use crate::models::{
     ProductionJob, ProductionJobItem, ProductionSpodDesign, ProductionSpodOrder, RemoteState,
 };
 use crate::support::catalog::SpodProduct;
+use crate::support::logging::error_details;
 use crate::support::spod::client::{
     Configuration, ConfigurationImage, OneTimeItem, OrderAddress, OrderRequest, OrderShipping, Price, ProductType,
     QuantityItem, SpodApi, SpodError,
@@ -74,7 +75,11 @@ pub async fn submit() -> laravel::Result<()> {
         start_attempt(job.id).await?;
         let external_reference = stored.and_then(|order| order.external_reference);
         if let Err(error) = prepare(&job, external_reference).await {
-            tracing::error!(job_id = job.id, %error, "SPOD job submission failed unexpectedly");
+            tracing::error!(
+                job_id = job.id,
+                error = error_details(&error),
+                "SPOD job submission failed unexpectedly"
+            );
             record_failure(job.id, "SUBMISSION_FAILED").await?;
         }
     }

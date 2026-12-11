@@ -9,6 +9,7 @@ pub mod editor;
 pub mod email_changes;
 pub mod email_confirmations;
 pub mod generated_images;
+pub mod health;
 pub mod home;
 pub mod images;
 pub mod magic_coin_request;

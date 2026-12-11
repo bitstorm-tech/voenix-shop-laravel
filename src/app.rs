@@ -64,7 +64,7 @@ pub fn configure() -> ApplicationBuilder {
                     problems.join("\n  - ")
                 )));
             }
-            services::log_startup(config);
+            services::log_startup(config).await;
 
             Ok(())
         })

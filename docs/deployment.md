@@ -55,10 +55,13 @@ Diese drei Dateien sind bereits im Repo: `Dockerfile`, `.dockerignore` und die `
 
 ### Dockerfile (im Repo-Root)
 
-Stufe 1 baut die Assets mit Node 24 (wie die CI), Stufe 2 das Release-Binary, Stufe 3 ist ein schlankes Debian-Image ohne Toolchain. Die App nutzt rustls, deshalb reicht `ca-certificates` – kein OpenSSL nötig.
+Stufe 1 baut die Assets mit Node 24 (wie die CI), Stufe 2 das Release-Binary, Stufe 3 holt `wormhole-rs` (für Schritt 5 des [Umschaltens](#ablauf); die Release-Datei mit geprüfter Prüfsumme, auf anderen Architekturen aus dem Quellcode), Stufe 4 ist ein schlankes Debian-Image ohne Toolchain. Die App nutzt rustls, deshalb reicht `ca-certificates` – kein OpenSSL nötig.
 
 ```dockerfile
 # syntax=docker/dockerfile:1
+
+ARG WORMHOLE_RS_VERSION=0.8.1
+ARG WORMHOLE_RS_AMD64_SHA256=bc5f2491fa483237a7f2b194b1083a21c47b76513a72695dc8cefd55602db1a4
 
 FROM node:24-slim AS assets
 WORKDIR /app
@@ -74,12 +77,26 @@ ENV CARGO_BUILD_BUILD_DIR=/app/target
 COPY . .
 RUN cargo build --release --locked
 
+# Moves files between containers, as when switching over from the old shop; built from source off amd64...
+FROM rust:1-trixie AS wormhole
+ARG WORMHOLE_RS_VERSION
+ARG WORMHOLE_RS_AMD64_SHA256
+RUN if [ "$(dpkg --print-architecture)" = "amd64" ]; then \
+        curl -fsSL -o /tmp/wormhole-rs.tgz "https://github.com/magic-wormhole/magic-wormhole.rs/releases/download/${WORMHOLE_RS_VERSION}/magic-wormhole-cli-x86_64-unknown-linux-gnu.tgz" \
+        && echo "${WORMHOLE_RS_AMD64_SHA256}  /tmp/wormhole-rs.tgz" | sha256sum -c - \
+        && tar -xzf /tmp/wormhole-rs.tgz -C /usr/local/bin wormhole-rs; \
+    else \
+        cargo install --locked --version "${WORMHOLE_RS_VERSION}" --root /usr/local magic-wormhole-cli; \
+    fi
+
 FROM debian:trixie-slim
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --user-group --home-dir /app --shell /usr/sbin/nologin app
 WORKDIR /app
+COPY --from=wormhole /usr/local/bin/wormhole-rs /usr/local/bin/wormhole-rs
+RUN ln -s /usr/local/bin/wormhole-rs /usr/local/bin/wormhole
 COPY --from=app /app/target/release/voenix-shop ./voenix-shop
 COPY --from=assets /app/public ./public
 COPY resources/views ./resources/views
@@ -116,11 +133,14 @@ Der `HEALTHCHECK` fragt alle 30 s `/api/ready`. Anders als `/up` prüft es die D
 - `MOLLIE_API_KEY` fehlt oder `MOLLIE_WEBHOOK_SECRET` ist kürzer als 16 Zeichen,
 - `PRODUCTION_SPOD_WEBHOOK_SECRET` ist gesetzt, aber kürzer als 32 Zeichen oder ohne `OPERATIONS_ALERT_EMAIL`,
 - `OPERATIONS_ALERT_EMAIL` ist keine kommagetrennte Liste gültiger Adressen,
-- `APP_URL` nutzt kein HTTPS und ist nicht `localhost`.
+- `APP_URL` nutzt kein HTTPS und ist nicht `localhost`,
+- `LOG_FORMAT` ist nicht `json`,
+- es gibt ein SPOD-Produktionsziel, aber kein `PRODUCTION_SPOD_WEBHOOK_SECRET`,
+- ein Speicherordner unter `storage/app` lässt sich nicht anlegen oder nicht beschreiben, meist ein vergessener `chown` (siehe [Volume auf den Nicht-Root-Nutzer umstellen](#volume-auf-den-nicht-root-nutzer-umstellen)).
 
-Danach loggt sie eine Zusammenfassung ohne Geheimnisse (`startup configuration`, mit Mollie-Modus `live`/`test`) und warnt, wenn `APP_URL` HTTPS nutzt und `MAIL_MAILER=log` oder `GENERATOR_DUMMY_MODE=true` gesetzt ist.
+Danach loggt sie eine Zusammenfassung ohne Geheimnisse (`startup configuration`, mit Mollie-Modus `live`/`test`) und warnt, wenn `APP_URL` HTTPS nutzt und `MAIL_MAILER=log` oder `GENERATOR_DUMMY_MODE=true` gesetzt ist oder die Datenbankverbindung nicht verschlüsselt ist. Die letzte Warnung ist beim Postgres-Container im privaten Netz von Sliplane erwartet.
 
-Lokal getestet am 3.12.2026 mit einer `postgres:18-alpine`: Der Build klappt (Runtime-Image ca. 60 MB), alle 15 Migrationen laufen beim Start, `/up`, Startseite und `/build/assets/...` liefern `200`. `/up` antwortet unabhängig vom Host, deshalb klappt Sliplanes Health check auch vor dem Setzen der Domain. Lokal selbst ausprobieren; `APP_ENV=local` überspringt die Start-Prüfung:
+Lokal getestet am 3.12.2026 mit einer `postgres:18-alpine`: Der Build klappt (Runtime-Image ca. 60 MB), alle 15 Migrationen laufen beim Start, `/up`, Startseite und `/build/assets/...` liefern `200`. `/up` antwortet unabhängig vom Host, deshalb klappt Sliplanes Health check auch vor dem Setzen der Domain. `/api/health` antwortet wie `/up` ohne Datenbank, mit `{"status":"ok"}`; den Pfad kennen Monitore des alten Shops. Lokal selbst ausprobieren; `APP_ENV=local` überspringt die Start-Prüfung:
 
 ```shell
 docker build -t voenix-shop .
@@ -374,7 +394,40 @@ Den Ablauf zuerst gegen eine Kopie der Produktivdatenbank üben, also gegen eine
     | `images/private/print-images/` | `private/print-images/` |
     | `production/artifacts/` (`<job-id>/<datei>.pdf`) | `private/production-artifacts/` |
 
-    Der Bild-Cache (`images/cache`) bleibt zurück; die neue App erzeugt ihre Verkleinerungen selbst. Die kopierten Dateien müssen dem Nutzer des Containers gehören (siehe [Volume auf den Nicht-Root-Nutzer umstellen](#volume-auf-den-nicht-root-nutzer-umstellen)).
+    Der Bild-Cache (`images/cache`) bleibt zurück; die neue App erzeugt ihre Verkleinerungen selbst. Beide Images bringen `wormhole` mit, das die Dateien über einen öffentlichen Relay-Server Ende-zu-Ende-verschlüsselt überträgt.
+
+    In einer Shell der **alten** App (`sliplane ssh <alte-app>`) packen und senden. Der Befehl zeigt einen Code wie `7-crossover-clockwork` und wartet, bis die neue Seite empfangen hat:
+
+    ```shell
+    cd /app/data
+    tar -czf /tmp/voenix-data.tgz images/public images/private production/artifacts
+    find images/public images/private production/artifacts -type f | wc -l
+    wormhole send --no-qr /tmp/voenix-data.tgz
+    ```
+
+    In einer Shell der **neuen** App (`sliplane ssh <app>`) empfangen, entpacken und in die neuen Ordner verteilen. Ins Volume, nicht nach `/tmp`, weil das Archiv groß sein kann; als Nutzer `app`, deshalb gehören die Dateien gleich dem Container:
+
+    ```shell
+    mkdir -p /app/storage/app/legacy && cd /app/storage/app/legacy
+    wormhole receive --noconfirm <code>
+    tar -xzf voenix-data.tgz
+    while read alt neu; do
+      if [ -d "$alt" ]; then mkdir -p "../$neu" && cp -a "$alt/." "../$neu/"; fi
+    done <<'EOF'
+    images/public/articles/subcategory-example-images public/article-subcategory-example-images
+    images/public/articles/mugs/variant-example-images public/mug-variant-example-images
+    images/public/articles/spod/listing-images public/spod-listing-images
+    images/public/articles/spod/mockups public/spod-mockups
+    images/public/articles/spod/size-charts public/spod-size-charts
+    images/public/prompt-example-images public/prompt-example-images
+    images/private/print-images private/print-images
+    production/artifacts private/production-artifacts
+    EOF
+    find images/public images/private production/artifacts -type f | wc -l
+    cd .. && find public/article-subcategory-example-images public/mug-variant-example-images public/spod-listing-images public/spod-mockups public/spod-size-charts public/prompt-example-images private/print-images private/production-artifacts -type f | wc -l
+    ```
+
+    Die beiden ersten Zahlen (alt und entpackt) müssen gleich sein, die dritte (verteilt) mindestens so groß; größer ist sie, wenn die neue App schon eigene Dateien hat. Ist sie kleiner, liegt ein Ordner außerhalb der Tabelle; dann im Ordner `legacy` nachsehen. Stimmen die Zahlen, den Ordner löschen: `rm -rf /app/storage/app/legacy`.
 
 6. **Webhooks und Domain übernehmen:** `MOLLIE_WEBHOOK_SECRET` und `PRODUCTION_SPOD_WEBHOOK_SECRET` mit denselben Werten wie in der alten App setzen und die Domain der alten App auf die neue umziehen. Die Pfade sind gleich, also bleiben offene Mollie-Zahlungen und die SPOD-Abos gültig.
 7. **Worker und Scheduler der neuen App starten** und prüfen: Ein bestehender Kunde meldet sich mit seinem bisherigen Passwort an und sieht seine Bestellungen samt Bildern; der Admin zeigt dieselben Bestellungen.
@@ -387,6 +440,18 @@ Den Ablauf zuerst gegen eine Kopie der Produktivdatenbank üben, also gegen eine
 - **Queue:** Jobs der neuen App aus der Zeit vor dem Import werden verworfen.
 - **Links und Tokens:** offene Bestätigungs-, Reset- und E-Mail-Änderungslinks sowie die Access-Tokens für MCP. Tokens im Admin neu ausstellen.
 - **Warenkorbposten ohne Druckbild**, die das neue Schema nicht zulässt, und Betriebsbefunde zu Mails der alten Queue.
+
+### Cookies und Datenschutztext
+
+Die neue App setzt andere Cookies als die alte (`voenix.auth`, `XSRF-TOKEN`, `voenix.guest`). Die Cookie-Liste bei iubenda muss deshalb vor dem Umschalten auf diese drei umgestellt werden; alle sind technisch notwendig:
+
+| Cookie | Zweck | Wer bekommt ihn | Laufzeit |
+| --- | --- | --- | --- |
+| `voenix_shop_session` | Sitzung: Anmeldung, Formularfehler, Hinweise. Enthält nur die Sitzungs-ID; die Daten liegen in der Datenbank. `HttpOnly`, `SameSite=Lax`, über HTTPS `Secure`. | jeder Besucher einer Seite | `SESSION_LIFETIME`, also 24 h seit dem letzten Aufruf |
+| `XSRF-TOKEN` | Schutz vor gefälschten Anfragen (CSRF). Der Browser-Code liest ihn und schickt ihn bei jeder Änderung mit, deshalb ohne `HttpOnly`. | jeder Besucher einer Seite | wie die Sitzung |
+| `voenix_guest` | Ordnet Gästen ohne Konto Warenkorb, Magic Coins und Bestellungen zu. Verschlüsselt. | Gäste, erst beim ersten Bild oder Warenkorb-Eintrag | 30 Tage |
+
+Der Name der Sitzung folgt aus `APP_NAME` (`Voenix Shop`). Die Datenschutzseite des Shops liest den Text bei iubenda und hält ihn eine Stunde frisch; danach holt sie ihn beim nächsten Aufruf im Hintergrund neu. Nur wenn iubenda nicht antwortet, zeigt sie den alten Text bis zu 30 Tage weiter.
 
 ## Domain, HTTPS und Auto-Deploy
 

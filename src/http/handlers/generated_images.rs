@@ -9,6 +9,7 @@ use crate::rules;
 use crate::support::catalog::ArticleType;
 use crate::support::fal::{self, Image};
 use crate::support::guest::GuestToken;
+use crate::support::logging::error_details;
 
 /// A customer's photo, the chosen style, and the article whose print shape the design takes.
 #[laravel::input]
@@ -67,7 +68,10 @@ pub async fn store(auth: Auth<User>, input: ValidRequest<Generation>) -> laravel
     }
     let Some(generated) = fal::generate(&image, &prompt, aspect_ratio).await else {
         if let Err(error) = MagicCoinBalance::refund(&owner).await {
-            tracing::error!(%error, "a Magic Coin could not be refunded after a failed generation");
+            tracing::error!(
+                error = error_details(&error),
+                "a Magic Coin could not be refunded after a failed generation"
+            );
         }
         return Err(laravel::abort_with(502, "The image could not be generated."));
     };

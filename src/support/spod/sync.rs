@@ -16,6 +16,7 @@ use crate::jobs::SyncSpodCatalog;
 use crate::models::{PrintFrame, ProductionChannel, ProductionDestination, SpodArticle, SpodImage};
 use crate::support::example_images;
 use crate::support::images::{self, Visibility};
+use crate::support::logging::error_details;
 use crate::support::spod::calibration::{Calibration, Calibrator};
 use crate::support::spod::client::{
     self, CatalogArticle, CatalogVariant, PAGE_LIMIT, SizeChart, SpodApi, SpodError, parse_color_hex,
@@ -824,7 +825,11 @@ impl<'a> Run<'a> {
         match images::store(Visibility::Public, folder, download.bytes, Some(download.content_type)).await {
             Ok(filename) => Some(filename),
             Err(error) => {
-                tracing::error!(%error, folder, "a SPOD picture could not be stored");
+                tracing::error!(
+                    error = error_details(&error),
+                    folder,
+                    "a SPOD picture could not be stored"
+                );
                 None
             }
         }
