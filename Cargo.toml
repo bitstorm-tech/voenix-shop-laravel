@@ -45,3 +45,10 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+# The editor uploads 4000 px WebPs. Debug codecs can exceed the 30 s request timeout.
+[profile.dev.package.image-webp]
+opt-level = 3
+
+[profile.dev.package.libwebp-sys]
+opt-level = 3

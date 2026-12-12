@@ -2,7 +2,7 @@ use app::models::MailKind;
 use app::models::{
     ArticleCategory, Cart, CartStatus, Country, DiscountType, Mug, MugVariant, Order, OrderEvent, OrderItem,
     OrderStatus, Payment, PaymentStatus, Price, Promotion, PromotionRedemption, PromotionReservation, SpodArticle,
-    SpodVariant, User,
+    SpodVariant, User, Vat,
 };
 use app::testing::{outbox, outbox_html};
 use laravel::db;
@@ -327,27 +327,112 @@ async fn a_checkout_that_cannot_succeed_writes_nothing(app: Application) -> lara
     Ok(())
 }
 
-#[laravel::test]
-async fn a_checkout_refuses_a_line_sold_out_since_it_was_added(app: Application) -> laravel::Result<()> {
-    let _disk = storage::fake("local")?;
-    germany().await?;
-    let price = create!(Price::factory() { sales_total_input_cents: 2490 }).await?;
+async fn shirt_on_sale() -> laravel::Result<SpodVariant> {
+    let reduced = create!(Vat::factory() { percent: 7 }).await?;
+    let price = create!(Price::factory() { sales_total_input_cents: 2599, sales_vat: &reduced }).await?;
     let article = create!(SpodArticle::factory().measured() {
         active: true,
         article_category: ArticleCategory::factory(),
         price_id: price.id,
     })
     .await?;
-    let variant = create!(SpodVariant::factory() { spod_article: &article, sku: "SKU-M" }).await?;
+    create!(SpodVariant::factory() { spod_article: &article, sku: "SKU-M" }).await
+}
+
+fn shirt_line(variant: &SpodVariant) -> [(&'static str, String); 4] {
+    [
+        ("article_type", "SPOD".to_owned()),
+        ("article_id", variant.spod_article_id.to_string()),
+        ("variant_id", variant.id.to_string()),
+        ("quantity", "1".to_owned()),
+    ]
+}
+
+#[laravel::test(app = app_with_mollie)]
+async fn a_mixed_cart_requires_a_phone_and_discounts_shipping_too(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("local")?;
+    let mut austria = Country::shipping_to("AT")
+        .await?
+        .expect("the migration ships to Austria");
+    update!(austria {
+        shipping_cost_cents: 690,
+        free_shipping_threshold_cents: None::<i32>
+    })
+    .await?;
+    let mug = mug_on_sale(1999).await?;
+    let shirt = shirt_on_sale().await?;
+    let cart = guest_cart(&app, &mug, 2).await;
+    app.post("/cart/items")
+        .with_cookies_from(&cart)
+        .attach("image", Attachment::fake_image("design.png", 10, 10))
+        .form(shirt_line(&shirt))
+        .await
+        .assert_redirect_to("/cart");
+    create!(Promotion::factory() { coupon_code: "SOMMER" }).await?;
+    app.post("/cart/promotion")
+        .with_cookies_from(&cart)
+        .form([("promotion_code", "Sommer")])
+        .await
+        .assert_redirect();
+
+    let http = client::fake()
+        .with("rest.spod-staging.com/stock/SKU-M", json!(11))
+        .with(
+            "api.mollie.com/v2/payments",
+            mollie_payment("tr_mixed", "open", "65.58"),
+        )
+        .prevent_stray_requests();
+    let mut body = json!({ "shipping_address": address("AT"), "billing_address": address("DE") });
+    app.post("/checkout")
+        .with_cookies_from(&cart)
+        .json(body.clone())
+        .await
+        .assert_invalid(&["shipping_address.phone"]);
+    app.assert_database_count("orders", 0).await;
+    app.assert_database_count("promotion_reservations", 0).await;
+    http.assert_not_sent(|request| request.method() == Method::POST);
+
+    body["shipping_address"]["phone"] = json!("+43 1 23456789");
+    app.post("/checkout")
+        .with_cookies_from(&cart)
+        .json(body)
+        .await
+        .assert_redirect_to("https://www.mollie.com/checkout/tr_mixed");
+    let order = only_order().await?;
+    assert_eq!(
+        (
+            order.subtotal_cents,
+            order.shipping_cost_cents,
+            order.discount_cents,
+            order.total_cents
+        ),
+        (6597, 690, 729, 6558)
+    );
+    assert_eq!(order.shipping_address.country, "AT");
+    assert_eq!(order.billing_address.country, "DE");
+    let items = order.order_items().get().await?;
+    let rates = app::support::invoice::vat_breakdown(&order, &items);
+    assert_eq!(
+        rates
+            .iter()
+            .map(|rate| (rate.percent, rate.net, rate.tax))
+            .collect::<Vec<_>>(),
+        [(19, 3339, 635), (7, 2415, 169)]
+    );
+    http.assert_sent(|request| request.method() == Method::POST && request.data()["amount"]["value"] == "65.58");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_checkout_refuses_a_line_sold_out_since_it_was_added(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("local")?;
+    germany().await?;
+    let variant = shirt_on_sale().await?;
     let cart = app
         .post("/cart/items")
         .attach("image", Attachment::fake_image("design.png", 10, 10))
-        .form([
-            ("article_type", "SPOD".to_owned()),
-            ("article_id", article.id.to_string()),
-            ("variant_id", variant.id.to_string()),
-            ("quantity", "1".to_owned()),
-        ])
+        .form(shirt_line(&variant))
         .await;
     let _http = client::fake()
         .with("rest.spod-staging.com/stock/SKU-M", json!(0))

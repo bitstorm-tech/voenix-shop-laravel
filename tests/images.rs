@@ -100,6 +100,24 @@ async fn an_upload_is_stored_upright_as_webp(app: Application) -> laravel::Resul
 }
 
 #[laravel::test]
+async fn the_cart_keeps_a_full_size_webp_from_the_editor(app: Application) -> laravel::Result<()> {
+    let disk = storage::fake("local")?;
+    let pixels = image::RgbImage::from_pixel(3000, 4000, image::Rgb([200, 30, 30]));
+    let design = webp::Encoder::from_rgb(&pixels, 3000, 4000).encode(92.0);
+
+    add_to_cart(&app, Attachment::from_data(design.to_vec(), "design.webp"))
+        .await
+        .assert_redirect_to("/cart");
+
+    let item = CartItem::query().first().await?.ok_or_else(|| laravel::abort(404))?;
+    let image = PrintImage::find_or_fail(item.print_image_id).await?;
+    let stored = decoded(&disk.get(&image.path()).await?);
+    assert_eq!((stored.width(), stored.height()), (3000, 4000));
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn broken_oversized_and_misdeclared_images_are_refused(app: Application) -> laravel::Result<()> {
     let _disk = storage::fake("local")?;
     let whole = png(64, 64);
