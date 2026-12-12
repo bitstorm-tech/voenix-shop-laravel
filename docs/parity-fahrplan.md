@@ -2,7 +2,7 @@
 
 Ausgangsvergleich vom 11.12.2026 · TypeScript `e7347004` · Laravel Rust `0d490f89`
 
-**Pakete 1 und 2 sind abgeschlossen.** Als Nächstes klären Entwicklung und Betreiber in Paket 3, welche externen Aufrufer und alten Links noch genutzt werden.
+**Pakete 1 bis 3 sind abgeschlossen.** In Paket 4 vergleichen Entwicklung und Abnahme beide Shops im Browser.
 
 Dieser Plan ergänzt [Portierung](porting-todo.md) und [Nachaudit](parity-todo.md). Grundlage ist ein Codevergleich. Die offenen Prüfpunkte sind noch keine im Browser oder mit Produktivdaten bestätigten Fehler. Das Ziel ist ein verlässlicher Wechsel mit dokumentierten Abweichungen. Solange etwa die Kampagnenseite und die PWA entfallen, bleibt eine vollständige Gleichheit beider Shops ausgeschlossen.
 
@@ -53,9 +53,23 @@ Die Reihenfolge und die Freigabekriterien sind Vorschläge. Für eine einzelne A
 
 ## Paket 3 · Kompatibilität nach tatsächlicher Nutzung
 
-- [ ] **3.1 Externe Aufrufer erfassen.** Für Skripte, MCP-Clients, gespeicherte Bildlinks und Lieferantenzugänge jeweils alten Pfad, neuen Aufruf, Nutzer und Testfall festhalten. Alte JSON-Endpunkte und neue Inertia-Antworten unterscheiden. Für jeden aktiven Aufrufer entweder den Client umstellen oder eine gezielte Kompatibilitätsroute vorsehen. Den eigenständigen Server `Q:spod-mcp/` mit `spod_read` und `spod_write` separat betrachten.
-- [ ] **3.2 MCP prüfen.** Mit einem Test-Token `admin_endpoints` nach Pfad filtern, einen Datensatz lesen, eine gültige und eine ungültige Änderung senden. Die Quelle liefert bei der Pfadabfrage JSON-Schemas der Eingaben. [mcp.rs](../src/support/mcp.rs) listet Methoden, Pfade und Formate. Brauchen Clients die Schemas, diese für die verwendeten Schreibzugriffe liefern und in [tests/mcp.rs](../tests/mcp.rs) gegen die akzeptierten Eingaben prüfen. Zugriff auf Bestellungen und Zugangsdaten muss gesperrt bleiben.
-- [ ] **3.3 Alte Lesezeichen.** Die folgende Zuordnung für tatsächlich genutzte Links testen. Bei Weiterleitungen Filter und IDs erhalten, Rollenprüfung am Ziel prüfen und Schleifen ausschließen. Alte Bestätigungs- oder Reset-Links lassen sich durch Weiterleiten allein nicht reaktivieren.
+- [x] **3.1 Externe Aufrufer erfasst.** Laut Betreiber werden keine alten Aufrufer oder Lesezeichen mehr benötigt (12.12.2026). Damit entfällt die Umstellung externer Clients. Die folgenden Aufrufe beziehen sich auf die Quelle `e7347004` und das Ziel `6705c8a0`.
+
+| Nutzer und Zweck | Bisher | Neuer Aufruf und Beleg |
+|---|---|---|
+| Entwicklung, Beispielkatalog | `Q:scripts/seed-catalog.mjs` mit `/api/auth/login`, `/api/antiforgery/token` und JSON unter `/api/admin/…` | Auf einer frisch migrierten Entwicklungsdatenbank einmal `laravel db:seed`. Der [Shoptest](../tests/storefront.rs#L208) findet drei Tassen und drei Stile mit Preisen. Der Seeder legt auch Testkonten an. |
+| Admin, Shop-MCP | `/api/mcp` mit Werkzeugpfaden wie `/api/admin/countries`, Listen als JSON-Arrays | `POST /api/mcp` mit neuem Bearer-Token und Pfaden wie `/admin/countries`. [Lesen und Ändern](../tests/mcp.rs#L282) siehe 3.2. |
+| Entwicklung, direkter SPOD-Zugriff | Lokaler Stdio-Server `Q:spod-mcp/src/index.ts` | Unverändert separat. In einer Kopie mit `bun.lock` bestanden alle zwölf Tests mit simulierten HTTP-Antworten. `spod_read` und `spod_write` erreichen die Partner-API direkt. In Produktion ist Schreiben standardmäßig ausgeblendet. |
+| Alle Besucher, Katalogbilder | `/api/images/public/{breite}/{pfad}` | `/api/images/{breite}/{pfad}` liefert [das Bild in der gewählten Breite](../tests/images.rs#L165). |
+| Besitzer und Admins, Druckbilder | `/api/images/guest/{breite}/{id}` bzw. `/api/images/private/{breite}/print-images/{datei}` | [Zugriffstest](../tests/images.rs#L258) für `/print-images/{breite}/{id}` und `/admin/print-images/{breite}/{datei}`. Alte Gast-Cookies verlieren ihre Zuordnung. |
+| Lieferanten, Anmeldung und Aufträge | `/supplier/jobs` mit JSON aus `/api/supplier/me` und `/api/supplier/production-jobs` | [Einladung und Anmeldung](../tests/supplier_logins.rs#L34), dann [Lieferantenportal](../tests/session.rs#L41) unter `/supplier/production-jobs`. Die Inertia-Seite enthält den Namen und nur die eigenen Aufträge. |
+| Lieferanten, PDF und Versand | `GET /api/supplier/production-jobs/{id}/pdf` und `POST …/{id}/ship` | [PDF](../tests/production.rs#L281) über `GET /production-jobs/{id}/document`, [Versand](../tests/production.rs#L199) über `POST /production-jobs/{id}/shipment`. Ein fremder Lieferant erhält jeweils 404. |
+
+- [x] **3.2 Shop-MCP geprüft.** Auf `6705c8a0` liefert [admin_endpoints](../tests/mcp.rs#L150) für `/admin/countries` die vier passenden Einträge mit Methoden, Pfaden und Formaten. Kein benötigter Client setzt die JSON-Schemas der Quelle voraus. Mit Test-Token lieferte `admin_read` HTTP 200 mit Inertia-Komponente und `props.countries`. Ein PUT per `admin_write` speicherte 875 Cent Versandkosten und lieferte HTTP 302. Bei −1 Cent kamen HTTP 422 und der Feldfehler für `shipping_cost_cents`. Die 875 Cent blieben erhalten.
+
+  **Zugriff auf Lieferantenkonten korrigiert.** Auf `45598beb` lieferte die Lieferantenliste über MCP auch die verknüpften Benutzerkonten. Auf `6705c8a0` lädt der [Handler](../src/http/handlers/admin/suppliers.rs#L44) die Konten nur für eine Admin-Sitzung. Der [Regressionstest](../tests/mcp.rs#L316) prüft MCP, direkten Bearer-Zugriff und Sitzung. Für Bestellliste, Details, Produktions-PDFs, Produktionsziele, Tokenverwaltung und das Anlegen von Lieferantenzugängen erhält das Werkzeug HTTP 401.
+
+- [x] **3.3 Alte Lesezeichen bewertet.** Auf `45598beb` lieferten Stichproben für Gutscheine, Tasseneditor und Lieferantenportal HTTP 404, ein alter öffentlicher Bildlink HTTP 400. Entsprechend der Betreiberentscheidung bleiben die alten Pfade auf `6705c8a0` ohne Weiterleitung. Die Zuordnung dient zum Ersetzen alter Links. Offene Bestätigungs- und Reset-Links müssen neu angefordert werden.
 
 | Alter Pfad | Neuer Pfad |
 |---|---|
@@ -72,11 +86,18 @@ Die Reihenfolge und die Freigabekriterien sind Vorschläge. Für eine einzelne A
 | `/admin/images/orphans` | `/admin/orphan-images` |
 | `/supplier/jobs` | `/supplier/production-jobs` |
 
-- [ ] **3.4 Admin-Bedienung.** Bestellnummer als Zahl und mit `ORD-` suchen, Bestellung öffnen und die PDFs zweier Lieferanten herunterladen. Inhalt und Zuordnung prüfen. Entscheiden, ob der Direktabruf aus der Liste und die separaten Aktualisieren-Schaltflächen wieder gebraucht werden.
+- [x] **3.4 Admin-Bedienung geprüft.** In Chromium am laufenden Shop auf `6705c8a0` mit gebautem Frontend und separater PostgreSQL-Datenbank fanden `11000` und `ORD-11000` unter zwei Testbestellungen genau dieselbe Bestellung. Beide Eingaben führten zu `/admin/orders?order=11000`. Die Detailseite ließ sich öffnen und neu laden. Beide Downloads enthielten auf der ersten Seite die richtige Lieferadresse und auf allen Seiten die Bestellnummer.
+
+  | Download | Geprüfter Inhalt |
+  |---|---|
+  | `ORD-11000-supplier-1.pdf` | Zwei Seiten, eine Druckseite mit SKU-1 und rotem Motiv, Zähler 1/1. |
+  | `ORD-11000-supplier-2.pdf` | Drei Seiten, zwei Druckseiten mit SKU-2 und blauem Motiv, Zähler 1/2 und 2/2. |
+
+  Die Prüfung mit PDF.js umfasste Text und eingebettete Bilddaten. Der [Feature-Test](../tests/production.rs#L596) entfernt zusätzlich das erste Druckbild. Nur der erste Download scheitert. Für diesen Ablauf genügen der Abruf auf der Detailseite und das Neuladen im Browser. Direktabruf aus der Liste und separate Aktualisieren-Schaltflächen entfallen.
 
 ### Abnahme
 
-Alle für den Betrieb benötigten Clients und Lieferantenzugänge funktionieren mit dem neuen Shop. Komfortwünsche ohne betroffenen Arbeitsablauf können nach dem Wechsel folgen.
+**Bestanden auf `6705c8a0`.** Kein benötigter Altclient ist offen. Die Zugangsprüfungen liefen mit Testkonten. Der Vergleich beider Lieferantenportale folgt in B7.
 
 ## Paket 4 · Vergleich im Browser
 
@@ -141,3 +162,4 @@ Pro Durchlauf eine Zeile ergänzen. Keine Kundendaten, Tokens oder Zugangsdaten 
 |---|---|---|---|---|
 | 11.12.2026 | `e7347004` / `d7b090b9` | [Paket 1](#paket-1--bestellung-und-zahlung-absichern) | Alle 407 Rust-Tests bestanden, davon 12 Checkout-Tests mit PostgreSQL und simulierter Mollie-API. Formatprüfung, Clippy, TypeScript, Frontend-Lint und Build erfolgreich. | Entwicklung übernimmt Paket 2. Der Browservergleich folgt in Paket 4. |
 | 11.12.2026 | `e7347004` / `c74020f4` | [Paket 2](#paket-2--eingaben-erhalten-und-fehler-verständlich-machen) | 414 Rust-Tests bestanden, davon sieben neue Fälle. Formatprüfung, Clippy, TypeScript, Frontend-Lint und Build erfolgreich. Browserprotokoll unter Paket 2. | Entwicklung und Betreiber klären die tatsächlich genutzten Schnittstellen in Paket 3. |
+| 12.12.2026 | `e7347004` / `6705c8a0` | [Paket 3](#paket-3--kompatibilität-nach-tatsächlicher-nutzung) | 417 Rust-Tests und zwölf separate SPOD-MCP-Tests bestanden. Formatprüfung, Clippy, TypeScript, Frontend-Lint und Build erfolgreich. Betreiberentscheidung und Chromium-Prüfung mit zwei PDFs unter Paket 3. | Entwicklung und Abnahme vergleichen die Commit-Stände und starten Paket 4. |
