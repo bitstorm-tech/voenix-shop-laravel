@@ -10,8 +10,10 @@ use crate::support::constraints;
 
 #[laravel::input(fills = PromptSlot)]
 #[validate(authorize(PromptSlotPolicy::manage))]
+#[derive(schemars::JsonSchema)]
 pub struct PromptSlotInput {
     #[validate(required, max_length(255))]
+    #[schemars(length(min = 1, max = 255))]
     pub name: String,
 }
 

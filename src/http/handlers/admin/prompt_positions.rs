@@ -7,8 +7,10 @@ use crate::models::{Prompt, PromptPolicy};
 /// The 1-based place to move a prompt to; past the end means last.
 #[laravel::input]
 #[validate(authorize(PromptPolicy::manage))]
+#[derive(schemars::JsonSchema)]
 pub struct PositionInput {
     #[validate(required, min_value(1))]
+    #[schemars(range(min = 1))]
     pub position: usize,
 }
 

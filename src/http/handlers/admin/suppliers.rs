@@ -10,34 +10,48 @@ use crate::support::constraints;
 
 #[laravel::input(fills = Supplier)]
 #[validate(authorize(SupplierPolicy::manage))]
+#[derive(schemars::JsonSchema)]
 pub struct SupplierInput {
     #[validate(required, max_length(255))]
+    #[schemars(length(min = 1, max = 255))]
     pub name: String,
     #[validate(max_length(255))]
+    #[schemars(length(max = 255))]
     pub title: Option<String>,
     #[validate(max_length(255))]
+    #[schemars(length(max = 255))]
     pub first_name: Option<String>,
     #[validate(max_length(255))]
+    #[schemars(length(max = 255))]
     pub last_name: Option<String>,
     #[validate(max_length(255))]
+    #[schemars(length(max = 255))]
     pub street: Option<String>,
     #[validate(max_length(255))]
+    #[schemars(length(max = 255))]
     pub house_number: Option<String>,
     #[validate(max_length(255))]
+    #[schemars(length(max = 255))]
     pub city: Option<String>,
     #[validate(max_length(20))]
+    #[schemars(length(max = 20))]
     pub postal_code: Option<String>,
     #[validate(exists(Country::id), label = "country")]
     pub country_id: Option<i64>,
     #[validate(max_length(255), label = "phone 1")]
+    #[schemars(length(max = 255))]
     pub phone_number1: Option<String>,
     #[validate(max_length(255), label = "phone 2")]
+    #[schemars(length(max = 255))]
     pub phone_number2: Option<String>,
     #[validate(max_length(255), label = "phone 3")]
+    #[schemars(length(max = 255))]
     pub phone_number3: Option<String>,
     #[validate(max_length(255), email)]
+    #[schemars(length(max = 255))]
     pub email: Option<String>,
     #[validate(max_length(255))]
+    #[schemars(length(max = 255))]
     pub website: Option<String>,
 }
 

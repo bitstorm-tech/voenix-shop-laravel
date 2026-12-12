@@ -9,22 +9,27 @@ use crate::models::{Country, CountryPolicy, User};
 
 #[laravel::input(fills = Country)]
 #[validate(authorize(CountryPolicy::manage))]
+#[derive(schemars::JsonSchema)]
 pub struct CountryInput {
     #[validate(required, max_length(255))]
+    #[schemars(length(min = 1, max = 255))]
     pub name: String,
     #[transform(uppercase)]
     #[validate(required, regex(r"\A[A-Z]{2}\z").message("The :attribute field must be two letters."))]
+    #[schemars(extend("pattern" = "^[A-Za-z]{2}$"))]
     pub code: String,
     #[validate(
         required,
         min_value(0).message("The :attribute must not be negative."),
         label = "shipping cost"
     )]
+    #[schemars(range(min = 0))]
     pub shipping_cost_cents: i32,
     #[validate(
         min_value(1).message("The :attribute must be greater than zero."),
         label = "free shipping threshold"
     )]
+    #[schemars(range(min = 1))]
     pub free_shipping_threshold_cents: Option<i32>,
 }
 

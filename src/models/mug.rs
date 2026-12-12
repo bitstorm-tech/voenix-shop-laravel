@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::models::{ArticleCategory, ArticleSubcategory, MugVariant, Supplier, User};
 
 /// The shape the image generator produces for the print.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum, schemars::JsonSchema)]
 pub enum PrintAspectRatio {
     #[default]
     #[serde(rename = "16:9")]

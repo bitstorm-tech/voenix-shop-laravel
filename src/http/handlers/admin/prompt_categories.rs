@@ -10,8 +10,10 @@ use crate::support::constraints;
 
 #[laravel::input(fills = PromptCategory)]
 #[validate(authorize(PromptCategoryPolicy::manage))]
+#[derive(schemars::JsonSchema)]
 pub struct PromptCategoryInput {
     #[validate(required, max_length(200))]
+    #[schemars(length(min = 1, max = 200))]
     pub name: String,
     pub active: bool,
 }

@@ -7,8 +7,10 @@ use crate::models::{SpodArticle, SpodArticlePolicy};
 /// The 1-based place to move an article to; past the end means last.
 #[laravel::input]
 #[validate(authorize(SpodArticlePolicy::manage))]
+#[derive(schemars::JsonSchema)]
 pub struct PositionInput {
     #[validate(required, min_value(1))]
+    #[schemars(range(min = 1))]
     pub position: usize,
 }
 

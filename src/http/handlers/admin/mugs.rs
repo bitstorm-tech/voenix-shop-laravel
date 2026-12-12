@@ -17,12 +17,16 @@ use crate::support::pricing::{self, CalculatedPrice, PriceInput};
 /// price keeps the stored one.
 #[laravel::input(fills = Mug)]
 #[validate(authorize(MugPolicy::manage))]
+#[derive(schemars::JsonSchema)]
 pub struct MugInput {
     #[validate(required, max_length(255))]
+    #[schemars(length(min = 1, max = 255))]
     pub name: String,
     #[validate(required, max_length(1000), label = "short description")]
+    #[schemars(length(min = 1, max = 1000))]
     pub description_short: String,
     #[validate(required, max_length(5000), label = "long description")]
+    #[schemars(length(min = 1, max = 5000))]
     pub description_long: String,
     #[serde(default)]
     pub active: bool,
@@ -37,28 +41,40 @@ pub struct MugInput {
     #[validate(exists(Supplier::id), label = "supplier")]
     pub supplier_id: Option<i64>,
     #[validate(max_length(255))]
+    #[schemars(length(max = 255))]
     pub supplier_article_name: Option<String>,
     #[validate(max_length(255))]
+    #[schemars(length(max = 255))]
     pub supplier_article_number: Option<String>,
     #[serde(default)]
     pub print_aspect_ratio: PrintAspectRatio,
     #[validate(min_value(1), label = "height")]
+    #[schemars(range(min = 1))]
     pub height_mm: Option<i32>,
     #[validate(min_value(1), label = "diameter")]
+    #[schemars(range(min = 1))]
     pub diameter_mm: Option<i32>,
     #[validate(min_value(1), label = "print template width")]
+    #[schemars(range(min = 1))]
     pub print_template_width_mm: Option<i32>,
     #[validate(min_value(1), label = "print template height")]
+    #[schemars(range(min = 1))]
     pub print_template_height_mm: Option<i32>,
     #[validate(max_length(255))]
+    #[schemars(length(max = 255))]
     pub filling_quantity: Option<String>,
+    /// Defaults to false when mug dimensions are provided.
     pub dishwasher_safe: Option<bool>,
     #[validate(min_value(1), label = "document format width")]
+    #[schemars(range(min = 1))]
     pub document_format_width_mm: Option<i32>,
     #[validate(min_value(1), label = "document format height")]
+    #[schemars(range(min = 1))]
     pub document_format_height_mm: Option<i32>,
     #[validate(min_value(0), label = "document format bottom margin")]
+    #[schemars(range(min = 0))]
     pub document_format_margin_bottom_mm: Option<i32>,
+    /// Replaces all variants. Include the IDs of all variants to keep and mark exactly one as default in a nonempty list.
     #[fill(skip)]
     #[serde(default)]
     pub mug_variants: Vec<MugVariantInput>,
@@ -86,20 +102,25 @@ impl MugInput {
 /// The variant list is the complete intended state: an id updates that variant, no id adds one,
 /// and a stored variant the list leaves out is deleted.
 #[laravel::input(fills = MugVariant)]
+#[derive(schemars::JsonSchema)]
 pub struct MugVariantInput {
     #[fill(skip)]
     pub id: Option<i64>,
     #[validate(required, max_length(255))]
+    #[schemars(length(min = 1, max = 255))]
     pub name: String,
     #[validate(required, max_length(255), label = "inside color")]
+    #[schemars(length(min = 1, max = 255))]
     pub inside_color_code: String,
     #[validate(required, max_length(255), label = "outside color")]
+    #[schemars(length(min = 1, max = 255))]
     pub outside_color_code: String,
     #[serde(default)]
     pub is_default: bool,
     #[serde(default)]
     pub active: bool,
     #[validate(max_length(255), label = "example image")]
+    #[schemars(length(max = 255))]
     pub example_image_filename: Option<String>,
 }
 

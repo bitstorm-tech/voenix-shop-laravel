@@ -1,9 +1,9 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use app::models::{AccessToken, Country, Order, Supplier, User};
-use app::support::mcp::ENDPOINTS;
+use app::models::{AccessToken, ArticleCategory, Country, Mug, MugVariant, Order, PromptCategory, Supplier, User, Vat};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
+use serde_json::Value;
 
 async fn admin_token() -> laravel::Result<String> {
     let admin = User::factory().admin().create().await?;
@@ -169,18 +169,34 @@ async fn the_endpoint_list_is_exactly_the_routes_a_token_opens(app: Application)
             (methods.join("|"), route.uri.clone())
         })
         .collect();
-    let listed: BTreeSet<(String, String)> = ENDPOINTS
-        .iter()
-        .map(|(method, path, _)| ((*method).to_owned(), (*path).to_owned()))
+    let (overview, failed) = tool(&app, &token, "admin_endpoints", json!({})).await;
+    assert!(!failed);
+    let listed: BTreeSet<(String, String)> = overview
+        .lines()
+        .map(|line| {
+            let mut fields = line.split_whitespace();
+            (fields.next().unwrap().to_owned(), fields.next().unwrap().to_owned())
+        })
         .collect();
     assert_eq!(listed, opened);
 
-    let (lines, is_error) = tool(&app, &token, "admin_endpoints", json!({ "path": "/admin/countries" })).await;
-    assert!(!is_error);
-    assert_eq!(
-        lines,
-        "GET /admin/countries\nPOST /admin/countries json\nDELETE /admin/countries/{country}\nPUT|PATCH /admin/countries/{country} json"
-    );
+    let (details, failed) = tool(&app, &token, "admin_endpoints", json!({ "path": "/admin/" })).await;
+    assert!(!failed);
+    let entries: Vec<_> = details.split("\n\n").collect();
+    assert_eq!(entries.len(), overview.lines().count());
+    for (line, entry) in overview.lines().zip(entries) {
+        if line.ends_with(" json") {
+            let (header, body) = entry.split_once('\n').expect("a JSON body schema");
+            assert_eq!(header, line);
+            let schema: Value = serde_json::from_str(body)?;
+            assert_eq!(schema["type"], "object", "{line}");
+            assert!(jsonschema::meta::is_valid(&schema), "{line}");
+            jsonschema::validator_for(&schema).unwrap();
+        } else {
+            assert_eq!(entry, line);
+            assert!(line.starts_with("GET ") || line.starts_with("DELETE ") || line.ends_with(" multipart"));
+        }
+    }
     for locked in [
         "/admin/orders",
         "/admin/production",
@@ -194,9 +210,23 @@ async fn the_endpoint_list_is_exactly_the_routes_a_token_opens(app: Application)
             !listed.iter().any(|(_, path)| path.starts_with(locked)),
             "{locked} is listed"
         );
+        let (details, failed) = tool(&app, &token, "admin_endpoints", json!({ "path": locked })).await;
+        assert!(!failed && details.is_empty(), "{locked}");
     }
 
     Ok(())
+}
+
+async fn schemas(app: &Application, token: &str, prefix: &str) -> BTreeMap<String, Value> {
+    let (text, failed) = tool(app, token, "admin_endpoints", json!({ "path": prefix })).await;
+    assert!(!failed, "{text}");
+    text.split("\n\n")
+        .filter_map(|entry| entry.split_once('\n'))
+        .map(|(header, body)| {
+            let endpoint = header.strip_suffix(" json").unwrap();
+            (endpoint.to_owned(), serde_json::from_str(body).unwrap())
+        })
+        .collect()
 }
 
 #[laravel::test]
@@ -283,6 +313,22 @@ async fn admin_write_updates_a_country_read_from_the_page_and_rejects_a_negative
     app: Application,
 ) -> laravel::Result<()> {
     let token = admin_token().await?;
+    let inputs = schemas(&app, &token, "/admin/countries").await;
+    assert_eq!(inputs.len(), 2);
+    let schema = &inputs["PUT|PATCH /admin/countries/{country}"];
+    assert_eq!(schema, &inputs["POST /admin/countries"]);
+    assert!(jsonschema::is_valid(
+        schema,
+        &json!({ "name": "Denmark", "code": "dk", "shipping_cost_cents": 0 })
+    ));
+    assert!(!jsonschema::is_valid(
+        schema,
+        &json!({ "name": "Denmark", "code": "DEN", "shipping_cost_cents": 0 })
+    ));
+    assert!(!jsonschema::is_valid(
+        schema,
+        &json!({ "name": "Denmark", "code": "DK" })
+    ));
     let (text, failed) = tool(&app, &token, "admin_read", json!({ "path": "/admin/countries" })).await;
     assert!(!failed, "{text}");
     let page: serde_json::Value = serde_json::from_str(text.strip_prefix("HTTP 200\n").unwrap())?;
@@ -299,11 +345,13 @@ async fn admin_write_updates_a_country_read_from_the_page_and_rejects_a_negative
         },
     });
 
+    assert!(jsonschema::is_valid(schema, &change["body"]));
     let (saved, failed) = tool(&app, &token, "admin_write", change.clone()).await;
     assert!(!failed && saved.starts_with("HTTP 302\nLocation: "), "{saved}");
     assert_eq!(Country::find_or_fail(id).await?.shipping_cost_cents, 875);
 
     change["body"]["shipping_cost_cents"] = json!(-1);
+    assert!(!jsonschema::is_valid(schema, &change["body"]));
     let (error, failed) = tool(&app, &token, "admin_write", change).await;
     assert!(failed && error.starts_with("HTTP 422\n"), "{error}");
     assert!(error.contains("\"shipping_cost_cents\""), "{error}");
@@ -404,6 +452,183 @@ async fn the_tools_reach_no_locked_route_and_no_path_outside_the_admin(app: Appl
     )
     .await
     .assert_json(json!({ "error": { "code": -32602 } }));
+
+    Ok(())
+}
+
+async fn assert_write(app: &Application, token: &str, method: &str, path: &str, body: &Value, status: u16) -> String {
+    let (text, failed) = tool(
+        app,
+        token,
+        "admin_write",
+        json!({ "method": method, "path": path, "body": body }),
+    )
+    .await;
+    assert_eq!(failed, status >= 400, "{text}");
+    assert!(text.starts_with(&format!("HTTP {status}")), "{text}");
+    text
+}
+
+#[laravel::test]
+async fn schemas_follow_the_method_and_body_of_each_route(app: Application) -> laravel::Result<()> {
+    let token = admin_token().await?;
+    let inputs = schemas(&app, &token, "/admin/").await;
+    let create = &inputs["POST /admin/prompt-slot-variants"];
+    let update = &inputs["PUT|PATCH /admin/prompt-slot-variants/{prompt_slot_variant}"];
+    let variant = json!({ "name": "Variant", "prompt": "Watercolor" });
+    assert!(!jsonschema::is_valid(create, &variant));
+    jsonschema::validate(update, &variant).unwrap();
+    assert!(update["properties"].get("prompt_slot_id").is_none());
+
+    let delete = &inputs["DELETE /admin/orphan-images"];
+    assert_eq!(delete["properties"]["images"]["maxItems"], 10000);
+    assert!(!jsonschema::is_valid(delete, &json!({ "images": [] })));
+    jsonschema::validate(
+        delete,
+        &json!({ "images": [{ "visibility": "private", "path": "old.png" }] }),
+    )
+    .unwrap();
+
+    let article = &inputs["PUT|PATCH /admin/spod-articles/{spod_article}"];
+    let mut body = json!({ "active": true });
+    assert!(!jsonschema::is_valid(article, &body));
+    body["article_category_id"] = json!(1);
+    assert!(!jsonschema::is_valid(article, &body));
+    body["default_variant_id"] = json!(2);
+    jsonschema::validate(article, &body).unwrap();
+
+    Ok(())
+}
+
+fn price(vat: &Vat) -> Value {
+    json!({
+        "purchase_vat_id": vat.id,
+        "purchase_calculation_mode": "NET",
+        "purchase_active_row": "COST",
+        "purchase_price_input_cents": 1000,
+        "purchase_cost_input_cents": 100,
+        "purchase_cost_percent": 0,
+        "sales_vat_id": vat.id,
+        "sales_calculation_mode": "GROSS",
+        "sales_active_row": "TOTAL",
+        "sales_margin_input_cents": 0,
+        "sales_margin_percent": 0,
+        "sales_total_input_cents": 1990,
+        "discount_type": null,
+        "discount_value": null,
+    })
+}
+
+#[laravel::test]
+async fn prompt_schema_describes_the_nested_price_and_model_default(app: Application) -> laravel::Result<()> {
+    let token = admin_token().await?;
+    let category = PromptCategory::factory().create().await?;
+    let vat = Vat::factory().create().await?;
+    let inputs = schemas(&app, &token, "/admin/prompts").await;
+    let schema = &inputs["POST /admin/prompts"];
+    let mut body = json!({
+        "title": "Watercolor",
+        "prompt_text": "Paint it in watercolor",
+        "prompt_category_id": category.id,
+        "active": true,
+        "archived": false,
+        "price": price(&vat),
+    });
+
+    assert_eq!(schema["properties"]["prompt_slot_variant_ids"]["default"], json!([]));
+    jsonschema::validate(schema, &body).unwrap();
+    assert_write(&app, &token, "POST", "/admin/prompts", &body, 302).await;
+    app.assert_database_has(
+        "prompts",
+        json!({
+            "title": "Watercolor", "llm": schema["properties"]["llm"]["default"]
+        }),
+    )
+    .await;
+
+    body["price"]["sales_active_row"] = json!("INVALID");
+    assert!(!jsonschema::is_valid(schema, &body));
+    let error = assert_write(&app, &token, "POST", "/admin/prompts", &body, 422).await;
+    assert!(error.contains("sales_active_row"), "{error}");
+    app.assert_database_count("prompts", 1).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn discount_schemas_distinguish_percentages_from_whole_cents(app: Application) -> laravel::Result<()> {
+    let token = admin_token().await?;
+    let inputs = schemas(&app, &token, "/admin/price-calculations").await;
+    let schema = &inputs["POST /admin/price-calculations"];
+    let mut body = price(&Vat::factory().create().await?);
+    for (kind, value, valid) in [
+        (json!("PERCENTAGE"), json!(12.5), true),
+        (json!("PERCENTAGE"), json!(101), false),
+        (json!("FIXED_AMOUNT"), json!(125), true),
+        (json!("FIXED_AMOUNT"), json!(12.5), false),
+        (json!("FIXED_AMOUNT"), Value::Null, false),
+        (Value::Null, json!(10), false),
+    ] {
+        body["discount_type"] = kind;
+        body["discount_value"] = value;
+        assert_eq!(jsonschema::is_valid(schema, &body), valid, "{body}");
+        let status = if valid { 200 } else { 422 };
+        assert_write(&app, &token, "POST", "/admin/price-calculations", &body, status).await;
+    }
+
+    let inputs = schemas(&app, &token, "/admin/promotions").await;
+    let promotion = &inputs["POST /admin/promotions"];
+    assert_eq!(promotion["properties"]["starts_at"]["format"], "date-time");
+    assert_eq!(promotion["properties"]["is_active"]["default"], false);
+    let mut coupon =
+        json!({ "name": "Save", "coupon_code": "SAVE", "discount_type": "PERCENTAGE", "discount_value": 15 });
+    jsonschema::validate(promotion, &coupon).unwrap();
+    coupon["discount_value"] = json!(101);
+    assert!(!jsonschema::is_valid(promotion, &coupon));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn mug_schemas_distinguish_creation_from_an_update_with_a_stored_price(app: Application) -> laravel::Result<()> {
+    let token = admin_token().await?;
+    let inputs = schemas(&app, &token, "/admin/mugs").await;
+    let create = &inputs["POST /admin/mugs"];
+    let update = &inputs["PUT|PATCH /admin/mugs/{mug}"];
+    let category = ArticleCategory::factory().create().await?;
+    let mut draft = json!({ "name": "Classic", "description_short": "White", "description_long": "White mug" });
+    jsonschema::validate(create, &draft).unwrap();
+    draft["height_mm"] = json!(95);
+    assert!(!jsonschema::is_valid(create, &draft));
+    let mut mug = json!({
+        "name": "Classic", "description_short": "White", "description_long": "White mug",
+        "active": true, "article_category_id": category.id, "height_mm": 95, "diameter_mm": 80,
+        "print_template_width_mm": 200, "print_template_height_mm": 90,
+        "document_format_width_mm": 210, "document_format_height_mm": 100,
+        "document_format_margin_bottom_mm": 0,
+        "mug_variants": [{
+            "name": "White", "inside_color_code": "#ffffff", "outside_color_code": "#ffffff",
+            "active": true, "is_default": true
+        }]
+    });
+    jsonschema::validate(update, &mug).unwrap();
+    assert!(!jsonschema::is_valid(create, &mug));
+    let error = assert_write(&app, &token, "POST", "/admin/mugs", &mug, 422).await;
+    assert!(error.contains("price"), "{error}");
+
+    mug["price"] = price(&Vat::factory().create().await?);
+    jsonschema::validate(create, &mug).unwrap();
+    assert_write(&app, &token, "POST", "/admin/mugs", &mug, 302).await;
+    let stored = Mug::query().first().await?.unwrap();
+    let variant = MugVariant::query().first().await?.unwrap();
+    mug["mug_variants"][0]["id"] = json!(variant.id);
+    mug.as_object_mut().unwrap().remove("price");
+    jsonschema::validate(update, &mug).unwrap();
+    let path = format!("/admin/mugs/{}", stored.id);
+    assert_write(&app, &token, "PATCH", &path, &mug, 302).await;
+    assert_eq!(Mug::find_or_fail(stored.id).await?.price_id, stored.price_id);
+    mug["mug_variants"][0]["is_default"] = json!(false);
+    assert!(!jsonschema::is_valid(update, &mug));
 
     Ok(())
 }

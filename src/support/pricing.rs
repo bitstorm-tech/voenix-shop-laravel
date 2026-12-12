@@ -12,17 +12,21 @@ use crate::models::{CalculationMode, DiscountType, Price, PricePolicy, PurchaseA
 /// at most two decimals; a discount is the pair of type and value, or neither.
 #[laravel::input(fills = Price)]
 #[validate(authorize(PricePolicy::manage))]
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+#[schemars(extend("oneOf" = discount_options()))]
 pub struct PriceInput {
     #[validate(required, exists(Vat::id))]
     pub purchase_vat_id: i64,
     pub purchase_calculation_mode: CalculationMode,
     pub purchase_active_row: PurchaseActiveRow,
     #[validate(required, min_value(0))]
+    #[schemars(range(min = 0))]
     pub purchase_price_input_cents: i32,
     #[validate(required, min_value(0))]
+    #[schemars(range(min = 0))]
     pub purchase_cost_input_cents: i32,
     #[validate(required, decimal(0, 2), between(0, 9999.99))]
+    #[schemars(with = "serde_json::Number", extend("multipleOf" = 0.01), range(min = 0, max = 9999.99))]
     pub purchase_cost_percent: Decimal,
     #[validate(required, exists(Vat::id))]
     pub sales_vat_id: i64,
@@ -31,13 +35,39 @@ pub struct PriceInput {
     #[validate(required)]
     pub sales_margin_input_cents: i32,
     #[validate(required, decimal(0, 2), between(-9999.99, 9999.99))]
+    #[schemars(with = "serde_json::Number", extend("multipleOf" = 0.01), range(min = -9999.99, max = 9999.99))]
     pub sales_margin_percent: Decimal,
     #[validate(required, min_value(0))]
+    #[schemars(range(min = 0))]
     pub sales_total_input_cents: i32,
     #[validate(required_with(discount_value))]
     pub discount_type: Option<DiscountType>,
     #[validate(required_with(discount_type), decimal(0, 2), min_value(0.01))]
+    #[schemars(with = "Option<serde_json::Number>", extend("multipleOf" = 0.01), range(min = 0.01))]
     pub discount_value: Option<Decimal>,
+}
+
+/// Prices can omit the pair. Promotions make both fields mandatory in their own schema.
+pub(crate) fn discount_options() -> serde_json::Value {
+    serde_json::json!([
+        {
+            "properties": { "discount_type": { "type": "null" }, "discount_value": { "type": "null" } }
+        },
+        {
+            "required": ["discount_type", "discount_value"],
+            "properties": {
+                "discount_type": { "const": DiscountType::Percentage },
+                "discount_value": { "type": "number", "maximum": 100 }
+            }
+        },
+        {
+            "required": ["discount_type", "discount_value"],
+            "properties": {
+                "discount_type": { "const": DiscountType::FixedAmount },
+                "discount_value": { "type": "integer", "description": "Whole cents." }
+            }
+        }
+    ])
 }
 
 /// An amount in cents; `net + tax == gross` always holds.

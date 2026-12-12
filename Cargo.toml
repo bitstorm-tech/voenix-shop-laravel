@@ -24,6 +24,7 @@ pbkdf2 = "0.13"
 png = "0.18"
 russh = { version = "0.65", default-features = false, features = ["ring", "rsa"] }
 russh-sftp = "4"
+schemars = "1.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
@@ -34,6 +35,9 @@ tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.7", features = ["compression-gzip"] }
 tracing = "0.1"
 webp = { version = "0.3", default-features = false }
+
+[dev-dependencies]
+jsonschema = { version = "0.65", default-features = false }
 
 # Line tables keep panic and backtrace locations while making builds faster and binaries smaller.
 [profile.dev]

@@ -10,26 +10,34 @@ use crate::support::constraints;
 
 #[laravel::input(fills = PromptSlotVariant)]
 #[validate(authorize(PromptSlotPolicy::manage))]
+#[derive(schemars::JsonSchema)]
 pub struct NewPromptSlotVariant {
     #[validate(required, exists(PromptSlot::id), label = "slot")]
     pub prompt_slot_id: i64,
     #[validate(required, max_length(255))]
+    #[schemars(length(min = 1, max = 255))]
     pub name: String,
     #[validate(required, max_length(10000))]
+    #[schemars(length(min = 1, max = 10000))]
     pub prompt: String,
     #[validate(max_length(1000))]
+    #[schemars(length(max = 1000))]
     pub description: Option<String>,
 }
 
 /// Has no slot: a variant never changes its slot.
 #[laravel::input(fills = PromptSlotVariant)]
 #[validate(authorize(PromptSlotPolicy::manage))]
+#[derive(schemars::JsonSchema)]
 pub struct PromptSlotVariantInput {
     #[validate(required, max_length(255))]
+    #[schemars(length(min = 1, max = 255))]
     pub name: String,
     #[validate(required, max_length(10000))]
+    #[schemars(length(min = 1, max = 10000))]
     pub prompt: String,
     #[validate(max_length(1000))]
+    #[schemars(length(max = 1000))]
     pub description: Option<String>,
 }
 

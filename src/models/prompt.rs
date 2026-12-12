@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::models::{PromptCategory, PromptSlotVariant, PromptSubcategory, User};
 
 /// The fal.ai model a prompt generates its images with, by its fal model id.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Enum, schemars::JsonSchema)]
 pub enum ImageModel {
     #[default]
     #[serde(rename = "fal-ai/nano-banana-2/edit")]

@@ -8,15 +8,19 @@ use crate::support::images::orphans::{self, Location};
 
 #[laravel::input]
 #[validate(authorize(PrintImagePolicy::manage))]
+#[derive(schemars::JsonSchema)]
 pub struct OrphanDeletion {
     #[validate(required, min_items(1), max_items(10000))]
+    #[schemars(length(min = 1, max = 10000))]
     pub images: Vec<OrphanImage>,
 }
 
 #[laravel::input]
+#[derive(schemars::JsonSchema)]
 pub struct OrphanImage {
     pub visibility: Visibility,
     #[validate(required, max_length(1024))]
+    #[schemars(length(min = 1, max = 1024))]
     pub path: String,
 }
 

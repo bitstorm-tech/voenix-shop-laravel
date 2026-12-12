@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::models::{User, Vat};
 
 /// Whether the entered cents exclude VAT (`Net`) or include it (`Gross`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum, schemars::JsonSchema)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum CalculationMode {
     Net,
@@ -16,7 +16,7 @@ pub enum CalculationMode {
 }
 
 /// Which purchase input drives the cost: fixed cents or a percentage of the purchase price.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum, schemars::JsonSchema)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum PurchaseActiveRow {
     Cost,
@@ -24,7 +24,7 @@ pub enum PurchaseActiveRow {
 }
 
 /// Which sales input drives the total: a fixed margin, a margin percentage, or the total itself.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum, schemars::JsonSchema)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum SalesActiveRow {
     Margin,
@@ -33,7 +33,7 @@ pub enum SalesActiveRow {
 }
 
 /// A percentage of the regular gross sales total, or a fixed amount of whole cents.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Enum, schemars::JsonSchema)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum DiscountType {
     Percentage,

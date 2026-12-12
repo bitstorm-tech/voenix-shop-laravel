@@ -17,21 +17,26 @@ use crate::support::pricing::{self, CalculatedPrice, PriceInput};
 /// Has neither position nor price id: a new prompt goes last, and a prompt owns its price row.
 #[laravel::input(fills = Prompt)]
 #[validate(authorize(PromptPolicy::manage))]
+#[derive(schemars::JsonSchema)]
 pub struct PromptInput {
     #[validate(required, max_length(255))]
+    #[schemars(length(min = 1, max = 255))]
     pub title: String,
     #[validate(required)]
+    #[schemars(length(min = 1))]
     pub prompt_text: String,
     #[validate(required, label = "category")]
     pub prompt_category_id: i64,
     #[validate(label = "subcategory")]
     pub prompt_subcategory_id: Option<i64>,
     #[validate(max_length(255), label = "example image")]
+    #[schemars(length(max = 255))]
     pub example_image_filename: Option<String>,
     #[serde(default)]
     pub llm: ImageModel,
     pub active: bool,
     pub archived: bool,
+    /// Replaces the complete selection. Omitting this list removes all assignments.
     #[fill(skip)]
     #[serde(default)]
     #[validate(each(exists(PromptSlotVariant::id)))]

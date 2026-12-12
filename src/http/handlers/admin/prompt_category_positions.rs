@@ -7,8 +7,10 @@ use crate::models::{PromptCategory, PromptCategoryPolicy};
 /// The 1-based place to move a category or subcategory to; past the end means last.
 #[laravel::input]
 #[validate(authorize(PromptCategoryPolicy::manage))]
+#[derive(schemars::JsonSchema)]
 pub struct PositionInput {
     #[validate(required, min_value(1))]
+    #[schemars(range(min = 1))]
     pub position: usize,
 }
 

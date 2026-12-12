@@ -10,10 +10,13 @@ use crate::support::constraints;
 
 #[laravel::input(fills = ArticleCategory)]
 #[validate(authorize(ArticleCategoryPolicy::manage))]
+#[derive(schemars::JsonSchema)]
 pub struct ArticleCategoryInput {
     #[validate(required, max_length(200))]
+    #[schemars(length(min = 1, max = 200))]
     pub name: String,
     #[validate(max_length(1000))]
+    #[schemars(length(max = 1000))]
     pub description: Option<String>,
     #[serde(default = "active_by_default")]
     pub active: bool,

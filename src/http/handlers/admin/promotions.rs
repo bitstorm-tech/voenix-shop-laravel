@@ -12,19 +12,28 @@ use crate::support::constraints;
 
 #[laravel::input(fills = Promotion)]
 #[validate(authorize(PromotionPolicy::manage))]
+#[derive(schemars::JsonSchema)]
+#[schemars(extend("oneOf" = crate::support::pricing::discount_options()))]
 pub struct PromotionInput {
     #[validate(required, max_length(255))]
+    #[schemars(length(min = 1, max = 255))]
     pub name: String,
     #[validate(required, max_length(64))]
+    #[schemars(length(min = 1, max = 64))]
     pub coupon_code: String,
     pub discount_type: DiscountType,
     #[validate(required, decimal(0, 2), between(0.01, 9_999_999_999))]
+    #[schemars(with = "serde_json::Number", extend("multipleOf" = 0.01), range(min = 0.01, max = 9_999_999_999i64))]
     pub discount_value: Decimal,
+    #[schemars(with = "Option<String>", extend("format" = "date-time"))]
     pub starts_at: Option<Timestamp>,
+    #[schemars(with = "Option<String>", extend("format" = "date-time"))]
     pub ends_at: Option<Timestamp>,
     #[validate(min_value(1))]
+    #[schemars(range(min = 1))]
     pub usage_limit_total: Option<i32>,
     #[validate(min_value(1))]
+    #[schemars(range(min = 1))]
     pub usage_limit_per_user: Option<i32>,
     #[serde(default)]
     pub is_active: bool,

@@ -11,14 +11,18 @@ use crate::support::example_images;
 
 #[laravel::input(fills = ArticleSubcategory)]
 #[validate(authorize(ArticleCategoryPolicy::manage))]
+#[derive(schemars::JsonSchema)]
 pub struct ArticleSubcategoryInput {
     #[validate(required, label = "category")]
     pub article_category_id: i64,
     #[validate(required, max_length(200))]
+    #[schemars(length(min = 1, max = 200))]
     pub name: String,
     #[validate(max_length(1000))]
+    #[schemars(length(max = 1000))]
     pub description: Option<String>,
     #[validate(max_length(255), label = "example image")]
+    #[schemars(length(max = 255))]
     pub example_image_filename: Option<String>,
     #[serde(default = "super::article_categories::active_by_default")]
     pub active: bool,

@@ -16,7 +16,7 @@ pub mod orphans;
 pub use codec::{Format, MAX_BYTES, Rejection};
 
 /// Where an original lives: the public disk, served to everyone, or the private default disk.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Enum)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Enum, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum Visibility {
     Public,

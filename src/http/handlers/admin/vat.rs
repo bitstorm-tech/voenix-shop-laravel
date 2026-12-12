@@ -10,10 +10,13 @@ use crate::support::constraints;
 
 #[laravel::input(fills = Vat)]
 #[validate(authorize(VatPolicy::manage))]
+#[derive(schemars::JsonSchema)]
 pub struct VatInput {
     #[validate(required, max_length(255))]
+    #[schemars(length(min = 1, max = 255))]
     pub name: String,
     #[validate(required, between(0, 100))]
+    #[schemars(range(min = 0, max = 100))]
     pub percent: i32,
     pub description: Option<String>,
     #[serde(default)]

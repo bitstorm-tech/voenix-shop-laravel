@@ -21,6 +21,7 @@ use crate::support::spod::sync;
 /// written by a sync run only. An omitted price keeps the stored one.
 #[laravel::input(fills = SpodArticle)]
 #[validate(authorize(SpodArticlePolicy::manage))]
+#[derive(schemars::JsonSchema)]
 pub struct SpodArticleInput {
     #[serde(default)]
     pub active: bool,
@@ -32,12 +33,14 @@ pub struct SpodArticleInput {
     pub article_category_id: Option<i64>,
     #[validate(label = "subcategory")]
     pub article_subcategory_id: Option<i64>,
+    /// Must belong to this article and be active. Omitting it clears the default.
     #[fill(skip)]
     #[validate(
         required_if_accepted(active).message("An active article requires an active default variant."),
         label = "default variant"
     )]
     pub default_variant_id: Option<i64>,
+    /// An active article needs a positive sales price, either provided or already stored.
     #[fill(skip)]
     pub price: Option<PriceInput>,
 }
