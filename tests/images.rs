@@ -100,8 +100,11 @@ async fn an_upload_is_stored_upright_as_webp(app: Application) -> laravel::Resul
 }
 
 #[laravel::test]
-async fn the_cart_keeps_a_full_size_webp_from_the_editor(app: Application) -> laravel::Result<()> {
+async fn the_cart_keeps_a_full_size_webp_from_the_editor_and_the_admin_can_preview_it(
+    app: Application,
+) -> laravel::Result<()> {
     let disk = storage::fake("local")?;
+    let cache = storage::fake(CACHE_DISK)?;
     let pixels = image::RgbImage::from_pixel(3000, 4000, image::Rgb([200, 30, 30]));
     let design = webp::Encoder::from_rgb(&pixels, 3000, 4000).encode(92.0);
 
@@ -111,6 +114,15 @@ async fn the_cart_keeps_a_full_size_webp_from_the_editor(app: Application) -> la
 
     let item = CartItem::query().first().await?.ok_or_else(|| laravel::abort(404))?;
     let image = PrintImage::find_or_fail(item.print_image_id).await?;
+    let admin = User::factory().admin().create().await?;
+    app.get(format!("/admin/print-images/400/{}", image.filename))
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_header("content-type", "image/webp");
+    let preview = decoded(&cache.get(&format!("private/400/{}", image.path())).await?);
+    assert_eq!((preview.width(), preview.height()), (400, 534));
+
     let stored = decoded(&disk.get(&image.path()).await?);
     assert_eq!((stored.width(), stored.height()), (3000, 4000));
 

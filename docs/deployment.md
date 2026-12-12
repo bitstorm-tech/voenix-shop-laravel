@@ -361,82 +361,181 @@ Jede Aufgabe hält während ihres Laufs eine Sperre in der Datenbank (`cache_loc
 
 ## Umstieg von der TypeScript-Version
 
-Der Befehl `legacy:import` ersetzt alle Shop-Tabellen der neuen Datenbank durch die Daten der TypeScript-Version: Katalog, Kunden, Warenkörbe, Bestellungen, Zahlungen, Produktion. Er liest aus dem Schema `voenix` der alten Datenbank, das vorher per `pg_dump` in die neue Datenbank gespielt wird, und läuft in einer Transaktion: Scheitert etwas, bleibt die neue Datenbank unverändert. Nach Erfolg löscht er das Schema `voenix` wieder. Die Zuordnung steht in `src/console/legacy_import.sql` und gilt für den Stand der Quelle nach Migration V48; ein anderer Stand wird abgelehnt.
+**Quelle zuerst prüfen.** Diese Anleitung gilt für den TypeScript-Shop. Beim Go-Shop v1 hat `voenix.schema_migrations` die Spalten `version` und `dirty`. Dessen Stand 40 gehört zu einer anderen Migrationsreihe. In diesem Fall hier abbrechen und den [Befund zur Datenkopie](parity-fahrplan.md#nachtrag-zur-datenkopie) beachten.
+
+Der [Importer](../src/console/legacy_import.rs) ersetzt die Shop-Daten im Ziel. Er liest das dort wiederhergestellte Schema `voenix` und akzeptiert als höchste Migration **V48, V49 oder V50**. Andere Stände werden abgelehnt. Die [Zuordnung](../src/console/legacy_import.sql) erwartet V50. Der Importer ergänzt in der Kopie nur die fehlenden Schritte für die gelesenen Spalten.
+
+| Quelle | Behandlung beim Import |
+| --- | --- |
+| V48 | Statusnotiz und Produktionsstopp kommen leer hinzu. Danach gilt derselbe Modellabgleich wie bei V49. |
+| V49 | Vorhandene Notizen und Stoppzeitpunkte bleiben erhalten. Fehlende und unbekannte Prompt-Modelle werden Nano Banana 2. Die beiden gültigen Modellwerte bleiben erhalten. Das alte Modell der Slot-Variante entfällt. |
+| V50 | Modell, Notizen und Stoppzeitpunkte werden direkt übernommen. |
+
+Die Änderungen laufen in einer Transaktion. Bei einem Fehler bleibt das wiederhergestellte Schema für die Diagnose erhalten. Nach Erfolg löscht der Importer `voenix` **im Ziel**. Dump und Dateiarchiv bis zur Abnahme getrennt und geschützt aufbewahren.
 
 ### Probelauf
 
-Den Ablauf zuerst gegen eine Kopie der Produktivdatenbank üben, also gegen eine zweite, frisch migrierte Datenbank der neuen App. Er lässt sich beliebig wiederholen: Schritte 3 und 4 genügen.
+1. Eine freigegebene Kopie von Datenbank und Dateien vom selben Schreibstopp verwenden. Zeitpunkt, Quellversion und beide Commits festhalten. Pro Lauf eine eigene leere Datenbank migrieren und ein leeres Volume verwenden. Keine Seeder ausführen.
+2. Nur lokale Testadressen verwenden. Worker, Scheduler und Webhook-Zustellung abschalten. Ausgehende Verbindungen zu Anbietern und Lieferanten sperren, auch für im Dump hinterlegte Ziele. Keine Live-Schlüssel für Mail, Zahlungen oder Bilddienste einsetzen. Den alten Schlüssel zum Öffnen der Produktionsziele nur am Passwortprompt eingeben.
+3. [Schritte 3–5](#ablauf) auf der Kopie ausführen. Für lokale Tests das Archiv direkt kopieren. Zeiten für Dump und Wiederherstellung, Import, Dateitransfer und Kontrolle getrennt messen. Tabellenzahlen, Warnungen und Dateizahlen je Ordner festhalten. Bei Abweichungen Ursache klären und mit einer frischen Kopie wiederholen.
+4. Vor jeder Benutzeranfrage die [Rückschaltung](#rückschaltung) an der Testdomain üben. Erst danach im isolierten Ziel mit Testkonten die [acht Stichproben](parity-fahrplan.md#stichproben-nach-dem-import) prüfen. Schon eine Anmeldung kann den Passwort-Hash ändern. Keine Zahlungsnachprüfung und keinen Versand auslösen. Die Schritte 6–8 gehören zum Produktivwechsel.
+
+#### Verluste vor dem Import zählen
+
+Auf der eingespielten Kopie vor `legacy:import` ausführen. Nur Summen protokollieren. Die Gastwerte zählen aktive Körbe und positive Guthaben separat. Eine Person kann in beiden Zahlen vorkommen.
+
+```sql
+SELECT
+  (SELECT count(*) FROM voenix.carts
+   WHERE guest_session_token IS NOT NULL AND status = 'ACTIVE') AS gastkoerbe,
+  (SELECT count(*) FROM voenix.magic_coins
+   WHERE guest_session_token IS NOT NULL AND balance > 0) AS gastguthaben,
+  (SELECT coalesce(sum(balance), 0) FROM voenix.magic_coins
+   WHERE guest_session_token IS NOT NULL) AS gastcoins,
+  (SELECT count(*) FROM voenix.cart_items WHERE print_image_id IS NULL) AS ohne_druckbild,
+  (SELECT count(*) FROM voenix.operations_findings WHERE subject_type = 'EMAIL') AS mailbefunde,
+  (SELECT count(*) FROM voenix.email_jobs
+   WHERE sent_at IS NULL AND failed_permanently_at IS NULL) AS mails_offen,
+  (SELECT count(*) FROM voenix.email_jobs WHERE failed_permanently_at IS NOT NULL) AS mails_gescheitert,
+  (SELECT count(*) FROM voenix.access_tokens) AS mcp_tokens;
+SELECT purpose, count(*) FROM voenix.account_tokens
+WHERE expires_at > now() GROUP BY purpose ORDER BY purpose;
+```
+
+Offene Mails vor dem Wechsel abarbeiten, endgültig gescheiterte einzeln klären. Die Quelle speichert Sitzungen im Cookie. Aus der Datenbank ergeben sich weder die Zahl aktiver Sitzungen noch die Länge der Passwörter hinter den Hashes.
 
 ### Ablauf
 
-1. **Neue App vorbereiten:** deployt, Migrationen gelaufen. Worker und Scheduler der neuen App sind noch aus.
-2. **Alte App anhalten:** Shop in Wartung oder stoppen, damit keine Bestellung mehr entsteht. Vorher warten, bis die Mail-Queue der alten App leer ist; offene Mails (`email_jobs`) werden nicht übernommen.
-3. **Altes Schema in die neue Datenbank spielen** (Client-Tools in Version 18, die Datenbanken laufen auf 18):
+1. **Ziel isolieren.** Neue App und Datenbank bereitstellen, Migrationen ausführen und öffentliche Zugriffe sperren. Worker und Scheduler bleiben aus. In der Service-Konfiguration prüfen, dass `DATABASE_URL` auf dasselbe Ziel wie `NEUE_DATABASE_URL` zeigt. Zugangsdaten nicht protokollieren.
+2. **Quelle anhalten.** Schreibzugriffe sperren, Mail-Queue leeren und laufende Aufträge erfassen. Die alte App einschließlich eingebauter Worker stoppen. Datenbank und Dateien gemeinsam sichern. Alten Dienst, Konfiguration und Volume für eine Rückkehr erhalten.
+3. **Ziel prüfen und altes Schema einspielen.** In einem Terminal mit den PostgreSQL-18-Client-Tools beide Verbindungen prüfen. Host, Port, Datenbank und Benutzer mit den vorgesehenen Diensten vergleichen. Im Ziel müssen `users` und `orders` leer und `voenix` abwesend sein. Bei jeder Unklarheit abbrechen.
 
     ```shell
-    pg_dump --schema=voenix --no-owner --no-privileges "$ALTE_DATABASE_URL" \
-      | psql -X -v ON_ERROR_STOP=1 --single-transaction "$NEUE_DATABASE_URL"
+    psql -X -v ON_ERROR_STOP=1 "$ALTE_DATABASE_URL" -c '\conninfo' \
+      -c 'SELECT max(version) FROM voenix.schema_migrations'
+    psql -X -v ON_ERROR_STOP=1 "$NEUE_DATABASE_URL" -c '\conninfo' \
+      -c "SELECT to_regnamespace('voenix'), (SELECT count(*) FROM public.users), (SELECT count(*) FROM public.orders)"
     ```
 
-4. **Importieren** in einer Shell der neuen App (`sliplane ssh <app>`):
+    Im geschützten Arbeitsverzeichnis einen SQL-Dump erstellen und einspielen. Bei vorhandener SQL-Datei nur den `psql`-Befehl ausführen. Bei einem Fehler nicht fortfahren.
+
+    ```shell
+    umask 077
+    pg_dump --schema=voenix --no-owner --no-privileges "$ALTE_DATABASE_URL" \
+      --file=voenix.sql && \
+    psql -X -v ON_ERROR_STOP=1 --single-transaction "$NEUE_DATABASE_URL" -f voenix.sql
+    ```
+
+    Liegt das Schema wie bei der [V49-Probe](parity-fahrplan.md#nachtrag-zur-datenkopie) als PostgreSQL-Archiv aus `pg_dump -Fc --schema=voenix` vor, den SQL-Block überspringen und das Archiv einmalig einspielen.
+
+    ```shell
+    pg_restore --single-transaction --exit-on-error --no-owner --no-privileges \
+      --dbname="$NEUE_DATABASE_URL" voenix-production.dump
+    ```
+
+    Im eingespielten Schema vor dem Import die TypeScript-Migrationsreihe und den höchsten Stand prüfen.
+
+    ```shell
+    psql -X -v ON_ERROR_STOP=1 "$NEUE_DATABASE_URL" \
+      -c 'SELECT version, name, checksum FROM voenix.schema_migrations ORDER BY version DESC LIMIT 1'
+    ```
+
+4. **Importieren.** Zuerst im Ziel [Verluste zählen](#verluste-vor-dem-import-zählen). Dann in einer Shell der neuen App (`sliplane ssh <app>`) den Zielservice noch einmal prüfen und den Import bestätigen.
 
     ```shell
     ./voenix-shop legacy:import
     ```
 
-    Er fragt nach einer Bestätigung und nach `PRODUCTION_SECRETS_KEY` der alten App: damit öffnet er die SFTP-Passwörter und SPOD-Tokens der Produktionsziele und verschlüsselt sie mit dem `APP_KEY` der neuen App neu. Am Ende zeigt er die Zeilenzahl je Tabelle; jede ist mit der Quelle abgeglichen. Verletzen Daten der Quelle eine strengere Regel der neuen App (Bestellposition ohne Druckbild, Ländercode, Aktion über 100 % oder mit Ende vor Beginn, Telefonnummer über 50 Zeichen, Einlösung einer Aktion durch ein gelöschtes Konto, E-Mail-Adresse, die der Login ablehnt), bricht er ab und listet alle Fälle auf. Dann in der alten Datenbank korrigieren, in der neuen `DROP SCHEMA voenix CASCADE` ausführen und ab Schritt 3 wiederholen. Eine Warnung nennt bezahlte Bestellungen ohne `ORDER_PAID`-Ereignis; deren Rechnung lässt sich nicht erzeugen.
+    Bei vorhandenen Produktionszielen fragt der Befehl nach `PRODUCTION_SECRETS_KEY` der alten App. Damit öffnet er SFTP-Passwörter und SPOD-Tokens und verschlüsselt sie mit dem neuen `APP_KEY`. Jede ausgegebene Tabellenzahl ist mit der Quelle abgeglichen. Der Import bricht etwa bei Bestellpositionen ohne Druckbild, ungültigen Ländercodes, Rabatten oder Aktionszeiträumen, zu langen Telefonnummern, Einlösungen gelöschter Kunden und abgelehnten Login-Adressen ab. Fehler an der Ursache beheben und mit neuer Kopie beginnen. Bei einer Warnung über bezahlte Bestellungen ohne `ORDER_PAID` vor der Freigabe den Zahlungszeitpunkt klären. Ohne ihn fehlt die Rechnung.
 
-5. **Dateien kopieren.** Die alte App legt alles unter `/app/data` ab, die neue unter `/app/storage/app`. Die Dateinamen bleiben, nur die Ordner ändern sich:
+5. **Dateien kopieren.** Vor dem Packen die drei Speicherpfade in der alten App prüfen. Die [V49-Kopie](parity-fahrplan.md#dateiabgleich-mit-der-v49-kopie) verwendet andere Pfade als die Standardkonfiguration. Dort ist `production/artifacts` leer, obwohl drei PDFs direkt unter `production/<job-id>/` liegen. Ausschlaggebend sind die Konfiguration und die referenzierten Dateien.
 
-    | Alt (`/app/data/…`) | Neu (`/app/storage/app/…`) |
-    | --- | --- |
-    | `images/public/articles/subcategory-example-images/` | `public/article-subcategory-example-images/` |
-    | `images/public/articles/mugs/variant-example-images/` | `public/mug-variant-example-images/` |
-    | `images/public/articles/spod/listing-images/` | `public/spod-listing-images/` |
-    | `images/public/articles/spod/mockups/` | `public/spod-mockups/` |
-    | `images/public/articles/spod/size-charts/` | `public/spod-size-charts/` |
-    | `images/public/prompt-example-images/` | `public/prompt-example-images/` |
-    | `images/private/print-images/` | `private/print-images/` |
-    | `production/artifacts/` (`<job-id>/<datei>.pdf`) | `private/production-artifacts/` |
+    | Einstellung | V49-Kopie unter `/app/data` | TypeScript-Standard unter `/app/data` |
+    |---|---|---|
+    | `IMAGE_PUBLIC_ROOT` | `public/images` | `images/public` |
+    | `IMAGE_PRIVATE_ROOT` | `private/images` | `images/private` |
+    | `PRODUCTION_ARTIFACT_ROOT` | `production` | `production/artifacts` |
 
-    Der Bild-Cache (`images/cache`) bleibt zurück; die neue App erzeugt ihre Verkleinerungen selbst. Beide Images bringen `wormhole` mit, das die Dateien über einen öffentlichen Relay-Server Ende-zu-Ende-verschlüsselt überträgt.
-
-    In einer Shell der **alten** App (`sliplane ssh <alte-app>`) packen und senden. Der Befehl zeigt einen Code wie `7-crossover-clockwork` und wartet, bis die neue Seite empfangen hat:
+    Das alte Volume in einem Wartungscontainer schreibgeschützt unter `/app/data` einhängen. Die folgenden drei Variablen für den ermittelten Stand setzen. Nur die acht benötigten Ordner packen. Den übrigen Bestand in der Sicherung behalten. Die neue App erzeugt den Bild-Cache selbst.
 
     ```shell
+    set -e
+    umask 077
     cd /app/data
-    tar -czf /tmp/voenix-data.tgz images/public images/private production/artifacts
-    find images/public images/private production/artifacts -type f | wc -l
+    pub=public/images
+    priv=private/images
+    pdf=production
+    set -- "$pub/articles/subcategory-example-images" "$pub/articles/mugs/variant-example-images" \
+      "$pub/articles/spod/listing-images" "$pub/articles/spod/mockups" "$pub/articles/spod/size-charts" \
+      "$pub/prompt-example-images" "$priv/print-images" "$pdf"
+    tar -czf /tmp/voenix-data.tgz "$@"
+    sha256sum /tmp/voenix-data.tgz
+    find "$@" -type f | wc -l
     wormhole send --no-qr /tmp/voenix-data.tgz
     ```
+
+    Anzahl und Prüfsumme getrennt festhalten. `wormhole` überträgt das Archiv Ende-zu-Ende-verschlüsselt über einen öffentlichen Relay-Server. Den Empfangscode nur in der Ziel-Shell verwenden. Den alten Shop ausgeschaltet lassen.
 
     In einer Shell der **neuen** App (`sliplane ssh <app>`) empfangen, entpacken und in die neuen Ordner verteilen. Ins Volume, nicht nach `/tmp`, weil das Archiv groß sein kann; als Nutzer `app`, deshalb gehören die Dateien gleich dem Container:
 
     ```shell
-    mkdir -p /app/storage/app/legacy && cd /app/storage/app/legacy
+    set -e
+    umask 077
+    mkdir /app/storage/app/legacy
+    cd /app/storage/app/legacy
     wormhole receive --noconfirm <code>
+    sha256sum voenix-data.tgz
+    ```
+
+    Nur bei gleicher Prüfsumme entpacken. Dieselben drei Werte wie beim Packen einsetzen. Das Ziel ist ein frisches Volume mit leeren Bild- und Dokumentordnern.
+
+    ```shell
     tar -xzf voenix-data.tgz
-    while read alt neu; do
-      if [ -d "$alt" ]; then mkdir -p "../$neu" && cp -a "$alt/." "../$neu/"; fi
-    done <<'EOF'
-    images/public/articles/subcategory-example-images public/article-subcategory-example-images
-    images/public/articles/mugs/variant-example-images public/mug-variant-example-images
-    images/public/articles/spod/listing-images public/spod-listing-images
-    images/public/articles/spod/mockups public/spod-mockups
-    images/public/articles/spod/size-charts public/spod-size-charts
-    images/public/prompt-example-images public/prompt-example-images
-    images/private/print-images private/print-images
-    production/artifacts private/production-artifacts
+    pub=public/images
+    priv=private/images
+    pdf=production
+    while read -r alt neu; do
+      test -d "$alt" || { echo "Quellordner fehlt: $alt"; exit 1; }
+      mkdir -p "../$neu"
+      cp -a "$alt/." "../$neu/"
+      printf '%s  %s -> %s\n' "$neu" "$(find "$alt" -type f | wc -l)" "$(find "../$neu" -type f | wc -l)"
+      diff -qr "$alt" "../$neu"
+    done <<EOF
+    $pub/articles/subcategory-example-images public/article-subcategory-example-images
+    $pub/articles/mugs/variant-example-images public/mug-variant-example-images
+    $pub/articles/spod/listing-images public/spod-listing-images
+    $pub/articles/spod/mockups public/spod-mockups
+    $pub/articles/spod/size-charts public/spod-size-charts
+    $pub/prompt-example-images public/prompt-example-images
+    $priv/print-images private/print-images
+    $pdf private/production-artifacts
     EOF
-    find images/public images/private production/artifacts -type f | wc -l
+    find "$pub" "$priv" "$pdf" -type f | wc -l
     cd .. && find public/article-subcategory-example-images public/mug-variant-example-images public/spod-listing-images public/spod-mockups public/spod-size-charts public/prompt-example-images private/print-images private/production-artifacts -type f | wc -l
     ```
 
-    Die beiden ersten Zahlen (alt und entpackt) müssen gleich sein, die dritte (verteilt) mindestens so groß; größer ist sie, wenn die neue App schon eigene Dateien hat. Ist sie kleiner, liegt ein Ordner außerhalb der Tabelle; dann im Ordner `legacy` nachsehen. Stimmen die Zahlen, den Ordner löschen: `rm -rf /app/storage/app/legacy`.
+    Alle drei Gesamtzahlen müssen übereinstimmen. `diff` darf keine Unterschiede melden. Zusätzlich alle in der Datenbank referenzierten Pfade auf Existenz und die SHA-256-Prüfsummen der Produktions-PDFs gegen `production_jobs.content_sha256` prüfen. Ein bytegleicher Transfer kann Lücken aus der Quelle enthalten. Fehlende Originale und zusätzliche Dateien getrennt ausweisen. Nach der Abnahme temporäre Kopien und Transferarchive in beiden Containern entfernen.
 
 6. **Webhooks und Domain übernehmen:** `MOLLIE_WEBHOOK_SECRET` und `PRODUCTION_SPOD_WEBHOOK_SECRET` mit denselben Werten wie in der alten App setzen und die Domain der alten App auf die neue umziehen. Die Pfade sind gleich, also bleiben offene Mollie-Zahlungen und die SPOD-Abos gültig.
 7. **Worker und Scheduler der neuen App starten** und prüfen: Ein bestehender Kunde meldet sich mit seinem bisherigen Passwort an und sieht seine Bestellungen samt Bildern; der Admin zeigt dieselben Bestellungen.
 8. **Mit einem Browser prüfen, der den alten Shop schon geladen hatte.** Die alte App hat in jedem Browser einen Service Worker hinterlassen, der Seiten aus seinem Cache liefert. Die neue App ersetzt ihn unter `/sw.js` durch einen, der sich abmeldet, alle Caches löscht und die offenen Tabs neu lädt. Nach dem ersten Aufruf, spätestens nach einem Neuladen, muss der neue Shop erscheinen, und in den Entwicklertools unter „Application → Service Workers" steht kein Worker mehr.
+
+### Rückschaltung
+
+**Vor der ersten Änderung im importierten Shop** hält der Betreiber den öffentlichen Zugriff und die Webhooks in Wartung. Beide Hintergrunddienste des Ziels bleiben aus. Bei der Probe für das Ziel nur lesende Abrufe wie `GET /api/ready` und `GET /api/countries` zulassen. Auch die Bestellbestätigung kann eine Zahlung abfragen.
+
+1. Ziel vom Proxy trennen und anhalten. Prüfen, dass weder Schreibzugriffe noch externe Aufträge erfolgt sind. Im Zweifel den Abgleich unten durchführen.
+2. Ursprüngliches Image mit unveränderter Datenbank, Volume und Konfiguration starten. Die TypeScript-App startet im Normalbetrieb ihre Worker selbst. Für die isolierte Probe nur den HTTP-Dienst starten.
+3. Domain und beide Webhook-Pfade auf die Quelle zurücksetzen. Bereitschaft, Länderliste und bestehende Sitzung prüfen. Erst dann Wartung aufheben und im Wartungsfenster eingegangene Zahlungen und Produktionsmeldungen prüfen.
+
+**Nach einer Änderung oder externen Auslösung** stoppt der Betreiber zuerst die Verarbeitung auf beiden Seiten, sichert beide Datenstände samt Dateien und hält Beginn und Ende des betroffenen Zeitraums fest. Keine erneute Einspielung über das beschriebene Ziel. Die folgenden Rollen sind vor dem Fenster namentlich zu besetzen.
+
+| Zuständig | Abgleich vor Wiederaufnahme |
+| --- | --- |
+| Entwicklung | Bestellungen, Positionen, Beträge, Statusverlauf und Stornierungen je Bestellnummer gegenüberstellen. Fehlende oder widersprüchliche Vorgänge einzeln festhalten. |
+| Betreiber und Entwicklung | Für jede Mollie-ID Zahlung, Betrag, Rückerstattung und Rückbuchung mit dem Anbieter abgleichen. Mollie- und SPOD-Webhooks anhand der Anbieterreferenz und des bereits verbuchten Ereignisses zuordnen. Nur nachweislich fehlende Änderungen nachtragen. |
+| Betreiber mit Lieferanten | Pro Bestellung, Lieferant und Job den Eingang über SFTP-Dateiname und Prüfsumme bzw. SPOD-Referenz bestätigen. Stopp, Versand und Tracking prüfen. Bei unklarer Annahme keine erneute Übermittlung. |
+| Betreiber | Nach dokumentierter Klärung genau einen führenden Stand freigeben, Domain und Webhooks dorthin routen und nur dessen Verarbeitung starten. |
 
 ### Was nicht mitkommt
 
@@ -445,6 +544,18 @@ Den Ablauf zuerst gegen eine Kopie der Produktivdatenbank üben, also gegen eine
 - **Queue:** Jobs der neuen App aus der Zeit vor dem Import werden verworfen.
 - **Links und Tokens:** offene Bestätigungs-, Reset- und E-Mail-Änderungslinks sowie die Access-Tokens für MCP. Tokens im Admin neu ausstellen.
 - **Warenkorbposten ohne Druckbild**, die das neue Schema nicht zulässt, und Betriebsbefunde zu Mails der alten Queue.
+
+### Vorbereitung für Support und MCP
+
+Vor dem Fenster je aktivem MCP-Client den zuständigen Admin, den Namen und den sicheren Übergabeweg festlegen. Erst nach dem letzten Import und der Entscheidung für das Ziel unter `/admin/access-tokens` je Client ein neues Token erzeugen. Das einmal angezeigte Token direkt im Secret-Speicher des Clients hinterlegen, mit `tools/list` an `POST /api/mcp` prüfen und Test-Tokens widerrufen. Den separaten SPOD-Client behandelt [Paket 3](parity-fahrplan.md#paket-3--kompatibilität-nach-tatsächlicher-nutzung).
+
+**Hinweis vor dem Wechsel**
+
+> Wenn du als Gast einkaufst, schließe deinen Einkauf bitte vor der Wartung ab. Dein Gast-Warenkorb und deine übrigen Gast-Coins sind danach nicht mehr verfügbar. Bewahre die Bestellmail auf. Über den Link darin erreichst du deine Bestellung weiterhin.
+
+**Hinweis nach dem Wechsel**
+
+> Bitte melde dich erneut an. Falls dein bisheriges Passwort länger als 72 Bytes ist, setze es über „Passwort vergessen“ neu. Umlaute und Sonderzeichen können mehrere Bytes belegen. Fordere offene Bestätigungs- oder Passwortlinks erneut an. Einen noch nicht bestätigten Wechsel deiner E-Mail-Adresse kannst du im Profil erneut starten.
 
 ### Cookies und Datenschutztext
 
