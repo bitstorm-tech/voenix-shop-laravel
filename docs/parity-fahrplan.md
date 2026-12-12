@@ -53,7 +53,7 @@ Die Reihenfolge und die Freigabekriterien sind Vorschläge. Für eine einzelne A
 
 ## Paket 3 · Kompatibilität nach tatsächlicher Nutzung
 
-- [x] **3.1 Externe Aufrufer erfasst.** Laut Betreiber werden keine alten Aufrufer oder Lesezeichen mehr benötigt (12.12.2026). Damit entfällt die Umstellung externer Clients. Die folgenden Aufrufe beziehen sich auf die Quelle `e7347004` und das Ziel `6705c8a0`.
+- [x] **3.1 Externe Aufrufer erfasst.** Laut Betreiber werden keine alten externen Aufrufer mehr benötigt (12.12.2026). Für gespeicherte Links zum Admin- und Lieferantenbereich gelten die Weiterleitungen aus 3.3. Die folgenden Aufrufe beziehen sich auf die Quelle `e7347004` und das Ziel `6705c8a0`.
 
 | Nutzer und Zweck | Bisher | Neuer Aufruf und Beleg |
 |---|---|---|
@@ -71,16 +71,25 @@ Die Reihenfolge und die Freigabekriterien sind Vorschläge. Für eine einzelne A
 
   **Zugriff auf Lieferantenkonten korrigiert.** Auf `45598beb` lieferte die Lieferantenliste über MCP auch die verknüpften Benutzerkonten. Auf `6705c8a0` lädt der [Handler](../src/http/handlers/admin/suppliers.rs#L58) die Konten nur für eine Admin-Sitzung. Der [Regressionstest](../tests/mcp.rs#L364) prüft MCP, direkten Bearer-Zugriff und Sitzung. Für Bestellliste, Details, Produktions-PDFs, Produktionsziele, Tokenverwaltung und das Anlegen von Lieferantenzugängen erhält das Werkzeug HTTP 401.
 
-- [x] **3.3 Alte Lesezeichen bewertet.** Auf `45598beb` lieferten Stichproben für Gutscheine, Tasseneditor und Lieferantenportal HTTP 404, ein alter öffentlicher Bildlink HTTP 400. Entsprechend der Betreiberentscheidung bleiben die alten Pfade auf `6705c8a0` ohne Weiterleitung. Die Zuordnung dient zum Ersetzen alter Links. Offene Bestätigungs- und Reset-Links müssen neu angefordert werden.
+- [x] **3.3 Alte Lesezeichen weitergeleitet.** Auf `45598beb` lieferten Stichproben für Gutscheine, Tasseneditor und Lieferantenportal HTTP 404. Auf `162928ff` leitet die [Middleware](../src/http/middleware/mod.rs#L124) GET-Anfragen an die folgenden alten Seiten mit HTTP 301 direkt zum aktuellen Ziel weiter. Sie erhält die Abfrageparameter und bei den Editoren die Artikel-ID. Die [Tests](../tests/static_pages.rs#L168) prüfen die Zuordnung sowie die Beschränkung auf GET. Anmeldung und Rollenprüfung bleiben am Ziel aktiv.
+
+  Die früheren Kurzpfade für Kategorien, Lieferanten und Mehrwertsteuersätze führten bereits in der Quelle zur jeweiligen Liste. API- und Bildpfade sind von den Weiterleitungen ausgenommen. Offene Bestätigungs- und Reset-Links müssen neu angefordert werden.
 
 | Alter Pfad | Neuer Pfad |
 |---|---|
 | `/admin/coupons` | `/admin/promotions` |
 | `/admin/articles/mugs` | `/admin/mugs` |
+| `/admin/articles/mugs/new` | `/admin/mugs/create` |
+| `/admin/articles/mugs/{id}/edit` | `/admin/mugs/{id}/edit` |
 | `/admin/articles/spod` | `/admin/spod-articles` |
+| `/admin/articles/spod/{id}/edit` | `/admin/spod-articles/{id}/edit` |
 | `/admin/articles/categories` | `/admin/article-categories` |
+| `/admin/articles/categories/new`, `/admin/articles/categories/{id}` | `/admin/article-categories` |
 | `/admin/prompts/categories` | `/admin/prompt-categories` |
 | `/admin/prompts/slots` | `/admin/prompt-slots` |
+| `/admin/prompts/new` | `/admin/prompts/create` |
+| `/admin/suppliers/new`, `/admin/suppliers/{id}` | `/admin/suppliers` |
+| `/admin/vat/new`, `/admin/vat/{id}` | `/admin/vat` |
 | `/admin/logistics` | `/admin/production-jobs` |
 | `/admin/logistics/destinations` | `/admin/production-destinations` |
 | `/admin/logistics/spod-simulation` | `/admin/spod-simulations` |
@@ -99,7 +108,7 @@ Die Reihenfolge und die Freigabekriterien sind Vorschläge. Für eine einzelne A
 
 ### Abnahme
 
-**Bestanden auf `6705c8a0`, MCP-Schemas nachgeprüft auf `46b1d85a`.** Kein benötigter Altclient ist offen. Die Zugangsprüfungen liefen mit Testkonten. Der Vergleich beider Lieferantenportale folgt in B7.
+**Bestanden auf `6705c8a0`.** Nachträge zu den MCP-Schemas auf `46b1d85a` und zu den Weiterleitungen auf `162928ff` geprüft. Kein benötigter Altclient ist offen. Die Zugangsprüfungen liefen mit Testkonten. Der Vergleich beider Lieferantenportale folgt in B7.
 
 ## Paket 4 · Vergleich im Browser
 
@@ -166,3 +175,4 @@ Pro Durchlauf eine Zeile ergänzen. Keine Kundendaten, Tokens oder Zugangsdaten 
 | 11.12.2026 | `e7347004` / `c74020f4` | [Paket 2](#paket-2--eingaben-erhalten-und-fehler-verständlich-machen) | 414 Rust-Tests bestanden, davon sieben neue Fälle. Formatprüfung, Clippy, TypeScript, Frontend-Lint und Build erfolgreich. Browserprotokoll unter Paket 2. | Entwicklung und Betreiber klären die tatsächlich genutzten Schnittstellen in Paket 3. |
 | 12.12.2026 | `e7347004` / `6705c8a0` | [Paket 3](#paket-3--kompatibilität-nach-tatsächlicher-nutzung) | 417 Rust-Tests und zwölf separate SPOD-MCP-Tests bestanden. Formatprüfung, Clippy, TypeScript, Frontend-Lint und Build erfolgreich. Betreiberentscheidung und Chromium-Prüfung mit zwei PDFs unter Paket 3. | Entwicklung und Abnahme vergleichen die Commit-Stände und starten Paket 4. |
 | 12.12.2026 | `e7347004` / `46b1d85a` | [Paket 3, Nachtrag zu 3.2](#paket-3--kompatibilität-nach-tatsächlicher-nutzung) | 421 Rust-Tests bestanden, davon 14 [MCP-Tests](../tests/mcp.rs) mit Schema- und Schreibprüfungen. Formatprüfung, Clippy, TypeScript, Frontend-Lint und Build erfolgreich. | Entwicklung und Abnahme berücksichtigen den neuen Zielstand vor Paket 4. |
+| 12.12.2026 | `e7347004` / `162928ff` | [Paket 3, Nachtrag zu 3.3](#paket-3--kompatibilität-nach-tatsächlicher-nutzung) | 423 Rust-Tests bestanden. Die [Weiterleitungstests](../tests/static_pages.rs#L168) prüfen 22 Pfadmuster, Abfrageparameter und die GET-Beschränkung. Formatprüfung, Clippy, TypeScript, Frontend-Lint und Build erfolgreich. | Entwicklung und Abnahme berücksichtigen die neuen Weiterleitungen beim Vergleich in Paket 4. |
