@@ -108,7 +108,7 @@ pub async fn throttle_all_generations(request: Request, next: Next) -> laravel::
 }
 
 /// The old WordPress shop's addresses that bots and bookmarks still ask for.
-const LEGACY_REDIRECTS: [(&str, &str); 9] = [
+const WORDPRESS_REDIRECTS: [(&str, &str); 9] = [
     ("/impressum", "/imprint"),
     ("/widerruf", "/returns"),
     ("/versand", "/shipping"),
@@ -120,28 +120,80 @@ const LEGACY_REDIRECTS: [(&str, &str); 9] = [
     ("/pdf/agbs.pdf", "/terms"),
 ];
 
+/// The previous shop edited categories, suppliers and VAT in their lists.
+fn shop_bookmark(path: &str) -> Option<String> {
+    if path == "/supplier/jobs" {
+        return Some("/supplier/production-jobs".to_owned());
+    }
+
+    let admin = path.strip_prefix("/admin/")?;
+    let target = match admin {
+        "coupons" => "promotions",
+        "articles/mugs" => "mugs",
+        "articles/mugs/new" => "mugs/create",
+        "articles/spod" => "spod-articles",
+        "articles/categories" => "article-categories",
+        "prompts/categories" => "prompt-categories",
+        "prompts/slots" => "prompt-slots",
+        "prompts/new" => "prompts/create",
+        "logistics" => "production-jobs",
+        "logistics/destinations" => "production-destinations",
+        "logistics/spod-simulation" => "spod-simulations",
+        "magic-coins" => "magic-coin-requests",
+        "images/orphans" => "orphan-images",
+        _ => return shop_editor_bookmark(admin),
+    };
+    Some(format!("/admin/{target}"))
+}
+
+fn shop_editor_bookmark(admin: &str) -> Option<String> {
+    if let Some(editor) = admin.strip_suffix("/edit") {
+        let (collection, id) = editor.rsplit_once('/')?;
+        let resource = match collection {
+            "articles/mugs" => "mugs",
+            "articles/spod" => "spod-articles",
+            _ => return None,
+        };
+        let id = id.parse::<u64>().ok()?;
+        return Some(format!("/admin/{resource}/{id}/edit"));
+    }
+
+    let (collection, key) = admin.rsplit_once('/')?;
+    if key != "new" && key.parse::<u64>().is_err() {
+        return None;
+    }
+    match collection {
+        "articles/categories" => Some("/admin/article-categories".to_owned()),
+        "suppliers" | "vat" => Some(format!("/admin/{collection}")),
+        _ => None,
+    }
+}
+
 /// Moves a legacy address permanently, matched without regard to case or a trailing slash and
 /// keeping its query. Global, because the router would answer `/faq/` as `/faq` itself.
 #[middleware]
 pub async fn redirect_legacy_pages(request: Request, next: Next) -> Response {
     let path = request.path();
     let normalized = path.trim_end_matches('/').to_lowercase();
-    let target = LEGACY_REDIRECTS
-        .iter()
-        .find(|(legacy, _)| *legacy == normalized)
-        .map(|(_, target)| *target)
-        .filter(|target| *target != path);
-
-    match target {
-        Some(target) if matches!(*request.method(), Method::GET | Method::HEAD) => {
-            let to = match request.uri().query() {
-                Some(query) => format!("{target}?{query}"),
-                None => target.to_owned(),
-            };
-            Redirect::to(to).permanent().into_response()
+    let target = match *request.method() {
+        Method::GET if normalized.starts_with("/admin/") || normalized.starts_with("/supplier/") => {
+            shop_bookmark(&normalized)
         }
-        _ => next.run(request).await,
+        Method::GET | Method::HEAD => WORDPRESS_REDIRECTS
+            .iter()
+            .find(|(legacy, _)| *legacy == normalized)
+            .map(|(_, target)| target.to_string()),
+        _ => None,
+    };
+
+    let Some(mut target) = target.filter(|target| target != path) else {
+        return next.run(request).await;
+    };
+    if let Some(query) = request.uri().query() {
+        target.push('?');
+        target.push_str(query);
     }
+    Redirect::to(target).permanent().into_response()
 }
 
 /// Drops the cookies of a request that presents a bearer token, so no session rides along and the

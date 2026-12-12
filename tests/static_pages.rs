@@ -1,5 +1,5 @@
 use app::models::Country;
-use laravel::http::client;
+use laravel::http::{Method, client};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
@@ -161,6 +161,71 @@ async fn legacy_wordpress_addresses_move_permanently(app: Application) {
             .await
             .assert_moved_permanently()
             .assert_redirect_to(target);
+    }
+}
+
+#[laravel::test]
+async fn legacy_admin_and_supplier_bookmarks_move_permanently(app: Application) {
+    for (legacy, target) in [
+        ("/admin/coupons", "/admin/promotions"),
+        ("/admin/articles/mugs", "/admin/mugs"),
+        ("/admin/articles/mugs/new", "/admin/mugs/create"),
+        ("/admin/articles/mugs/42/edit", "/admin/mugs/42/edit"),
+        ("/admin/articles/spod", "/admin/spod-articles"),
+        ("/admin/articles/spod/71/edit", "/admin/spod-articles/71/edit"),
+        ("/admin/articles/categories", "/admin/article-categories"),
+        ("/admin/articles/categories/new", "/admin/article-categories"),
+        ("/admin/articles/categories/9", "/admin/article-categories"),
+        ("/admin/prompts/categories", "/admin/prompt-categories"),
+        ("/admin/prompts/slots", "/admin/prompt-slots"),
+        ("/admin/prompts/new", "/admin/prompts/create"),
+        ("/admin/logistics", "/admin/production-jobs"),
+        ("/admin/logistics/destinations", "/admin/production-destinations"),
+        ("/admin/logistics/spod-simulation", "/admin/spod-simulations"),
+        ("/admin/magic-coins", "/admin/magic-coin-requests"),
+        ("/admin/images/orphans", "/admin/orphan-images"),
+        ("/admin/suppliers/new", "/admin/suppliers"),
+        ("/admin/suppliers/37", "/admin/suppliers"),
+        ("/admin/vat/new", "/admin/vat"),
+        ("/admin/vat/19", "/admin/vat"),
+        ("/supplier/jobs", "/supplier/production-jobs"),
+        (
+            "/admin/articles/mugs/42/edit/?q=Red%20Cup&page=3",
+            "/admin/mugs/42/edit?q=Red%20Cup&page=3",
+        ),
+        ("/supplier/jobs?order=11000", "/supplier/production-jobs?order=11000"),
+    ] {
+        app.get(legacy)
+            .await
+            .assert_moved_permanently()
+            .assert_redirect_to(target);
+    }
+}
+
+#[laravel::test]
+async fn only_get_requests_to_known_shop_bookmarks_move(app: Application) {
+    for method in [Method::HEAD, Method::POST, Method::PUT, Method::PATCH, Method::DELETE] {
+        app.request(method, "/admin/articles/mugs/42/edit")
+            .await
+            .assert_not_found();
+    }
+    app.post("/supplier/jobs").await.assert_not_found();
+    for path in [
+        "/admin/articles/mugs/abc/edit",
+        "/admin/articles/spod/42/edit/extra",
+        "/admin/articles/categories/unknown",
+        "/admin/logistics/unknown",
+        "/api/admin/articles/mugs",
+        "/api/supplier/jobs",
+    ] {
+        app.get(path).await.assert_not_found();
+    }
+    for path in [
+        "/admin/mugs/create",
+        "/admin/prompts/create",
+        "/supplier/production-jobs",
+    ] {
+        app.get(path).await.assert_redirect_to("/login");
     }
 }
 
