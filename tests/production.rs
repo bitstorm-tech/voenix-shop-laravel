@@ -31,26 +31,32 @@ fn png(width: u32, height: u32) -> Vec<u8> {
 
 /// A paid order of one mug line whose print image exists, routed to `supplier_id` today.
 async fn mug_order(supplier_id: Option<i64>, quantity: i32) -> laravel::Result<Order> {
+    let order = create!(Order::factory() { phone: "+491701234567" }).await?;
+    add_mug(&order, supplier_id, 1, quantity).await?;
+    db::transaction(async |_| Order::mark_paid(order.id, PaidBy::FreeOrder).await).await?;
+
+    Ok(order)
+}
+
+async fn add_mug(order: &Order, supplier_id: Option<i64>, position: i32, quantity: i32) -> laravel::Result<PrintImage> {
     let mug = create!(Mug::factory().complete() { supplier_id: supplier_id }).await?;
     let variant = create!(MugVariant::factory() { mug: &mug, name: "Weiß" }).await?;
-    let order = create!(Order::factory() { phone: "+491701234567" }).await?;
     let image = PrintImage::factory().create().await?;
     storage::put(&image.path(), png(40, 20)).await?;
     create!(OrderItem::factory() {
-        order: &order,
+        order: order,
+        position: position,
         print_image: &image,
         article_type: ArticleType::Mug,
         article_id: mug.id,
         variant_id: variant.id,
         article_name: mug.name.clone(),
         variant_name: "Weiß",
-        supplier_article_number: "MUG-1",
+        supplier_article_number: format!("MUG-{position}"),
         quantity: quantity,
     })
     .await?;
-    db::transaction(async |_| Order::mark_paid(order.id, PaidBy::FreeOrder).await).await?;
-
-    Ok(order)
+    Ok(image)
 }
 
 /// A prepared SFTP job with one packing line whose order belongs to `supplier`.
@@ -289,6 +295,12 @@ async fn the_document_is_handed_out_only_while_it_matches_its_digest(app: Applic
         .await;
     download.assert_ok();
     assert_eq!(download.text(), "%PDF-1.7");
+    let other = Supplier::factory().create().await?;
+    let foreign_login = User::factory().supplier_login(other.id).create().await?;
+    app.get(format!("/production-jobs/{}/document", job.id))
+        .acting_as(&foreign_login)
+        .await
+        .assert_not_found();
 
     storage::put(&job.artifact_path(), b"tampered".to_vec()).await?;
     app.get(format!("/production-jobs/{}/document", job.id))
@@ -576,6 +588,45 @@ async fn the_customer_sees_each_package_of_a_paid_order(_app: Application) -> la
     .await?;
     let json = serde_json::to_value(app::support::orders::view(order).await?)?;
     assert_eq!(json["shipping_status"], "SHIPPED");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn each_production_pdf_uses_only_its_suppliers_order_lines(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("local")?;
+    let admin = User::factory().admin().create().await?;
+    let first = Supplier::factory().create().await?;
+    let second = Supplier::factory().create().await?;
+    let order = Order::factory().create().await?;
+    let image = add_mug(&order, Some(first.id), 1, 1).await?;
+    add_mug(&order, Some(second.id), 2, 2).await?;
+    let timeline = format!("/admin/orders/{}", order.id);
+    app.get(&timeline)
+        .acting_as(&admin)
+        .await
+        .assert_inertia()
+        .equals("production_supplier_ids", json!([first.id, second.id]));
+
+    for supplier in [&first, &second] {
+        app.get(format!("{timeline}/production-pdfs/{}", supplier.id))
+            .acting_as(&admin)
+            .await
+            .assert_ok()
+            .assert_download(&format!("ORD-{}-supplier-{}.pdf", order.id, supplier.id));
+    }
+
+    storage::delete(&image.path()).await?;
+    app.get(format!("{timeline}/production-pdfs/{}", first.id))
+        .acting_as(&admin)
+        .from(&timeline)
+        .await
+        .assert_redirect_to(&timeline);
+    app.get(format!("{timeline}/production-pdfs/{}", second.id))
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_download(&format!("ORD-{}-supplier-{}.pdf", order.id, second.id));
 
     Ok(())
 }

@@ -4,6 +4,7 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::validation::invalid;
 
+use crate::http::guards;
 use crate::models::{Country, Supplier, SupplierPolicy, User};
 use crate::support::constraints;
 
@@ -40,16 +41,15 @@ pub struct SupplierInput {
     pub website: Option<String>,
 }
 
-pub async fn index(user: Authenticated<User>) -> laravel::Result<Page> {
+pub async fn index(user: Authenticated<User>, request: Request) -> laravel::Result<Page> {
     user.authorize(SupplierPolicy::manage, ()).await?;
 
-    let suppliers = Supplier::query()
-        .with(Supplier::country)
-        .with(Supplier::logins.query(|logins| logins.order_by(User::created_at).order_by(User::id)))
-        .order_by(Supplier::name)
-        .order_by(Supplier::id)
-        .get()
-        .await?;
+    let mut suppliers = Supplier::query().with(Supplier::country);
+    if !guards::presents_bearer(&request) {
+        suppliers =
+            suppliers.with(Supplier::logins.query(|logins| logins.order_by(User::created_at).order_by(User::id)));
+    }
+    let suppliers = suppliers.order_by(Supplier::name).order_by(Supplier::id).get().await?;
     let countries = Country::query().order_by(Country::name).get().await?;
 
     head::merge(Head::new().title("Suppliers"));
