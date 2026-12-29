@@ -34,6 +34,12 @@ This is a full-stack Laravel for Rust application with an Inertia + Vue + TypeSc
 - Write expressive, direct, idiomatic Rust. Favor clear domain names, short cohesive functions, and shallow structure over layers of indirection (no speculative repositories or abstract wrappers). Use comments sparingly—only for a non-obvious *why*, never to narrate what the code does.
 - Keep tests straightforward and focused on app behavior. Write HTTP feature tests (`app.get`, `app.post`, etc.) with subsystem fakes (`queue::fake`, `mail::fake`, etc.), and test jobs, listeners, and scheduled logic directly in their own test files. Verify changes with real tests rather than throwaway scripts, and do not test framework behavior itself.
 
+## Git
+
+- At the start, check the current working state with `git status --short --branch` and the latest changes with `git log -3 --oneline`. Preserve any existing work of the project owner.
+- For every change, no matter how small, create a dedicated Git worktree under `.worktrees/` in the root of the main checkout before starting work. Before each new worktree, update the local `main` branch in the main checkout with `git fetch origin` followed by `git merge --ff-only origin/main`. Only then create the worktree with `git worktree add -b <name> .worktrees/<name> origin/main`. The main checkout stays on `main`.
+- Review changes and tests. After completing a task, create a commit with the files that belong to it. Leave out unrelated changes. In this project, you may push the commit directly to `main` without asking again.
+
 ## Skills
 
 Load the relevant skill under `.agents/skills/` when working on these areas:
