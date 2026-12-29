@@ -1,6 +1,6 @@
-use laravel::db::{AnyTransaction, col};
+use laravel::db::{Transaction, col};
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     // One row per paid order, written in the paid transition; open while `processed_at` is NULL...
     tx.schema()
         .create("production_requests", |table| {

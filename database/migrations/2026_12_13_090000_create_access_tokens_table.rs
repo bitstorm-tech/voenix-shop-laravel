@@ -1,6 +1,6 @@
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     // Only the SHA-256 of a token is stored; the plain token leaves the server once. Deleting the
     // row revokes it, and it goes away with its admin...
     tx.schema()

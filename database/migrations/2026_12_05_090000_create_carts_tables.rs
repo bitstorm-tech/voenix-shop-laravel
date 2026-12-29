@@ -1,6 +1,6 @@
-use laravel::db::{AnyTransaction, col};
+use laravel::db::{Transaction, col};
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     // A signed-in upload keeps the guest token too, so it stays reachable when the account is deleted...
     tx.schema()
         .create("print_images", |table| {

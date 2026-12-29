@@ -1,6 +1,6 @@
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     // The partner's stock of a variant, apart from `active` because a stock scan never activates: a sold-out
     // variant comes back by itself once restocked. `NULL` means never read and hides the variant like `0`...
     tx.schema()

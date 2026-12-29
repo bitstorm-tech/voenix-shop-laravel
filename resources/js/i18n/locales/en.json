@@ -68,7 +68,6 @@
             "noAccount": "Don't have an account?",
             "registerLink": "Register",
             "errors": {
-                "invalid": "Invalid email or password",
                 "generic": "An error occurred during login",
                 "lockedOut": "Too many failed attempts. Please wait a moment before trying again."
             }

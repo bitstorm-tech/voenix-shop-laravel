@@ -40,6 +40,7 @@ RUN ln -s /usr/local/bin/wormhole-rs /usr/local/bin/wormhole
 COPY --from=app /app/target/release/voenix-shop ./voenix-shop
 COPY --from=assets /app/public ./public
 COPY resources/views ./resources/views
+COPY lang ./lang
 # Baked in with their owner: Docker copies them into an empty volume mounted at storage/app...
 RUN mkdir -p storage/app/public storage/app/private storage/app/cache storage/logs \
     && chown -R app:app storage

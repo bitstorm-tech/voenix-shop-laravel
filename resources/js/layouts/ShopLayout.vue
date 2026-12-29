@@ -74,6 +74,9 @@ watchEffect(() => {
             <Alert v-if="page.flash.remember_address_failed === true" variant="warning" class="mb-4">
                 {{ t('checkout.errors.rememberAddressFailed') }}
             </Alert>
+            <Alert v-if="page.props.notice" variant="warning" role="status" class="mb-4">
+                {{ page.props.notice }}
+            </Alert>
             <Alert v-if="failedRead" variant="destructive" class="sticky top-2 z-50 mb-4 bg-background shadow-md">
                 <p>{{ t('errorPage.readFailed') }}</p>
                 <Button type="button" variant="outline" size="sm" class="mt-2" @click="retryRead(failedRead)">

@@ -68,7 +68,6 @@
             "noAccount": "Noch kein Konto?",
             "registerLink": "Registrieren",
             "errors": {
-                "invalid": "Ungültige E-Mail oder Passwort",
                 "generic": "Bei der Anmeldung ist ein Fehler aufgetreten",
                 "lockedOut": "Zu viele Fehlversuche. Bitte warte einen Moment und versuche es erneut."
             }

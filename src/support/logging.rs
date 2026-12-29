@@ -1,4 +1,4 @@
-use laravel::db::sqlx;
+use laravel::db::DatabaseError;
 
 /// What a log line may say about a caught error: its type, the database's code when it has one,
 /// and where it arose. Never its message, which can quote an input, a partner's answer or a row.
@@ -17,7 +17,5 @@ pub fn error_details(error: &laravel::Error) -> String {
 }
 
 fn database_code(error: &laravel::Error) -> Option<String> {
-    let code = error.downcast_ref::<sqlx::Error>()?.as_database_error()?.code()?;
-
-    Some(code.into_owned())
+    error.downcast_ref::<DatabaseError>()?.as_server_error()?.code.clone()
 }

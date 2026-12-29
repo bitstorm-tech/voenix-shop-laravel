@@ -1,6 +1,6 @@
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     // `llm` names the fal.ai model a prompt generates with (`ImageModel`); until now it was free text
     // nobody read, so every value outside the list becomes the former fixed model. The slot
     // variants' column was never read and goes.

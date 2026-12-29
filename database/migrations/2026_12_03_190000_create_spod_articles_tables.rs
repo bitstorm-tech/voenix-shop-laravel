@@ -1,6 +1,6 @@
-use laravel::db::{AnyTransaction, col};
+use laravel::db::{Transaction, col};
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     // A synced article of the print-on-demand partner. The Spreadconnect columns are written by a sync run
     // only; the shop owns `active`, the category path, the position, the sales price and the default variant.
     tx.schema()

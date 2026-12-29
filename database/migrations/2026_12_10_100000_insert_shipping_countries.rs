@@ -1,6 +1,6 @@
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     // The shop cannot ship without them, and the seeder must never run in production...
     tx.query(
         "INSERT INTO countries (name, code, shipping_cost_cents, free_shipping_threshold_cents, created_at, updated_at)

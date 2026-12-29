@@ -235,7 +235,8 @@ async fn a_session_still_needs_its_csrf_token(app: Application) -> laravel::Resu
         .header("sec-fetch-site", "cross-site")
         .json(json!({ "name": "Denmark", "code": "DK", "shipping_cost_cents": 690 }))
         .await
-        .assert_status(419);
+        .assert_forbidden()
+        .assert_header("x-csrf-error", "token-mismatch");
     assert!(Country::shipping_to("DK").await?.is_none());
 
     Ok(())

@@ -5,7 +5,6 @@ use laravel::inertia::{self, Page, props};
 use laravel::mail;
 use laravel::model::update;
 use laravel::prelude::*;
-use laravel::rate_limit;
 
 use crate::mail::PasswordChanged;
 use crate::models::User;
@@ -54,14 +53,13 @@ pub async fn create(
 pub async fn store(passwords: Passwords<User>, Valid(form): Valid<NewPassword>) -> laravel::Result<Redirect> {
     let mut user = passwords.reset(&form.email, &form.token, &form.password).await?;
 
-    // The mailed link proves the address, and a password of one's own ends any lockout...
+    // The mailed link proves the address...
     if !user.has_verified_email() {
         update!(user {
             email_verified_at: laravel::now()
         })
         .await?;
     }
-    rate_limit::clear(&format!("login:{}", user.email)).await?;
 
     mail::to(&user).queue(PasswordChanged).await?;
 

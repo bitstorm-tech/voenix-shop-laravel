@@ -51,6 +51,9 @@ const userLabel = computed(() => page.props.auth?.user?.email ?? 'Supplier login
 
         <main class="mx-auto max-w-5xl px-4 py-6 sm:px-6">
             <p class="mb-4 truncate text-sm text-muted-foreground sm:hidden">{{ userLabel }}</p>
+            <Alert v-if="page.props.notice" variant="warning" role="status" class="mb-4 bg-background">
+                {{ page.props.notice }}
+            </Alert>
             <Alert v-if="typeof page.flash.toast === 'string'" variant="info" role="status" class="mb-4 bg-background">
                 {{ page.flash.toast }}
             </Alert>

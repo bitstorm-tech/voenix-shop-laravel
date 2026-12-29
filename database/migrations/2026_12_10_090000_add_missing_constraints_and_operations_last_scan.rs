@@ -1,6 +1,6 @@
-use laravel::db::{AnyTransaction, col};
+use laravel::db::{Transaction, col};
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     // Deferred, because reordering renumbers one row at a time and passes through duplicates...
     tx.query(
         "ALTER TABLE article_categories

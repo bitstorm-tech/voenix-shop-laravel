@@ -39,6 +39,7 @@ impl inertia::Middleware for HandleInertiaRequests {
                 storefront::navigation(&articles).await
             }),
             name => laravel::config().app.name.clone(),
+            notice => request.session().ok().and_then(|session| session.get::<String>("notice")),
             status => request.session().ok().and_then(|session| session.get::<String>("status")),
         })
     }

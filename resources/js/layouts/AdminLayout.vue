@@ -16,7 +16,7 @@ import {
     SheetTrigger,
 } from '@/components/ui/sheet';
 
-const page = usePage<{ auth?: { user: { email: string } | null } }>();
+const page = usePage<{ auth?: { user: { email: string } | null }; notice?: string | null }>();
 
 const mobileNavOpen = shallowRef(false);
 
@@ -120,6 +120,10 @@ function closeMobileNav() {
                             </SheetContent>
                         </Sheet>
                     </div>
+
+                    <Alert v-if="page.props.notice" variant="warning" role="status" class="mb-4 bg-background">
+                        {{ page.props.notice }}
+                    </Alert>
 
                     <Alert
                         v-if="typeof page.flash.toast === 'string'"

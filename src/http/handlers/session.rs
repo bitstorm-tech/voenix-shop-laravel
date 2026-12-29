@@ -2,9 +2,9 @@ use laravel::auth::{Auth, MustVerifyEmail};
 use laravel::hash::Password;
 use laravel::head::{self, Head};
 use laravel::inertia::{self, Page, props};
+use laravel::lang;
 use laravel::model::update;
 use laravel::prelude::*;
-use laravel::rate_limit::{self, Limit};
 use laravel::validation::{Field, RuleError, ValidationRule, invalid};
 
 use crate::http::handlers::production_jobs;
@@ -57,26 +57,17 @@ pub async fn create(Query(target): Query<RedirectTarget>) -> Page {
     inertia::render("Auth/Login", props! { redirect => target.redirect })
 }
 
-/// Wrong passwords lock the account for a while, whichever address they come from; the error
-/// messages are the frontend's translation keys.
+/// `validate` rather than `attempt`, because a customer of the old shop still has to be found by
+/// the old hash; it throttles the login all the same.
 pub async fn store(auth: Auth<User>, Valid(credentials): Valid<Credentials>) -> laravel::Result<Redirect> {
-    let lockout = Limit::per(15, 10.minutes());
-    let key = format!("login:{}", credentials.email);
-
-    if rate_limit::check(&key, lockout).await?.is_err() {
-        invalid!(email => "auth.login.errors.lockedOut");
-    }
-
     let user = match auth.validate(&credentials.email, &credentials.password).await? {
         Some(user) => Some(user),
         None => migrate_legacy_password(&credentials).await?,
     };
     let Some(user) = user else {
-        rate_limit::hit(&key, lockout).await?;
-        invalid!(email => "auth.login.errors.invalid");
+        invalid!(email => lang::get!("These credentials do not match our records."));
     };
 
-    rate_limit::clear(&key).await?;
     auth.login(&user).await?;
 
     Ok(if !user.has_verified_email() {

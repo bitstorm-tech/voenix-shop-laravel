@@ -191,13 +191,13 @@ async fn an_unknown_address_and_a_wrong_password_fail_alike(app: Application) ->
     app.post("/login")
         .form(credentials(&customer, "wrong"))
         .await
-        .assert_invalid_messages(&[("email", "auth.login.errors.invalid")])
+        .assert_invalid_messages(&[("email", "These credentials do not match our records.")])
         .assert_guest();
 
     app.post("/login")
         .form(json!({ "email": "nobody@example.com", "password": "password" }))
         .await
-        .assert_invalid_messages(&[("email", "auth.login.errors.invalid")])
+        .assert_invalid_messages(&[("email", "These credentials do not match our records.")])
         .assert_guest();
 
     Ok(())
@@ -207,17 +207,17 @@ async fn an_unknown_address_and_a_wrong_password_fail_alike(app: Application) ->
 async fn wrong_passwords_lock_the_account_until_it_regains_an_attempt(app: Application) -> laravel::Result<()> {
     let customer = User::factory().create().await?;
 
-    for _ in 0..15 {
+    for _ in 0..5 {
         app.post("/login")
             .form(credentials(&customer, "wrong"))
             .await
-            .assert_invalid_messages(&[("email", "auth.login.errors.invalid")]);
+            .assert_invalid_messages(&[("email", "These credentials do not match our records.")]);
     }
 
     app.post("/login")
         .form(credentials(&customer, "password"))
         .await
-        .assert_invalid_messages(&[("email", "auth.login.errors.lockedOut")])
+        .assert_invalid(&["email"])
         .assert_guest();
 
     app.travel(1.minutes());
@@ -227,6 +227,48 @@ async fn wrong_passwords_lock_the_account_until_it_regains_an_attempt(app: Appli
         .assert_authenticated_as(&customer);
 
     Ok(())
+}
+
+#[laravel::test]
+async fn a_login_error_comes_in_the_language_of_the_shop(app: Application) -> laravel::Result<()> {
+    let customer = User::factory().create().await?;
+
+    for _ in 0..5 {
+        app.post("/login")
+            .header("accept-language", "de")
+            .form(credentials(&customer, "wrong"))
+            .await
+            .assert_invalid_messages(&[("email", "Ungültige E-Mail oder Passwort")]);
+    }
+
+    app.freeze_time();
+    app.post("/login")
+        .header("accept-language", "de")
+        .form(credentials(&customer, "password"))
+        .await
+        .assert_invalid(&["email"])
+        .assert_guest();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_expired_form_goes_back_with_a_notice(app: Application) {
+    let response = app
+        .post("/login")
+        .from("/login")
+        .header("sec-fetch-site", "cross-site")
+        .header("x-inertia", "true")
+        .header("accept-language", "de")
+        .form(json!({ "email": "ada@example.com", "password": "password" }))
+        .await;
+    response.assert_status(303).assert_redirect_to("/login");
+
+    app.get("/login")
+        .with_cookies_from(&response)
+        .await
+        .assert_inertia()
+        .equals("notice", "Die Seite ist abgelaufen. Bitte versuche es erneut.");
 }
 
 #[laravel::test]
@@ -294,18 +336,18 @@ async fn a_customer_from_the_old_shop_logs_in_with_the_old_password(app: Applica
 async fn a_wrong_password_for_an_old_hash_counts_as_a_failed_attempt(app: Application) -> laravel::Result<()> {
     let customer = create!(User::factory() { password: PasswordHash::from(LEGACY_HASH) }).await?;
 
-    for _ in 0..15 {
+    for _ in 0..5 {
         app.post("/login")
             .form(credentials(&customer, "wrong"))
             .await
-            .assert_invalid_messages(&[("email", "auth.login.errors.invalid")])
+            .assert_invalid_messages(&[("email", "These credentials do not match our records.")])
             .assert_guest();
     }
 
     app.post("/login")
         .form(credentials(&customer, "old secret"))
         .await
-        .assert_invalid_messages(&[("email", "auth.login.errors.lockedOut")])
+        .assert_invalid(&["email"])
         .assert_guest();
 
     Ok(())
@@ -334,7 +376,7 @@ async fn a_mangled_old_hash_never_matches(app: Application) -> laravel::Result<(
         app.post("/login")
             .form(credentials(&customer, "old secret"))
             .await
-            .assert_invalid_messages(&[("email", "auth.login.errors.invalid")])
+            .assert_invalid_messages(&[("email", "These credentials do not match our records.")])
             .assert_guest();
     }
 

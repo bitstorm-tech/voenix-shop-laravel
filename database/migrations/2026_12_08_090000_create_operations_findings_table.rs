@@ -1,6 +1,6 @@
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     // One row per stalled row a scan saw; resolved ones stay as history. `order_id` has no foreign
     // key: a record of what a scan saw must never stop an order from being deleted...
     tx.schema()

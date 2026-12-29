@@ -13,7 +13,7 @@ pub struct AccessTokens;
 impl RequestGuard for AccessTokens {
     type User = User;
 
-    async fn user(&self, request: &Request) -> laravel::Result<Option<User>> {
+    async fn user(&self, request: &mut Request) -> laravel::Result<Option<User>> {
         let token = match request.bearer_token() {
             Some(plain) => AccessToken::find_by_plain(plain).await?,
             None => None,

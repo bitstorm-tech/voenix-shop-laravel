@@ -1,9 +1,16 @@
 import '../css/app.css';
-import { createInertiaApp, router } from '@inertiajs/vue3';
+import { createInertiaApp, http, router } from '@inertiajs/vue3';
 import i18n from './i18n';
 import { watchShopNavigation } from './stores/shop/navigation';
 
-if (typeof window !== 'undefined') watchShopNavigation();
+if (typeof window !== 'undefined') {
+    watchShopNavigation();
+    // So the server's own messages come in the language chosen in the shop...
+    http.onRequest((request) => ({
+        ...request,
+        headers: { ...request.headers, 'Accept-Language': i18n.global.locale.value },
+    }));
+}
 
 void createInertiaApp({
     serverHead: true,

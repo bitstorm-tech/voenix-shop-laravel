@@ -1,6 +1,6 @@
-use laravel::db::{AnyTransaction, col};
+use laravel::db::{Transaction, col};
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     // A reservation holds a coupon's capacity from the checkout until the payment redeems or releases it...
     tx.schema()
         .create("promotion_reservations", |table| {

@@ -23,11 +23,12 @@ Anfragen laufen über den Sliplane-Proxy (HTTPS) in den Container; Dateien liege
 
 ## Überblick
 
-Was die App zur Laufzeit braucht (laut `deployment.md` der installierten `laravel-rust` 0.1.4):
+Was die App zur Laufzeit braucht (laut `deployment.md` der installierten `laravel-rust` 0.7.0):
 
 - **Binary** `voenix-shop` – enthält Code und Migrationen (`database/migrations`, `database/schema` werden einkompiliert).
 - **`public/`** mit den gebauten Assets aus `npm run build` (`public/build/`).
 - **`resources/views/`** mit der Root-View `app.html`.
+- **`lang/`** mit den deutschen Texten für Meldungen des Frameworks, etwa beim Login. Fehlt der Ordner, erscheinen sie auf Englisch.
 - **`storage/app`** – drei Disks, alle im selben persistenten Volume, sonst sind die Dateien nach jedem Deploy weg:
     - `storage/app/public` (`public`-Disk): Beispielbilder von Tassen-Varianten und Prompts, Bilder aus dem SPOD-Katalog-Sync, alle als WebP. Der Shop zeigt sie verkleinert über `/api/images/{breite}/...`; `/storage/...` liefert weiter das Original.
     - `storage/app/private` (`local`-Disk): die Druckbilder der Kunden (`print-images/`) und die Produktions-PDFs (`production-artifacts/`). Nicht öffentlich erreichbar; Druckbilder sieht nur ihr Besitzer (`/print-images/{breite}/{id}`) und ein Admin.
@@ -100,6 +101,7 @@ RUN ln -s /usr/local/bin/wormhole-rs /usr/local/bin/wormhole
 COPY --from=app /app/target/release/voenix-shop ./voenix-shop
 COPY --from=assets /app/public ./public
 COPY resources/views ./resources/views
+COPY lang ./lang
 # Baked in with their owner: Docker copies them into an empty volume mounted at storage/app...
 RUN mkdir -p storage/app/public storage/app/private storage/app/cache storage/logs \
     && chown -R app:app storage
@@ -188,7 +190,7 @@ Empfehlung: eine Managed PostgreSQL von Sliplane. Sie läuft auf PostgreSQL 18 (
 
 1. Dashboard → **Databases** → **Create Database**: Name, Region (dieselbe wie der Server), Größe wählen. Provisionierung dauert ca. 30 Sekunden.
 2. Die **Connection URI** kopieren. Sie hat die Form `postgres://USER:PASSWORD@HOST:PORT/DATABASE?sslmode=verify-full&sslrootcert=system`.
-3. Als `DATABASE_URL` im App-Service verwenden, dabei `&sslrootcert=system` entfernen: Der Parameter ist eine libpq-Eigenheit, die App spricht über sqlx mit rustls. `sslmode=verify-full` bleibt. (Nicht getestet – schlägt die Verbindung fehl, zuerst `sslmode=require` probieren.)
+3. Als `DATABASE_URL` im App-Service verwenden, dabei `&sslrootcert=system` entfernen: Der Parameter ist eine libpq-Eigenheit, die App spricht über tokio-postgres mit rustls. `sslmode=verify-full` bleibt. (Nicht getestet – schlägt die Verbindung fehl, zuerst `sslmode=require` probieren.)
 
 ### Alternative: Postgres-Container
 
@@ -615,7 +617,7 @@ Achtung: Auto-Deploy wartet nicht auf die CI – ein Push mit roten Tests landet
 
 ### Quellen
 
-- `deployment.md`, `filesystem.md`, `middleware.md`, `scheduling.md`, `seeding.md` aus `laravel-rust` 0.1.4 (`.agents/skills/writing-laravel-rust-apps/scripts/docs-path.sh` zeigt den lokalen Pfad)
+- `deployment.md`, `filesystem.md`, `middleware.md`, `scheduling.md`, `seeding.md` aus `laravel-rust` 0.7.0 (`node .agents/skills/writing-laravel-rust-apps/scripts/docs-path.mjs` zeigt den lokalen Pfad)
 - [Sliplane: Deploying a service](https://docs.sliplane.io/services/deploying-a-service)
 - [Sliplane: Service settings](https://docs.sliplane.io/services/service-settings)
 - [Sliplane: Volumes](https://docs.sliplane.io/servers/volumes)

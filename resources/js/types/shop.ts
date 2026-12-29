@@ -177,5 +177,7 @@ export interface SharedProps {
     cart_items_count: number;
     navigation: NavigationCategory[];
     name: string;
+    /** For the layout to show, such as after an expired form. */
+    notice: string | null;
     status: string | null;
 }

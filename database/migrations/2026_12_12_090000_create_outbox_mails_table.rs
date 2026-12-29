@@ -1,6 +1,6 @@
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     // A mail that reports a business change is written in that change's transaction and sent
     // from here. `order_id` has no foreign key: the record of a sent mail must never stop an order
     // from being deleted...

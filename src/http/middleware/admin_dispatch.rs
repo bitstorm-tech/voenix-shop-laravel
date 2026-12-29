@@ -6,6 +6,9 @@ use laravel::axum::extract::{OriginalUri, Request as HttpRequest};
 use laravel::axum::http::Extensions;
 use laravel::axum::response::Response as HttpResponse;
 use laravel::axum::routing::Route;
+use laravel::context::Context as AppContext;
+use laravel::http::{Next, Request, Response, middleware};
+use laravel_core::context::Internals;
 use tower::{Layer, Service, ServiceExt};
 
 use crate::support::mcp;
@@ -36,11 +39,29 @@ impl AdminDispatch {
             .extensions_mut()
             .insert(laravel_http::auth::AuthCache::default());
 
-        self.routes
-            .clone()
-            .oneshot(request)
+        // The context keeps the first route it sees, the MCP endpoint's. In one without a request the
+        // router leaves the admin route on the request itself, until `rejoin_mcp_context`...
+        let context = AppContext::current().expect("the MCP request runs in the application's context");
+        let routing = context.fresh();
+        request.extensions_mut().insert(McpContext(context));
+
+        routing
+            .scope(self.routes.clone().oneshot(request))
             .await
             .unwrap_or_else(|never| match never {})
+    }
+}
+
+#[derive(Clone)]
+struct McpContext(AppContext);
+
+/// Brings a request of [`AdminDispatch`] back into the MCP request's context, which sessions and
+/// flashed messages need. Runs first in the `web` group; any other request passes untouched.
+#[middleware]
+pub async fn rejoin_mcp_context(request: Request, next: Next) -> Response {
+    match request.extension::<McpContext>().cloned() {
+        Some(McpContext(context)) => context.scope(next.run(request)).await,
+        None => next.run(request).await,
     }
 }
 
