@@ -190,7 +190,7 @@ Empfehlung: eine Managed PostgreSQL von Sliplane. Sie läuft auf PostgreSQL 18 (
 
 1. Dashboard → **Databases** → **Create Database**: Name, Region (dieselbe wie der Server), Größe wählen. Provisionierung dauert ca. 30 Sekunden.
 2. Die **Connection URI** kopieren. Sie hat die Form `postgres://USER:PASSWORD@HOST:PORT/DATABASE?sslmode=verify-full&sslrootcert=system`.
-3. Als `DATABASE_URL` im App-Service verwenden, dabei `&sslrootcert=system` entfernen: Der Parameter ist eine libpq-Eigenheit, die App spricht über tokio-postgres mit rustls. `sslmode=verify-full` bleibt. (Nicht getestet – schlägt die Verbindung fehl, zuerst `sslmode=require` probieren.)
+3. Unverändert als `DATABASE_URL` im App-Service verwenden. Seit `laravel-rust` 0.7.0 versteht die App auch `sslrootcert=system` und prüft damit Zertifikat und Hostnamen (am 29.12.2026 gegen eine lokale PostgreSQL 18 mit TLS getestet, nicht gegen Sliplane).
 
 ### Alternative: Postgres-Container
 
@@ -268,6 +268,64 @@ INERTIA_SSR=false
 **Deploy** starten. Der erste Build dauert wegen des Rust-Release-Builds einige Minuten; Fortschritt im Dashboard oder mit `sliplane logs <service> --follow`.
 
 Hinweis: Mit Volume macht Sliplane kein Zero-Downtime-Deploy – der alte Container stoppt, bevor der neue startet. Rechnet pro Deploy mit einigen Sekunden Ausfall.
+
+### Probeumgebung per CLI
+
+Legt Datenbank und App unter einer Testadresse an, für den [Probelauf](#probelauf) mit echten Daten. Die Befehle brauchen einen Login mit Schreibrechten (`sliplane auth login`) und laufen auf dem Rechner, der die Geheimnisse behalten soll.
+
+**Worker und Scheduler hier nicht anlegen.** Nach dem Import kennt die App die echten Lieferantenziele und Kundenadressen. Erst diese beiden Dienste verschicken Aufträge und Mails.
+
+1. Datenbank anlegen und die Connection URI aus dem Dashboard kopieren:
+
+    ```shell
+    sliplane postgres create voenix-shop-neu-db --instance-type starter --region ger --version 18 --database-name voenix_shop
+    ```
+
+2. Variablen vorbereiten. Die CLI übernimmt Werte wörtlich, deshalb stehen hier keine Anführungszeichen. `APP_KEY` zusätzlich im Passwortmanager sichern:
+
+    ```shell
+    (umask 077; cat > ~/voenix-neu.env <<EOF
+    APP_NAME=Voenix Shop
+    APP_ENV=production
+    APP_DEBUG=false
+    APP_KEY=base64:$(openssl rand -base64 32)
+    APP_URL=https://voenix-shop-neu.sliplane.app
+    PORT=8000
+    SERVER_IDLE_TIMEOUT=0
+    LOG_CHANNEL=stderr
+    LOG_LEVEL=info
+    LOG_FORMAT=json
+    DB_CONNECTION=postgres
+    DATABASE_URL=HIER_CONNECTION_URI
+    SESSION_DRIVER=database
+    SESSION_LIFETIME=1440
+    SESSION_EXPIRE_ON_CLOSE=true
+    CACHE_STORE=database
+    QUEUE_CONNECTION=database
+    FILESYSTEM_DISK=local
+    MAIL_MAILER=log
+    GENERATOR_DUMMY_MODE=true
+    MOLLIE_API_KEY=HIER_TEST_KEY
+    MOLLIE_WEBHOOK_SECRET=$(openssl rand -hex 24)
+    OPERATIONS_ALERT_EMAIL=HIER_BETRIEBSADRESSE
+    PRODUCTION_SPOD_WEBHOOK_SECRET=$(openssl rand -hex 24)
+    SMS_SENDER=log
+    INERTIA_SSR=false
+    EOF
+    )
+    ```
+
+    Danach die drei `HIER_…`-Werte in der Datei ersetzen. Für Mollie nur einen `test_…`-Schlüssel verwenden.
+
+3. App anlegen:
+
+    ```shell
+    sliplane service create voenix-shop-neu --project "Voenix.Shop Prod" --server voenix-shop-prod \
+      --repo https://github.com/bitstorm-tech/voenix-shop-laravel --branch main --auto-deploy=false \
+      --public --healthcheck /up --volume voenix-shop-neu-data:/app/storage/app --env-file ~/voenix-neu.env
+    ```
+
+4. `sliplane service show voenix-shop-neu` zeigt die Adresse unter `Hostname`. Weicht sie von `APP_URL` ab, `APP_URL` anpassen, sonst antwortet jede Seite mit `400`. Danach müssen `/up` und `/api/ready` `200` liefern und die Logs `startup configuration` mit `mollie_mode="test"` zeigen. Die Warnungen zu `MAIL_MAILER=log` und `GENERATOR_DUMMY_MODE=true` sind hier gewollt.
 
 ### Volume von `/app/storage/app/public` auf `/app/storage/app` umhängen
 
@@ -606,7 +664,7 @@ Achtung: Auto-Deploy wartet nicht auf die CI – ein Push mit roten Tests landet
 | --- | --- |
 | Build bricht mit „Killed“ oder OOM ab | Rust-Release-Build braucht zu viel RAM. Server vergrößern – oder das Image in GitHub Actions bauen, in eine Registry pushen und in Sliplane als Image-Service deployen. |
 | Deploy hängt, Health check schlägt fehl | App lauscht nicht auf `0.0.0.0` oder `PORT`/`SERVER_PORT` stimmen nicht überein. Startet die App länger als 60 s (z. B. lange Migration), `SLIPLANE_GRACE_PERIOD` erhöhen. |
-| Container startet neu, Log zeigt Migrationsfehler | `DATABASE_URL` falsch oder DB nicht erreichbar. Bei Managed PostgreSQL `sslrootcert=system` entfernt? |
+| Container startet neu, Log zeigt Migrationsfehler | `DATABASE_URL` falsch oder DB nicht erreichbar. Bei Managed PostgreSQL die Zugriffsliste prüfen. |
 | Jede Seite liefert `400 Bad Request` | Host passt nicht zu `APP_URL`, z. B. nach Domainwechsel ohne Redeploy. |
 | Links und Redirects zeigen auf `http://` | `trust_proxies` fehlt in `src/app.rs`. |
 | Seite ohne Styles | `public/build` fehlt im Image – Assets-Stufe im Dockerfile prüfen. |
